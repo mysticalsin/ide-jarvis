@@ -159,6 +159,15 @@ pub(crate) fn card_view(project_id: &str, card_id: &str) -> Result<Option<CardVi
         }))
 }
 
+/// Events stored for `card_id`, in `seq` order.
+pub(crate) fn card_events(card_id: &str) -> Result<Vec<Envelope>, String> {
+    let app = APP
+        .get()
+        .ok_or_else(|| "data directory was not initialized".to_owned())?;
+    let guard = app.lock();
+    guard.store.read(card_id).map_err(|err| err.to_string())
+}
+
 /// `org_id` from the card's first stored event.
 pub(crate) fn card_org(card_id: &str) -> Result<Option<String>, String> {
     let app = APP
