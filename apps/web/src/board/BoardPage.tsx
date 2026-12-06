@@ -4,11 +4,13 @@ import {
   formatBoardLines,
   formatMs,
   inLaneMs,
+  intelOf,
   LANE_LABEL,
   lastMessage,
   reasonLabel,
 } from "./format";
 import { Inspector } from "./Inspector";
+import { FactoryMergePanel, MergePanel, SignalRow } from "./MergeIntel";
 import type { BoardResponse, Card } from "./types";
 
 interface RegisteredAgent {
@@ -265,6 +267,8 @@ export function BoardPage({ search }: BoardPageProps) {
 
   const nowMs = now ?? Date.now();
   const lines = board ? formatBoardLines(board, nowMs) : "";
+  const cards = board ? board.lanes.flatMap((column) => column.cards) : [];
+  const selectedCard = selected ? cards.find((card) => card.id === selected) : undefined;
 
   return (
     <main className="board-page" data-board="">
@@ -329,6 +333,12 @@ export function BoardPage({ search }: BoardPageProps) {
         <div className="board-canvas" data-board-canvas="">
           {board ? (
             <>
+          <MergePanel cards={cards} />
+          <FactoryMergePanel
+            status={board.factory_status ?? "factory not connected"}
+            tickets={board.factory_tickets ?? []}
+            cards={cards}
+          />
             <div className="lanes">
             {board.lanes.map((column) => (
               <section
@@ -394,6 +404,7 @@ export function BoardPage({ search }: BoardPageProps) {
                         <span>ETA</span>
                         <span className="v">{eta}</span>
                       </p>
+                      <SignalRow cardId={card.id} intel={intelOf(card)} />
                       {card.blocked ? (
                         <p className="meta meta-fail" data-blocked={card.blocked}>
                           <span>Blocked</span>
@@ -414,6 +425,11 @@ export function BoardPage({ search }: BoardPageProps) {
                               Drop
                             </button>
                             <input data-spec-ref={card.id} placeholder="openspec/changes/…" />
+                            <input
+                              data-touched-paths={card.id}
+                              placeholder="src/a.rs, src/b.rs"
+                              aria-label="Touched paths"
+                            />
                             <select data-spec-size={card.id} defaultValue="M">
                               <option>S</option>
                               <option>M</option>
@@ -429,12 +445,20 @@ export function BoardPage({ search }: BoardPageProps) {
                                 const size = document.querySelector<HTMLSelectElement>(
                                   `[data-spec-size="${card.id}"]`,
                                 )?.value;
+                                const touched = document.querySelector<HTMLInputElement>(
+                                  `[data-touched-paths="${card.id}"]`,
+                                )?.value;
+                                const touched_paths = (touched ?? "")
+                                  .split(/[\s,]+/)
+                                  .map((path) => path.trim())
+                                  .filter((path) => path.length > 0);
                                 void sendCommand({
                                   action: "spec",
                                   card_id: card.id,
                                   spec_ref: spec,
                                   size,
                                   repo_path: repo,
+                                  touched_paths,
                                 });
                               }}
                             >
@@ -549,6 +573,7 @@ export function BoardPage({ search }: BoardPageProps) {
             project={project}
             streamBase={streamBase}
             onClose={() => setSelected(null)}
+            intel={selectedCard ? intelOf(selectedCard) : undefined}
           />
         ) : null}
       </div>

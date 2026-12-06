@@ -141,6 +141,7 @@ fn ready(card: &str) -> String {
             EventKind::SpecApproved {
                 spec_ref: format!("openspec/changes/{card}"),
                 size: TaskSize::S,
+                touched_paths: vec![],
             },
         )
         .push(card, 3, EventKind::TaskReady);
