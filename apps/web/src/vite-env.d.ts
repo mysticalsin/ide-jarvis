@@ -7,6 +7,7 @@ declare global {
     readonly VITE_JARVIS_UNIVERSE?: string;
     /** Absolute jarvisd URL baked into a production build. Empty uses same-origin `/v1`. */
     readonly VITE_JARVISD_URL?: string;
+    readonly VITE_JARVIS_STAGE2?: string;
   }
 
   interface Performance {

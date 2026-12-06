@@ -1,0 +1,12 @@
+[package]
+name = "jarvis-flags"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Stage 2 module feature-flag stub. Every switch defaults off and does not start the module."
+publish = false
+
+# serde is the workspace pin. Checked 2026-12-06.
+# No new crates.io dependency. This crate does not open a socket or a database.
+[dependencies]
+serde.workspace = true

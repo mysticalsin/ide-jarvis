@@ -8,6 +8,8 @@ import { lineCountFromLocation } from "./document";
 import { FactoryPage } from "./factory/FactoryPage";
 import { LessonStudio } from "./lessons/LessonStudio";
 import { RegistryPage } from "./registry/RegistryPage";
+import { Stage2FlagsPage } from "./stage2/Stage2FlagsPage";
+import { stage2PrepHref } from "./stage2/flags";
 import { HarnessStudio } from "./studio/HarnessStudio";
 import { universePrepHref } from "./universe/flags";
 import { UniversePage } from "./universe/UniversePage";
@@ -32,6 +34,7 @@ type EditorRoute =
   | "control-room"
   | "control"
   | "audit"
+  | "stage2"
   | "home";
 
 function editorFromLocation(pathname: string, hash: string): EditorRoute {
@@ -50,10 +53,11 @@ function editorFromLocation(pathname: string, hash: string): EditorRoute {
   if (path.endsWith("/monaco")) return "monaco";
   if (path.endsWith("/universe")) return "universe";
   if (path.endsWith("/brain")) return "brain";
+  if (path.endsWith("/stage2")) return "stage2";
   return "home";
 }
 
-function Home({ prepHref }: { prepHref: string | null }) {
+function Home({ prepHref, stage2Href }: { prepHref: string | null; stage2Href: string | null }) {
   return (
     <main className="home">
       <header className="topbar" data-topbar="">
@@ -94,6 +98,11 @@ function Home({ prepHref }: { prepHref: string | null }) {
               <a href={prepHref}>Universe prep</a>
             </li>
           ) : null}
+          {stage2Href ? (
+            <li>
+              <a href={stage2Href}>Stage 2 flags</a>
+            </li>
+          ) : null}
         </ul>
       </div>
     </main>
@@ -117,7 +126,13 @@ export function App() {
   const lineCount = lineCountFromLocation(search);
   const project = new URLSearchParams(search).get("project") || "jarvis";
   const universeFlag = import.meta.env.VITE_JARVIS_UNIVERSE;
+  const stage2Flag = import.meta.env.VITE_JARVIS_STAGE2;
   const prepHref = universePrepHref(search, universeFlag);
+  const stage2Href = stage2PrepHref(search, stage2Flag);
+
+  if (route === "stage2") {
+    return <Stage2FlagsPage search={search} envFlag={stage2Flag} />;
+  }
 
   if (route === "universe" || route === "brain") {
     return <UniversePage search={search} envFlag={universeFlag} initialMode={route} />;
@@ -142,7 +157,7 @@ export function App() {
   return (
     <AppShell active={route} project={project}>
       {route === "home" ? (
-        <Home prepHref={prepHref} />
+        <Home prepHref={prepHref} stage2Href={stage2Href} />
       ) : route === "lessons" ? (
         <LessonStudio search={search} />
       ) : route === "board" ? (
