@@ -127,6 +127,31 @@ a {
   padding: 4px 8px;
 }
 
+.inspector {
+  margin-top: 12px;
+  padding: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+}
+
+.inspector header,
+.tabs {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.inspector header h2 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.terminal-host {
+  height: 220px;
+  margin-top: 8px;
+}
+
 .board-lines {
   margin-top: 16px;
   padding: 10px;

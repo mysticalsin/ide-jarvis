@@ -136,6 +136,15 @@ pub(crate) fn card_workspace(project_id: &str, card_id: &str) -> Result<Option<S
         .and_then(|card| card.workspace_path().map(str::to_owned)))
 }
 
+/// Events stored for `card_id`, in `seq` order.
+pub(crate) fn card_events(card_id: &str) -> Result<Vec<Envelope>, String> {
+    let app = APP
+        .get()
+        .ok_or_else(|| "data directory was not initialized".to_owned())?;
+    let guard = app.lock();
+    guard.store.read(card_id).map_err(|err| err.to_string())
+}
+
 /// Lane of `card_id` in `project_id`, if that card has been seen.
 pub(crate) fn card_lane(project_id: &str, card_id: &str) -> Result<Option<Lane>, String> {
     let app = APP
