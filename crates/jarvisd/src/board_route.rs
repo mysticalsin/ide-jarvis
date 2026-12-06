@@ -65,6 +65,9 @@ impl App {
         let store = EventStore::open(&db_path)
             .map_err(|err| format!("cannot open event log {}: {err}", db_path.display()))?;
         let boards = load_boards(&store).map_err(|err| format!("cannot rebuild board: {err}"))?;
+        let memory_path = data_dir.join(jarvis_memory::STUB_FILE);
+        jarvis_memory::StubStore::open(&memory_path)
+            .map_err(|err| format!("cannot open memory stub {}: {err}", memory_path.display()))?;
         Ok(Arc::new(App {
             inner: Mutex::new(Inner {
                 data_dir,

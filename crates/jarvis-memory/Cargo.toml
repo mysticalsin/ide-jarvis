@@ -1,0 +1,15 @@
+[package]
+name = "jarvis-memory"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Memory bank and lesson interfaces with a local persistence stub"
+publish = false
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+# rusqlite 0.43.0, MIT. License checked 2026-12-06. Pinned; do not float.
+# `bundled` compiles the vendored SQLite (public domain) into the crate.
+# Same pin as jarvis-store. This crate does not call out to a memory service.
+rusqlite = { version = "=0.43.0", features = ["bundled"] }
