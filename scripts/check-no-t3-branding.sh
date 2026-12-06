@@ -13,7 +13,7 @@ if grep -RInE \
   --exclude-dir=node_modules \
   --exclude=check-no-t3-branding.sh \
   -e "$pattern" \
-  README.md AGENTS.md crates apps examples factory scripts seed .github 2>/dev/null; then
+  README.md AGENTS.md CONTRIBUTING.md crates apps examples factory scripts seed .github 2>/dev/null; then
   echo "Upstream editor branding found in a distributed surface." >&2
   exit 1
 fi
