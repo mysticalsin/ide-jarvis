@@ -1,5 +1,11 @@
 # Known issues
 
+## US-014 real Claude Code permission prompt
+
+Needs-you cards on `jarvis/US-014-answer-needs-you` (`8ea67c3`) show the request and Approve, Deny, and Reply. Approve writes to the live terminal and sends `session.answer` through the sidecar, which emits `agent_resumed` and returns the card to its previous lane. An exited agent shows `agent no longer running` and stores no event.
+
+The story also requires approving a real Claude Code permission prompt in the browser. `claude` is not on `PATH` and no login is available. The browser check uses a stand-in binary. Composer verified the commit and returned `VERDICT: FAIL` for that criterion.
+
 ## US-011 manual Claude Code session
 
 `POST /v1/cards/{id}/start` is implemented on `jarvis/US-011-start-claude` (`7d4f284`). It ensures a worktree, opens a PTY, and sends `session.start` through the provider sidecar. A card not in Ready returns 409 with the lane. A missing or logged-out Claude Code returns 424 with `claude code not available: <reason>` and leaves the card in Ready.
