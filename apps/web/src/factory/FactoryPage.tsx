@@ -4,6 +4,7 @@ import { SignalRow } from "../board/MergeIntel";
 import { MockBadge } from "../chrome/MockBadge";
 import { ThemeSwitch } from "../theme/ThemeSwitch";
 import type { FactoryResponse, StageNode } from "./types";
+import { WorkflowPanel } from "./WorkflowPanel";
 
 interface FactoryPageProps {
   search: string;
@@ -177,6 +178,7 @@ function CanvasPage({ search }: FactoryPageProps) {
             </ul>
           </>
         ) : null}
+        <WorkflowPanel project={project} stages={canvas?.stages ?? []} />
       </section>
       <aside className="factory-inspector" data-inspector="" aria-label="Stage inspector">
         {!canvas && !error ? (

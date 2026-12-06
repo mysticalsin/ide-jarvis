@@ -8,6 +8,7 @@ pub mod bridge;
 pub mod canvas;
 pub mod factory;
 pub mod merge_intel;
+pub mod workflow;
 
 pub use merge_intel::{
     format_intel_line, normalize_paths, parse_touched_paths, Evidence, MergeIntel, OVERLAP_WARN_AT,
@@ -20,10 +21,10 @@ use jarvis_events::{Envelope, EventKind, ModelFamily, TaskSize, Workspace};
 
 /// Shown on a card when `agent_finished` finds a repo with no `gates.json`.
 pub const NO_GATES_CONFIGURED: &str = "no gates configured";
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Lane {
     Ideas,
