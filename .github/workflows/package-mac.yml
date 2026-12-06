@@ -1,0 +1,13 @@
+name: package-mac
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  non-mac-refusal:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Refuse to invent a Mac binary off macOS
+        run: bash scripts/check-package-mac.sh

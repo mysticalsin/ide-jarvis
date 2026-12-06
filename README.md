@@ -31,7 +31,7 @@ cargo clippy --all-targets -- -D warnings
 
 ## Desktop package (Linux)
 
-The supported path builds the web client with `pnpm build`, then the Tauri 2 shell, and on Linux emits a deb. macOS `.app` / `.dmg` bundles are not configured and are not produced by this command.
+The supported path builds the web client with `pnpm build`, then the Tauri 2 shell, and on Linux emits a deb. macOS `.app` / `.dmg` bundles are not produced by this Linux command.
 
 ```sh
 # Linux packages listed in scripts/desktop-linux-deps.txt
@@ -42,6 +42,10 @@ bash scripts/smoke-desktop.sh
 `apps/desktop` `pnpm build` is `tauri build --bundles deb`. It sets `JARVIS_DESKTOP_BUNDLE=1` so `apps/web` `pnpm build` emits relative asset URLs for the desktop webview. A plain `pnpm --dir apps/web build` stays on site-root URLs for the browser. `cargo test` does not run that frontend build.
 
 `bash scripts/package-desktop.sh --no-bundle` stops after the release binaries. The smoke does not start Claude Code or Codex, and it does not mark US-011, US-014, or US-023 passed.
+
+## Mac app
+
+`scripts/package-mac.sh` builds a Tauri 2 `Jarvis.app` that bundles the web client and `jarvisd`. It runs only on macOS with Xcode. On any other OS it exits 2 and does not write a binary. Toolchain, signing, and the MOCK stub are in `docs/desktop/PACKAGE_MAC.md`. CI runs `scripts/check-package-mac.sh`.
 
 Integration branch: `jarvis/stage-1`. Story branches: `jarvis/US-0NN-slug`. `main` is protected; story work does not land there.
 
