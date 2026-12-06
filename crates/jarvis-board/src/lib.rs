@@ -939,6 +939,7 @@ mod tests {
                 SpecApproved {
                     spec_ref: "s".into(),
                     size: TaskSize::S,
+                    touched_paths: vec![],
                 },
             )
             .push("c", 2, TaskReady)
