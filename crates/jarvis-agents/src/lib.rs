@@ -15,7 +15,7 @@ mod map;
 mod supervise;
 
 pub use map::{map_provider_line, map_sidecar_exit, BridgeEvent, BridgeState};
-pub use supervise::{run_sidecar, SidecarCommand};
+pub use supervise::{run_sidecar, SidecarCommand, SidecarIn};
 
 use std::path::{Path, PathBuf};
 

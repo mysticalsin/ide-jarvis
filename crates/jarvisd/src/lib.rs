@@ -8,6 +8,7 @@ use std::net::{Ipv4Addr, SocketAddr};
 mod board_route;
 mod events;
 mod sidecar;
+mod start;
 
 use axum::body::Body;
 use axum::http::{header, HeaderValue, StatusCode};
@@ -26,12 +27,14 @@ pub fn listen_addr(port: Option<u16>) -> SocketAddr {
     SocketAddr::from((Ipv4Addr::LOCALHOST, port.unwrap_or(DEFAULT_PORT)))
 }
 
-/// Routes served by the daemon: health, the event API, and the board projection.
+/// Routes served by the daemon: health, events, the board, card start, and terminals.
 pub fn router() -> Router {
     Router::new()
         .route("/v1/health", get(health))
         .merge(events::router())
         .merge(board_route::router())
+        .merge(start::router())
+        .merge(jarvis_pty::router(start::pty_manager()))
 }
 
 async fn health() -> Response {
