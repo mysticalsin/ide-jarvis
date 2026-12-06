@@ -147,8 +147,8 @@
         "Quality gate passes"
       ],
       "priority": 10,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified by Composer (composer-2.5) at 4e89a6cc44d4db5dbd7c2884f5eb17021f0ca743"
     },
     {
       "id": "US-011",
