@@ -1,22 +1,44 @@
 # Known issues
 
+Recorded against `jarvis/stage-1` at `bf4f2f343e1e675fa8648d48d2ce7539f053ca14` on 2026-12-06. The production count is in `docs/evidence/prod/STAGE1_GATE_STATUS.md`.
+
+`docs/pack/prd.json` is unchanged. US-011, US-014, and US-023 stay `passes: false`. This file does not set `passes` to true.
+
+## Blocked until Claude Code and Codex are installed and logged in
+
+US-011, US-014, and US-023 stay blocked until the Claude Code CLI and the Codex CLI are installed and logged in on the machine that runs the gate.
+
+Checked on this machine on 2026-12-06: `claude` is not on `PATH`, and `codex` is not on `PATH`. `docs/evidence/stage-1/start-probe.txt` records `POST /v1/cards/{id}/start` returning 424 `claude code not available: not installed` and `codex not available: not installed`. The cards were in Ready. No worktree edit, permission prompt, or review happened in that probe.
+
 ## US-023 Stage 1 gate run
 
 The gate wants a screen capture and event log of Claude Code and Codex on two cards in separate worktrees, a permission prompt answered from the board, gates, a cross-family review, and an owner-approved merge.
 
-On 2026-12-06 `claude` and `codex` are not on `PATH`. `POST /v1/cards/{id}/start` returns 424 `claude code not available: not installed` and `codex not available: not installed` (`docs/evidence/stage-1/start-probe.txt`). No screen recording and no slice event log were produced. US-011 and US-014 are the same blocker. Composer verified `cc33b39` and returned `VERDICT: FAIL` because the screen capture, the slice event log, and the `jarvisctl board` replay are absent.
+On 2026-12-06 `claude` and `codex` are not on `PATH`. `POST /v1/cards/{id}/start` returns 424 `claude code not available: not installed` and `codex not available: not installed` (`docs/evidence/stage-1/start-probe.txt`). No screen recording and no slice event log were produced on `jarvis/stage-1`. US-011 and US-014 are the same blocker. Composer verified `cc33b39` and returned `VERDICT: FAIL` because the screen capture, the slice event log, and the `jarvisctl board` replay are absent.
+
+`passes` stays false. A later attempt is evidence only: pull request 30 is closed below.
 
 ## US-014 real Claude Code permission prompt
 
 Needs-you cards on `jarvis/US-014-answer-needs-you` (`8ea67c3`) show the request and Approve, Deny, and Reply. Approve writes to the live terminal and sends `session.answer` through the sidecar, which emits `agent_resumed` and returns the card to its previous lane. An exited agent shows `agent no longer running` and stores no event.
 
-The story also requires approving a real Claude Code permission prompt in the browser. `claude` is not on `PATH` and no login is available. The browser check uses a stand-in binary. Composer verified the commit and returned `VERDICT: FAIL` for that criterion.
+The story also requires approving a real Claude Code permission prompt in the browser. `claude` is not on `PATH` and no login is available. The browser check uses a stand-in binary. Composer verified the commit and returned `VERDICT: FAIL` for that criterion. `passes` stays false until Claude Code is installed and logged in.
 
 ## US-011 manual Claude Code session
 
 `POST /v1/cards/{id}/start` is implemented on `jarvis/US-011-start-claude` (`7d4f284`). It ensures a worktree, opens a PTY, and sends `session.start` through the provider sidecar. A card not in Ready returns 409 with the lane. A missing or logged-out Claude Code returns 424 with `claude code not available: <reason>` and leaves the card in Ready.
 
-The story also requires a recorded manual check: a real Claude Code session edits a file in the worktree. `claude` is not on `PATH` here, and no Claude login is available. A Python stand-in covers the automated path and is not that session. Composer verified the commit and returned `VERDICT: FAIL` for that criterion. Further repair rounds cannot create the real session without a logged-in Claude Code CLI.
+The story also requires a recorded manual check: a real Claude Code session edits a file in the worktree. `claude` is not on `PATH` here, and no Claude login is available. A Python stand-in covers the automated path and is not that session. Composer verified the commit and returned `VERDICT: FAIL` for that criterion. Further repair rounds cannot create the real session without a logged-in Claude Code CLI. `passes` stays false.
+
+## Factory checkout for full ticket sync
+
+US-025 stays `passes: true` as already recorded (Composer at `87f1778ffdc0b87284fe665f331393651de619fc`). That record includes the missing-checkout path: the board shows `factory not connected` and Jarvis-native cards keep working.
+
+Full ticket sync needs `JARVIS_FACTORY_ROOT` set to a checkout of `mysticalsin/software-factory`. The sidecar imports `apps.roadmap_items` from that checkout and writes only through `apps.roadmap_update`. On 2026-12-06 this machine has `JARVIS_FACTORY` unset and `JARVIS_FACTORY_ROOT` unset. No software-factory checkout is in the worktree. Live `RM-*` tickets were not synced. This note does not change `passes`.
+
+## Pull request 30 is a FAIL record
+
+https://github.com/mysticalsin/ide-jarvis/pull/30 is closed. `merged_at` is null. Head `5df6815bd9ac77bc30571f9d64ad46d8a3c459f5` remains on `jarvis/US-023-stage-1-gate`. The pull request body records Composer `VERDICT: FAIL` at `ff61c81`, with MOCK stand-ins for Claude Code and Codex. That branch is evidence of the failed gate. It is not merged into `jarvis/stage-1`, and it is not a pass.
 
 ## Origin remote is not writable from this agent
 
@@ -25,4 +47,4 @@ The story also requires a recorded manual check: a real Claude Code session edit
 - This VM's Origin session is rejected by `api.origin.cursor.com` (`ERROR_NOT_LOGGED_IN` / session invalid). `git push` to `https://origin.cursor.com/mantu-team/ide-jarvis.git` returns 403.
 - A cloud session on `mantu-team/zeus-native` has a valid Origin token, but that token is scoped to `zeus-native` only. `origin repo create mantu-team/ide-jarvis` returns: "Your Origin token is not scoped for this operation on mantu-team." `origin ssh-key add` returns: "Attenuated sessions cannot manage SSH public keys." The account itself can create repositories (`viewerCanCreateRepositories: true` on `mantu-team`); this session cannot.
 
-`main`, `jarvis/stage-1`, and story branches are committed locally. They will be pushed when an Origin credential that is allowed to create `mantu-team/ide-jarvis` is available. `https://github.com/mysticalsin/jarvis` is not used.
+GitHub `mysticalsin/ide-jarvis` holds `jarvis/stage-1` (head `bf4f2f343e1e675fa8648d48d2ce7539f053ca14` on 2026-12-06). The Origin credential failure above was not retested on this pass. `https://github.com/mysticalsin/jarvis` is not used.
