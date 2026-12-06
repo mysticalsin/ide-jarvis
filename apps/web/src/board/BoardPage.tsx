@@ -113,6 +113,13 @@ export function BoardPage({ search }: BoardPageProps) {
   }, [reload]);
 
   useEffect(() => {
+    if (!selected) return;
+    document
+      .querySelector(`[data-card-id="${CSS.escape(selected)}"]`)
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [selected]);
+
+  useEffect(() => {
     let cancelled = false;
     void fetch("/v1/agents", { cache: "no-store" })
       .then(async (response) => {
@@ -260,30 +267,31 @@ export function BoardPage({ search }: BoardPageProps) {
   const lines = board ? formatBoardLines(board, nowMs) : "";
 
   return (
-    <main className="board-page">
-      <header className="board-bar">
-        <a href="/">Jarvis</a>
+    <main className="board-page" data-board="">
+      <header className="topbar" data-topbar="">
         <h1>Board</h1>
         <a href={`/factory?project=${encodeURIComponent(project)}`}>Factory</a>
-        <p data-factory-status={board?.factory_status ?? "factory not connected"}>
+        <p className="status-pill" data-factory-status={board?.factory_status ?? "factory not connected"}>
           {board?.factory_status ?? "factory not connected"}
         </p>
-        <button type="button" data-audit-toggle="" onClick={() => setAuditOpen((open) => !open)}>
+        <button type="button" onClick={() => setIdeaOpen(true)} title="New idea (N)">
+          New idea
+        </button>
+        <button
+          type="button"
+          data-audit-toggle=""
+          aria-pressed={auditOpen}
+          onClick={() => setAuditOpen((open) => !open)}
+        >
           Audit
         </button>
-        <p
-          className="muted"
-          data-stream={stream}
-          data-stream-count={streamCount}
-          data-agents={agents.length}
-        >
+        <p className="stream" data-stream={stream} data-stream-count={streamCount} data-agents={agents.length}>
           {project} · event stream {stream}
         </p>
       </header>
-      {error ? <p className="status">{error}</p> : null}
-      {commandError ? <p data-command-error="">{commandError}</p> : null}
       {ideaOpen ? (
         <form
+          className="idea-form"
           data-new-idea=""
           onSubmit={(event) => {
             event.preventDefault();
@@ -312,9 +320,17 @@ export function BoardPage({ search }: BoardPageProps) {
           <button type="submit">Capture idea</button>
         </form>
       ) : null}
-      {board ? (
-        <>
-          <div className="lanes">
+      {error ? <p className="status banner">{error}</p> : null}
+      {commandError ? (
+        <p className="banner banner-fail" data-command-error="">
+          {commandError}
+        </p>
+      ) : null}
+      <div className="workspace-body">
+        <div className="board-canvas" data-board-canvas="">
+          {board ? (
+            <>
+            <div className="lanes">
             {board.lanes.map((column) => (
               <section
                 key={column.lane}
@@ -339,35 +355,56 @@ export function BoardPage({ search }: BoardPageProps) {
                   return (
                     <article
                       key={card.id}
-                      className="card"
+                      className={selected === card.id ? "card card-selected" : "card"}
                       data-card-id={card.id}
+                      data-selected={selected === card.id ? "yes" : "no"}
                       onClick={() => setSelected(card.id)}
                     >
                       <h3 data-title={card.title}>{card.title}</h3>
-                      <p data-agent={card.agent_id ?? ""}>Agent {card.agent_id ?? "—"}</p>
-                      <p data-family={familyLabel(card.author_family)}>
-                        Family {familyLabel(card.author_family)}
+                      <p className="meta" data-agent={card.agent_id ?? ""}>
+                        <span>Agent</span>
+                        <span className="v">{card.agent_id ?? "—"}</span>
                       </p>
-                      <p data-branch={card.branch ?? ""}>Branch {card.branch ?? "—"}</p>
-                      <p data-in-lane={formatMs(inLaneMs(card, nowMs))}>
-                        Time in lane {formatMs(inLaneMs(card, nowMs))}
+                      <p className="meta" data-family={familyLabel(card.author_family)}>
+                        <span>Family</span>
+                        <span className="v">{familyLabel(card.author_family)}</span>
                       </p>
-                      <p data-last-message={lastMessage(card, streamed[card.id])}>
-                        Last message {lastMessage(card, streamed[card.id])}
+                      <p className="meta" data-branch={card.branch ?? ""}>
+                        <span>Branch</span>
+                        <span className="v">{card.branch ?? "—"}</span>
                       </p>
-                      <p data-gate-failures={card.gate_failures}>Gate failures {card.gate_failures}</p>
-                      <p data-eta={eta} title={etaTitle}>
-                        ETA {eta}
+                      <p className="meta" data-in-lane={formatMs(inLaneMs(card, nowMs))}>
+                        <span>In lane</span>
+                        <span className="v">{formatMs(inLaneMs(card, nowMs))}</span>
                       </p>
-                      {card.blocked ? <p data-blocked={card.blocked}>{card.blocked}</p> : null}
-                      {column.lane === "review" ? (
-                        <ReviewButton
-                          card={card}
-                          agents={agents}
-                          onRequest={requestReview}
-                        />
+                      <p
+                        className={column.lane === "needs_you" ? "meta meta-wait" : "meta"}
+                        data-last-message={lastMessage(card, streamed[card.id])}
+                      >
+                        <span>Last</span>
+                        <span className="v">{lastMessage(card, streamed[card.id])}</span>
+                      </p>
+                      <p
+                        className={card.gate_failures > 0 ? "meta meta-fail" : "meta"}
+                        data-gate-failures={card.gate_failures}
+                      >
+                        <span>Gates</span>
+                        <span className="v">{card.gate_failures}</span>
+                      </p>
+                      <p className="meta" data-eta={eta} title={etaTitle}>
+                        <span>ETA</span>
+                        <span className="v">{eta}</span>
+                      </p>
+                      {card.blocked ? (
+                        <p className="meta meta-fail" data-blocked={card.blocked}>
+                          <span>Blocked</span>
+                          <span className="v">{card.blocked}</span>
+                        </p>
                       ) : null}
-                      <div onClick={(event) => event.stopPropagation()}>
+                      <div className="card-actions" onClick={(event) => event.stopPropagation()}>
+                        {column.lane === "review" ? (
+                          <ReviewButton card={card} agents={agents} onRequest={requestReview} />
+                        ) : null}
                         {column.lane === "ideas" ? (
                           <>
                             <button
@@ -481,7 +518,7 @@ export function BoardPage({ search }: BoardPageProps) {
             ))}
           </div>
           {auditOpen ? (
-            <aside className="audit" data-audit="open">
+            <aside className="panel audit" data-audit="open" data-panel="audit">
               <h2>Audit</h2>
               {board.rejected.length === 0 ? <p>No rejected events</p> : null}
               {board.rejected.map((row) => (
@@ -496,19 +533,26 @@ export function BoardPage({ search }: BoardPageProps) {
               ))}
             </aside>
           ) : null}
-          {selected ? (
-            <Inspector
-              cardId={selected}
-              project={project}
-              streamBase={streamBase}
-              onClose={() => setSelected(null)}
-            />
-          ) : null}
-          <pre className="board-lines" data-board-lines="">
-            {lines}
-          </pre>
-        </>
-      ) : null}
+          <section className="panel projection" data-panel="projection">
+            <h2>Event projection</h2>
+            <pre className="board-lines" data-board-lines="">
+              {lines}
+            </pre>
+          </section>
+            </>
+          ) : error ? null : (
+            <p className="muted loading">Loading board…</p>
+          )}
+        </div>
+        {selected ? (
+          <Inspector
+            cardId={selected}
+            project={project}
+            streamBase={streamBase}
+            onClose={() => setSelected(null)}
+          />
+        ) : null}
+      </div>
     </main>
   );
 }
