@@ -226,8 +226,8 @@ export function ControlRoomPage() {
           Live SSH sessions are <span className="mock-badge">{transport}</span>. Host records are stored on this machine.
         </p>
       </header>
-      <p data-terminal-wall="separate">
-        SSH hosts and workspace VMs are listed here. The terminal wall is a separate surface and is not drawn on this page.
+      <p data-control-note="">
+        SSH hosts, process measurements, port conflicts, and retained scrollback. The terminal wall above is the live session surface. SSH attach is MOCK.
       </p>
       {error ? (
         <p className="status" role="alert">
