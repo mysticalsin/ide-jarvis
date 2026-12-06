@@ -369,7 +369,7 @@ button:disabled {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  overflow: hidden;
+  overflow: auto;
 }
 
 .loading {
@@ -379,10 +379,10 @@ button:disabled {
 
 .lanes {
   display: flex;
-  flex: 1;
+  flex: 1 0 auto;
   gap: 8px;
   align-items: stretch;
-  min-height: 0;
+  min-height: 18rem;
   padding: 8px;
   overflow-x: auto;
   scrollbar-color: rgb(255 255 255 / 36%) transparent;
@@ -523,8 +523,10 @@ button:disabled {
 }
 
 .card-actions input[data-spec-ref],
+.card-actions input[data-touched-paths],
 .card-actions input[data-factory-status-value] {
   flex: 1 1 8rem;
+  max-width: 100%;
 }
 
 .card-actions form {
@@ -532,6 +534,12 @@ button:disabled {
   flex-wrap: wrap;
   gap: 6px;
   width: 100%;
+}
+
+.lane .card button,
+.lane .card input,
+.lane .card select {
+  scroll-margin-top: 2.75rem;
 }
 
 .card-actions p {
