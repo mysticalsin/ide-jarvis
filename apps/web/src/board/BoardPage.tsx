@@ -10,6 +10,7 @@ import {
   lastMessage,
   reasonLabel,
 } from "./format";
+import { GlobalSearch } from "./GlobalSearch";
 import { Inspector } from "./Inspector";
 import { LessonHook } from "../lessons/LessonHook";
 import { FactoryMergePanel, MergePanel, SignalRow } from "./MergeIntel";
@@ -126,6 +127,7 @@ function BoardCard({
   nowMs,
   streamed,
   selected,
+  searchMatch,
   onOpen,
   children,
 }: {
@@ -134,6 +136,7 @@ function BoardCard({
   nowMs: number;
   streamed: string | undefined;
   selected: boolean;
+  searchMatch?: "yes" | "no";
   onOpen: (cardId: string) => void;
   children?: ReactNode;
 }) {
@@ -159,6 +162,7 @@ function BoardCard({
       data-card-id={card.id}
       data-tone={tone}
       data-selected={selected ? "yes" : "no"}
+      data-search-match={searchMatch}
       onClickCapture={() => onOpen(card.id)}
     >
       <div className="card-head">
@@ -272,6 +276,8 @@ export function BoardPage({ search }: BoardPageProps) {
   const [ideaTitle, setIdeaTitle] = useState("");
   const [commandError, setCommandError] = useState<string | null>(null);
   const [factoryError, setFactoryError] = useState<{ id: string; message: string } | null>(null);
+  const [searchActive, setSearchActive] = useState(false);
+  const [matchIds, setMatchIds] = useState<string[]>([]);
 
   const requestId = useRef(0);
   const reload = useCallback(async () => {
@@ -454,6 +460,7 @@ export function BoardPage({ search }: BoardPageProps) {
   const nowMs = now ?? Date.now();
   const lines = board ? formatBoardLines(board, nowMs) : "";
   const cards = board ? board.lanes.flatMap((column) => column.cards) : [];
+  const matchSet = new Set(matchIds);
   const selectedCard = selected ? cards.find((card) => card.id === selected) : undefined;
   const factoryLabel = board
     ? (board.factory_status ?? "factory not connected")
@@ -487,6 +494,14 @@ export function BoardPage({ search }: BoardPageProps) {
         <a data-export-board="" href={`/v1/projects/${encodeURIComponent(project)}/board/export`}>
           Export JSON
         </a>
+        <GlobalSearch
+          project={project}
+          onSelect={setSelected}
+          onMatches={(ids, active) => {
+            setSearchActive(active);
+            setMatchIds(ids);
+          }}
+        />
         <p className="stream" data-stream={stream} data-stream-count={streamCount} data-agents={agents.length}>
           {project} · event stream {stream}
         </p>
@@ -574,6 +589,7 @@ export function BoardPage({ search }: BoardPageProps) {
                       nowMs={nowMs}
                       streamed={streamed[card.id]}
                       selected={selected === card.id}
+                      searchMatch={searchActive ? (matchSet.has(card.id) ? "yes" : "no") : undefined}
                       onOpen={setSelected}
                     >
                       <div className="card-actions" onClick={(event) => event.stopPropagation()}>

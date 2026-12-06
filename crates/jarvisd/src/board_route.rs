@@ -318,6 +318,17 @@ pub(crate) fn card_view(project_id: &str, card_id: &str) -> Result<Option<CardVi
         }))
 }
 
+/// Read the rebuilt boards and the event log. The closure cannot append.
+pub(crate) fn with_log<T>(
+    f: impl FnOnce(&BTreeMap<String, Board>, &EventStore) -> Result<T, StoreError>,
+) -> Result<T, String> {
+    let app = APP
+        .get()
+        .ok_or_else(|| "data directory was not initialized".to_owned())?;
+    let guard = app.lock();
+    f(&guard.boards, &guard.store).map_err(|err| err.to_string())
+}
+
 /// Events stored for `card_id`, in `seq` order.
 pub(crate) fn card_events(card_id: &str) -> Result<Vec<Envelope>, String> {
     let app = APP

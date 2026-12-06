@@ -42,6 +42,14 @@ const SELECT_CARD_IDS: &str = "
 SELECT DISTINCT card_id FROM events ORDER BY card_id ASC
 ";
 
+const SELECT_PROJECT: &str = "
+SELECT body FROM events WHERE project_id = ?1 ORDER BY card_id ASC, seq ASC
+";
+
+const SELECT_ALL: &str = "
+SELECT body FROM events ORDER BY project_id ASC, card_id ASC, seq ASC
+";
+
 /// Failure while opening the log, inserting an event, or reading it back.
 #[derive(Debug)]
 pub enum StoreError {
@@ -159,6 +167,26 @@ impl EventStore {
             ids.push(id?);
         }
         Ok(ids)
+    }
+
+    /// Events for one project, in card id then `seq` order.
+    pub fn read_project(&self, project_id: &str) -> Result<Vec<Envelope>> {
+        self.bodies(SELECT_PROJECT, params![project_id])
+    }
+
+    /// Every stored event, in project id, card id, then `seq` order.
+    pub fn read_all(&self) -> Result<Vec<Envelope>> {
+        self.bodies(SELECT_ALL, params![])
+    }
+
+    fn bodies(&self, sql: &str, args: impl rusqlite::Params) -> Result<Vec<Envelope>> {
+        let mut stmt = self.conn.prepare(sql)?;
+        let rows = stmt.query_map(args, |row| row.get::<_, String>(0))?;
+        let mut events = Vec::new();
+        for body in rows {
+            events.push(serde_json::from_str(&body?)?);
+        }
+        Ok(events)
     }
 }
 
