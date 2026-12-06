@@ -104,7 +104,7 @@ export function CodeMirrorPane({ lineCount }: Props) {
 
   return (
     <main className="shell" data-editor="codemirror">
-      <header>
+      <header className="topbar" data-topbar="">
         <h1>CodeMirror 6</h1>
         <p className="status">{status}</p>
       </header>
