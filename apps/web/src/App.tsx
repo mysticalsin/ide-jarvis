@@ -1,4 +1,5 @@
 import { lazy, Suspense } from "react";
+import { BoardPage } from "./board/BoardPage";
 import { lineCountFromLocation } from "./document";
 
 const CodeMirrorPane = lazy(() =>
@@ -8,11 +9,12 @@ const MonacoPane = lazy(() =>
   import("./editors/MonacoPane").then((mod) => ({ default: mod.MonacoPane })),
 );
 
-type EditorRoute = "codemirror" | "monaco" | "home";
+type EditorRoute = "codemirror" | "monaco" | "board" | "home";
 
 function editorFromLocation(pathname: string, hash: string): EditorRoute {
   const hashed = hash.startsWith("#/") ? hash.slice(1) : "";
   const path = (hashed || pathname).replace(/\/+$/, "") || "/";
+  if (path.endsWith("/board")) return "board";
   if (path.endsWith("/codemirror")) return "codemirror";
   if (path.endsWith("/monaco")) return "monaco";
   return "home";
@@ -29,6 +31,9 @@ export function App() {
         <p>Open one editor with a generated 50,000-line file.</p>
         <ul>
           <li>
+            <a href="/board">Board</a>
+          </li>
+          <li>
             <a href="/codemirror">CodeMirror 6</a>
           </li>
           <li>
@@ -37,6 +42,10 @@ export function App() {
         </ul>
       </main>
     );
+  }
+
+  if (route === "board") {
+    return <BoardPage search={window.location.search} />;
   }
 
   return (
