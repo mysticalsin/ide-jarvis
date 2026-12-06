@@ -8,6 +8,7 @@ use std::net::{Ipv4Addr, SocketAddr};
 mod board_route;
 mod events;
 mod gates;
+mod review;
 mod sidecar;
 mod start;
 
@@ -35,6 +36,7 @@ pub fn router() -> Router {
         .merge(events::router())
         .merge(board_route::router())
         .merge(start::router())
+        .merge(review::router())
         .merge(jarvis_pty::router(start::pty_manager()))
 }
 
