@@ -2,7 +2,9 @@
 //!
 //! `GET /v1/projects/{id}/board` serves lanes in [`jarvis_board::Lane::ALL`]
 //! order (the same order as [`jarvis_board::Board::lanes`]) with each card's
-//! ETA. `POST /v1/projects/{id}/import` appends a JSONL body to the event log.
+//! ETA. `GET /v1/projects/{id}/board/export` returns that same document as a
+//! JSON file download. `POST /v1/projects/{id}/import` appends a JSONL body to
+//! the event log.
 //! The in-memory board is never saved on its own: every startup and every
 //! import rebuilds it by calling [`jarvis_store::EventStore::read`] for each
 //! card id.
@@ -13,6 +15,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::extract::{Path, State};
+use axum::http::header::{CONTENT_DISPOSITION, CONTENT_TYPE};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::Json;
@@ -46,6 +49,7 @@ pub fn init(data_dir: PathBuf) -> Result<(), String> {
 pub fn router() -> axum::Router {
     axum::Router::new()
         .route("/v1/projects/{id}/board", get(get_board))
+        .route("/v1/projects/{id}/board/export", get(export_board))
         .route("/v1/projects/{id}/factory", get(get_factory))
         .route("/v1/projects/{id}/import", post(import_log))
         .route("/v1/projects/{id}/commands", post(post_command))
@@ -533,6 +537,48 @@ async fn get_board(
         guard.boards.get(&project_id),
         &guard.store,
     ))
+}
+
+/// Download the board projection. The body is the same JSON as
+/// `GET /v1/projects/{id}/board`. This route only reads the log.
+async fn export_board(
+    State(app): State<Arc<App>>,
+    Path(project_id): Path<String>,
+) -> axum::response::Response {
+    let guard = app.lock();
+    let document = project_board(&project_id, guard.boards.get(&project_id), &guard.store);
+    drop(guard);
+    let bytes = serde_json::to_vec(&document).expect("board json");
+    let filename = export_filename(&project_id);
+    axum::response::Response::builder()
+        .status(StatusCode::OK)
+        .header(CONTENT_TYPE, "application/json")
+        .header(
+            CONTENT_DISPOSITION,
+            format!("attachment; filename=\"{filename}\""),
+        )
+        .body(axum::body::Body::from(bytes))
+        .expect("response")
+}
+
+/// ASCII filename safe to place inside a quoted `Content-Disposition` value.
+fn export_filename(project_id: &str) -> String {
+    let safe: String = project_id
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' || ch == '.' {
+                ch
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    let safe = safe.trim_matches('-');
+    if safe.is_empty() {
+        "board.json".to_owned()
+    } else {
+        format!("board-{safe}.json")
+    }
 }
 
 /// The factory canvas is the same board the event log already projected.

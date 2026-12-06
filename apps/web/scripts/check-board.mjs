@@ -287,6 +287,50 @@ try {
   if (upstreamName.some((name) => branded.includes(name))) fail("upstream editor branding in the board");
   console.log("needs-you clarity: request, Waiting label, and longest wait match");
 
+  // Export JSON downloads the board projection the daemon is already serving.
+  const exportLink = page.locator("[data-export-board]");
+  const exportHref = await exportLink.getAttribute("href");
+  if (exportHref !== "/v1/projects/jarvis/board/export") fail(`export href ${exportHref}`);
+  if ((await exportLink.innerText()) !== "Export JSON") fail("export control label");
+  const probed = await page.evaluate(async () => {
+    const response = await fetch("/v1/projects/jarvis/board/export", { cache: "no-store" });
+    return {
+      ok: response.ok,
+      type: response.headers.get("content-type"),
+      disposition: response.headers.get("content-disposition"),
+      body: await response.text(),
+    };
+  });
+  if (!probed.ok) fail("export request failed");
+  if (probed.type !== "application/json") fail(`export content-type ${probed.type}`);
+  if (probed.disposition !== 'attachment; filename="board-jarvis.json"') {
+    fail(`export content-disposition ${probed.disposition}`);
+  }
+  const liveExport = await fetch(`http://127.0.0.1:${apiPort}/v1/projects/jarvis/board`).then((response) =>
+    response.text(),
+  );
+  if (JSON.stringify(JSON.parse(probed.body)) !== JSON.stringify(JSON.parse(liveExport))) {
+    fail("export body differs from GET /v1/projects/jarvis/board");
+  }
+  const parsedExport = JSON.parse(probed.body);
+  if (!Array.isArray(parsedExport.lanes) || parsedExport.lanes.length !== 12) {
+    fail(`export lanes ${parsedExport.lanes?.length}`);
+  }
+  const downloadPromise = page.waitForEvent("download");
+  await exportLink.click();
+  const download = await downloadPromise;
+  if (download.suggestedFilename() !== "board-jarvis.json") {
+    fail(`download filename ${download.suggestedFilename()}`);
+  }
+  const savedPath = await download.path();
+  if (!savedPath) fail("download produced no file");
+  const saved = readFileSync(savedPath, "utf8");
+  if (JSON.stringify(JSON.parse(saved)) !== JSON.stringify(JSON.parse(probed.body))) {
+    fail("downloaded file differs from the export response");
+  }
+  if ((await page.locator("[data-board]").count()) !== 1) fail("export left the board");
+  console.log("export board: JSON download matches the board projection");
+
   await browser.close();
   console.log(`board lines match jarvisctl; Needs you updated in ${elapsed} ms`);
 } finally {

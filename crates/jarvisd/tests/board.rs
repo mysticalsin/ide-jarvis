@@ -108,6 +108,72 @@ fn given_the_daemon_restarts_when_the_board_is_requested_then_it_equals_the_boar
     );
 }
 
+/// `GET /v1/projects/{id}/board/export` downloads the same JSON as
+/// `GET /v1/projects/{id}/board`, as an attachment named `board-{id}.json`.
+/// Characters that cannot sit in a quoted Content-Disposition filename are replaced.
+/// The export does not change the board.
+#[test]
+fn get_v1_projects_id_board_export_downloads_the_same_board_json_as_an_attachment() {
+    let events = scenario("export-demo");
+    let dir = TempDir::new("export");
+    let mut daemon = Daemon::spawn(dir.path());
+    daemon.ready();
+    let imported = daemon.post_import("export-demo", &jsonl(&events));
+    assert_eq!(imported["stored"], events.len());
+
+    let board = daemon.board("export-demo");
+    let (status, headers, raw) = daemon.get_raw("/v1/projects/export-demo/board/export");
+    assert_eq!(status, 200, "{headers}\n{raw}");
+    assert_eq!(
+        header_value(&headers, "content-type"),
+        "application/json",
+        "{headers}"
+    );
+    assert_eq!(
+        header_value(&headers, "content-disposition"),
+        "attachment; filename=\"board-export-demo.json\"",
+        "{headers}"
+    );
+    let exported: Value = serde_json::from_str(&raw).expect("export json");
+    assert_eq!(
+        exported, board,
+        "export body must equal GET /v1/projects/{{id}}/board"
+    );
+    assert_eq!(exported["project_id"], "export-demo");
+    assert_eq!(exported["lanes"].as_array().expect("lanes").len(), 12);
+
+    let again = daemon.board("export-demo");
+    assert_eq!(again, board, "export must not change the board projection");
+
+    let (status, headers, raw) = daemon.get_raw("/v1/projects/odd%22name/board/export");
+    assert_eq!(status, 200, "{headers}\n{raw}");
+    assert_eq!(
+        header_value(&headers, "content-disposition"),
+        "attachment; filename=\"board-odd-name.json\"",
+        "{headers}"
+    );
+    let odd: Value = serde_json::from_str(&raw).expect("odd export json");
+    assert_eq!(odd["project_id"], "odd\"name");
+    assert_eq!(odd["lanes"].as_array().expect("lanes").len(), 12);
+    let odd_board = daemon.board("odd\"name");
+    assert_eq!(odd, odd_board);
+
+    let (status, headers, raw) = daemon.get_raw("/v1/projects/%22/board/export");
+    assert_eq!(status, 200, "{headers}\n{raw}");
+    assert_eq!(
+        header_value(&headers, "content-disposition"),
+        "attachment; filename=\"board.json\"",
+        "{headers}"
+    );
+    let blank: Value = serde_json::from_str(&raw).expect("blank export json");
+    assert_eq!(blank["project_id"], "\"");
+    assert_eq!(
+        blank,
+        daemon.board("\""),
+        "a project id with no safe filename characters still downloads its board"
+    );
+}
+
 /// Given the sample log `examples/events.jsonl` imported, When the board is requested,
 /// Then card `pty-pool` is in lane `needs_you` and one rejection `SameFamilyReview` is listed.
 #[test]
@@ -580,18 +646,22 @@ impl Daemon {
     }
 
     fn board(&mut self, project_id: &str) -> Value {
-        let path = format!("/v1/projects/{project_id}/board");
-        let (status, headers, raw) = http(self.port, "GET", &path, None).unwrap_or_else(|err| {
-            self.kill_and_reap();
-            let (stdout, stderr) = self.output();
-            panic!("board failed ({err})\nstdout:\n{stdout}\nstderr:\n{stderr}");
-        });
+        let path = format!("/v1/projects/{}/board", encode_path_segment(project_id));
+        let (status, headers, raw) = self.get_raw(&path);
         assert_eq!(status, 200, "headers:\n{headers}\nbody:\n{raw}");
         assert!(
             headers.to_ascii_lowercase().contains("application/json"),
             "{headers}"
         );
         serde_json::from_str(&raw).unwrap_or_else(|err| panic!("board json ({err}): {raw}"))
+    }
+
+    fn get_raw(&mut self, path: &str) -> (u16, String, String) {
+        http(self.port, "GET", path, None).unwrap_or_else(|err| {
+            self.kill_and_reap();
+            let (stdout, stderr) = self.output();
+            panic!("GET {path} failed ({err})\nstdout:\n{stdout}\nstderr:\n{stderr}");
+        })
     }
 
     fn sigkill(&mut self) {
@@ -776,6 +846,32 @@ fn parse_http(raw: &[u8]) -> Result<(u16, String, String), String> {
         rest.to_owned()
     };
     Ok((code, head.to_owned(), body))
+}
+
+fn encode_path_segment(value: &str) -> String {
+    let mut out = String::new();
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            out.push(byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
+fn header_value(head: &str, name: &str) -> String {
+    head.lines()
+        .skip(1)
+        .find_map(|line| {
+            let (key, value) = line.split_once(':')?;
+            if key.eq_ignore_ascii_case(name) {
+                Some(value.trim().to_owned())
+            } else {
+                None
+            }
+        })
+        .unwrap_or_default()
 }
 
 fn content_length(head: &str) -> Option<usize> {
