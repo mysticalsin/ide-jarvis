@@ -1,10 +1,16 @@
 //! Model gateway routes.
 //!
 //! `GET /v1/gateway` reports the loaded policy. `POST /v1/gateway/calls` runs
-//! that policy through [`jarvis_gateway::Gateway::execute`]. The provider and
-//! the keychain in this process are MOCK. No secret is loaded at startup, so
-//! a call is not sent. `GET /v1/gateway/log` is the scrubbed outbound log.
-//! `GET /v1/gateway/usage` is the provider-reported ledger.
+//! that policy through [`jarvis_gateway::Gateway::execute`]. The provider in
+//! this process is MOCK. The keychain is the OS store ([`jarvis_gateway::OsKeychain`]),
+//! not the in-memory MOCK. No secret is loaded at startup, so a call is not
+//! sent until one has been stored in that keychain. `GET /v1/gateway/log` is
+//! the scrubbed outbound log. `GET /v1/gateway/usage` is the provider-reported
+//! ledger.
+//!
+//! When a call reaches a budget, this module appends `agent_needs_input` for
+//! each affected card that is in Working, Review, or QA. The board moves those
+//! cards to Needs you. The gateway crate does not write the event log.
 
 use std::sync::{Mutex, OnceLock};
 
@@ -13,26 +19,40 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use jarvis_board::Lane;
+use jarvis_events::{Envelope, EventKind};
 use jarvis_gateway::{
-    Call, CallMode, Gateway, GatewayError, MemoryKeychain, MockProvider, ModelProvider,
+    Call, CallMode, Gateway, GatewayError, MockProvider, ModelProvider, NeedsYou, OsKeychain,
     UsageFilter, COST_SOURCE,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-static GATEWAY: OnceLock<Mutex<Gateway<MockProvider, MemoryKeychain>>> = OnceLock::new();
+static GATEWAY: OnceLock<Mutex<Gateway<MockProvider, OsKeychain>>> = OnceLock::new();
 
-fn gateway() -> &'static Mutex<Gateway<MockProvider, MemoryKeychain>> {
+fn gateway() -> &'static Mutex<Gateway<MockProvider, OsKeychain>> {
     GATEWAY.get_or_init(|| {
         let raw = match std::env::var("JARVIS_GATEWAY_CONFIG") {
             Ok(path) if !path.is_empty() => std::fs::read_to_string(&path)
                 .unwrap_or_else(|err| panic!("cannot read JARVIS_GATEWAY_CONFIG {path}: {err}")),
             _ => jarvis_gateway::embedded_config().to_owned(),
         };
-        let gateway = Gateway::from_config_str(&raw, MockProvider::new(), MemoryKeychain::mock())
+        let gateway = Gateway::from_config_str(&raw, mock_provider(), OsKeychain::open())
             .unwrap_or_else(|err| panic!("gateway config: {err}"));
         Mutex::new(gateway)
     })
+}
+
+/// `JARVIS_GATEWAY_MOCK_USD_MICROS` sets the cost of an unscripted MOCK reply.
+/// Unset or unparsable means zero. This does not apply to a real provider.
+fn mock_provider() -> MockProvider {
+    match std::env::var("JARVIS_GATEWAY_MOCK_USD_MICROS") {
+        Ok(raw) => match raw.parse::<u64>() {
+            Ok(usd_micros) => MockProvider::with_default_usd_micros(usd_micros),
+            Err(_) => MockProvider::new(),
+        },
+        Err(_) => MockProvider::new(),
+    }
 }
 
 pub fn router() -> Router {
@@ -100,6 +120,8 @@ async fn post_call(Json(body): Json<CallBody>) -> Response {
             );
         }
     };
+    let org_id = body.org_id.clone();
+    let project_id = body.project_id.clone();
     let call = Call {
         call_id: body.call_id,
         org_id: body.org_id,
@@ -112,27 +134,99 @@ async fn post_call(Json(body): Json<CallBody>) -> Response {
         subscription: body.subscription,
         prompt: body.prompt,
     };
-    let mut guard = lock();
-    match guard.execute(call) {
-        Ok(outcome) => json_status(
-            StatusCode::OK,
-            json!({
-                "provider": outcome.provider,
-                "sent": true,
-                "cost_source": outcome.cost_source,
-                "call_id": outcome.call_id,
-                "phase": outcome.phase,
-                "tier": outcome.tier,
-                "model": outcome.model,
-                "credential_kind": outcome.credential_kind,
-                "credential_slot": outcome.credential_slot,
-                "text": outcome.text,
-                "usage": outcome.usage,
-                "needs_you": outcome.needs_you,
-            }),
-        ),
+    let executed = {
+        let mut guard = lock();
+        guard.execute(call)
+    };
+    match executed {
+        Ok(outcome) => {
+            let events = match record_budget(&org_id, &project_id, &outcome.needs_you) {
+                Ok(events) => events,
+                Err(err) => return event_log_error(&err),
+            };
+            json_status(
+                StatusCode::OK,
+                json!({
+                    "provider": outcome.provider,
+                    "sent": true,
+                    "cost_source": outcome.cost_source,
+                    "call_id": outcome.call_id,
+                    "phase": outcome.phase,
+                    "tier": outcome.tier,
+                    "model": outcome.model,
+                    "credential_kind": outcome.credential_kind,
+                    "credential_slot": outcome.credential_slot,
+                    "text": outcome.text,
+                    "usage": outcome.usage,
+                    "needs_you": outcome.needs_you,
+                    "events": events,
+                }),
+            )
+        }
+        Err(GatewayError::BudgetReached { budget, needs_you }) => {
+            let events = match record_budget(&org_id, &project_id, &needs_you) {
+                Ok(events) => events,
+                Err(err) => return event_log_error(&err),
+            };
+            json_status(
+                StatusCode::CONFLICT,
+                json!({
+                    "provider": "MOCK",
+                    "sent": false,
+                    "error": "budget_reached",
+                    "message": format!("budget reached: {budget}"),
+                    "budget": budget,
+                    "needs_you": needs_you,
+                    "events": events,
+                }),
+            )
+        }
         Err(err) => error_response(err),
     }
+}
+
+/// Append one `agent_needs_input` per card that can legally enter Needs you.
+///
+/// Cards already in Needs you are left as they are. A card the board has never
+/// seen is not invented. A card in Working, Review, or QA must be stored and
+/// moved; a failure there is returned to the caller.
+fn record_budget(org_id: &str, project_id: &str, items: &[NeedsYou]) -> Result<Vec<Value>, String> {
+    let mut stored = Vec::new();
+    for item in items {
+        let Some(view) = crate::board_route::card_view(project_id, &item.card_id)? else {
+            continue;
+        };
+        if !matches!(view.lane, Lane::Working | Lane::Review | Lane::Qa) {
+            continue;
+        }
+        let event = crate::board_route::append_kind(
+            "gateway",
+            org_id,
+            project_id,
+            &item.card_id,
+            EventKind::AgentNeedsInput {
+                reason: item.reason.clone(),
+            },
+        )?;
+        stored.push(event_value(&event));
+    }
+    Ok(stored)
+}
+
+fn event_value(event: &Envelope) -> Value {
+    serde_json::to_value(event).unwrap_or_else(|_| json!({ "id": event.id }))
+}
+
+fn event_log_error(err: &str) -> Response {
+    json_status(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        json!({
+            "provider": "MOCK",
+            "sent": false,
+            "error": "event_log",
+            "message": err,
+        }),
+    )
 }
 
 fn error_response(err: GatewayError) -> Response {
@@ -148,21 +242,14 @@ fn error_response(err: GatewayError) -> Response {
         "error": err.code(),
         "message": err.to_string(),
     });
-    match &err {
-        GatewayError::CredentialMissing { slot, keychain } => {
-            body["slot"] = json!(slot);
-            body["keychain"] = json!(keychain);
-        }
-        GatewayError::BudgetReached { budget, needs_you } => {
-            body["budget"] = json!(budget);
-            body["needs_you"] = json!(needs_you);
-        }
-        _ => {}
+    if let GatewayError::CredentialMissing { slot, keychain } = &err {
+        body["slot"] = json!(slot);
+        body["keychain"] = json!(keychain);
     }
     json_status(status, body)
 }
 
-fn lock() -> std::sync::MutexGuard<'static, Gateway<MockProvider, MemoryKeychain>> {
+fn lock() -> std::sync::MutexGuard<'static, Gateway<MockProvider, OsKeychain>> {
     gateway()
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())

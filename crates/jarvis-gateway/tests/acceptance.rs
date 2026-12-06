@@ -3,12 +3,12 @@
 //! The provider is [`jarvis_gateway::MockProvider`] (label `MOCK`). It records
 //! the prompt it was given and does not open a socket. The keychain in these
 //! tests is [`jarvis_gateway::MemoryKeychain`] (label `MOCK`), except the test
-//! that checks the OS slot is not linked.
+//! that reads and writes [`jarvis_gateway::OsKeychain`]. The board move for a
+//! reached budget is not simulated here. `jarvisd` appends the event, and
+//! `crates/jarvisd/tests/gateway.rs` reads that event back.
 
 use std::collections::BTreeMap;
 
-use jarvis_board::{Board, Lane};
-use jarvis_events::{Correlation, Envelope, EventKind, ModelFamily, TaskSize, Workspace};
 use jarvis_gateway::{
     embedded_config, Call, CallMode, CredentialKind, Gateway, GatewayError, Keychain,
     KeychainError, MemoryKeychain, MockProvider, OsKeychain, ProviderResponse, Secret, UsageFilter,
@@ -303,10 +303,11 @@ fn fr_13_3_track_tokens_and_cost_per_call_card_agent_project_and_day() {
     );
 }
 
-/// FR-13.4 If a budget is reached, then the system shall stop new calls for
-/// that scope and move affected cards to Needs you with the budget named.
+/// FR-13.4 A reached budget stops the next call and names that budget on each
+/// affected card. The daemon test appends `agent_needs_input` and checks the
+/// board. This test does not build that event.
 #[test]
-fn fr_13_4_budget_reached_stops_new_calls_and_moves_cards_to_needs_you_naming_the_budget() {
+fn fr_13_4_budget_reached_stops_new_calls_and_names_the_budget_on_affected_cards() {
     let mut value = config_value();
     value["budgets"] = json!([{
         "name": "project-daily",
@@ -361,7 +362,7 @@ fn fr_13_4_budget_reached_stops_new_calls_and_moves_cards_to_needs_you_naming_th
         .expect("current card")
         .reason
         .clone();
-    assert_needs_you("card-2", &reason);
+    assert!(reason.starts_with("budget: "));
 
     let mut blocked = config_value();
     blocked["budgets"] = json!([{
@@ -380,7 +381,7 @@ fn fr_13_4_budget_reached_stops_new_calls_and_moves_cards_to_needs_you_naming_th
     assert_eq!(budget, "empty-budget");
     assert!(gateway.provider().seen().is_empty());
     assert_eq!(needs_you[0].reason, "budget: empty-budget");
-    assert_needs_you("card-1", &needs_you[0].reason);
+    assert!(needs_you[0].reason.starts_with("budget: "));
 }
 
 /// FR-13.5 The system shall support subscription logins (Claude Code, Codex)
@@ -456,29 +457,50 @@ fn fr_13_5_subscription_logins_for_cli_agents_and_byo_api_keys_for_direct_calls(
         Err(GatewayError::CliSubscriptionRequired)
     ));
 
+    let os = OsKeychain::open();
+    assert_eq!(os.label(), "os");
     let mut os_gateway =
-        Gateway::from_config_str(&config_value().to_string(), MockProvider::new(), OsKeychain)
+        Gateway::from_config_str(&config_value().to_string(), MockProvider::new(), os)
             .expect("os gateway");
-    let Err(GatewayError::CredentialMissing { keychain, .. }) =
+    let Err(GatewayError::CredentialMissing { keychain, slot }) =
         os_gateway.execute(direct("build", "no os key"))
     else {
         panic!("os keychain must not invent a key");
     };
-    assert_eq!(keychain, "not_linked");
+    assert_eq!(slot, "byo:default");
+    assert_eq!(keychain, "os");
+    assert_ne!(keychain, "MOCK");
     assert!(os_gateway.provider().seen().is_empty());
     assert!(os_gateway.log().is_empty());
 
-    let mut os = OsKeychain;
+    let slot = "byo:fr135-os";
     let secret = Secret::new(BYO_KEY).expect("secret");
+    let fingerprint = secret.fingerprint();
     assert_eq!(format!("{secret:?}"), "Secret([redacted])");
+    OsKeychain::open()
+        .put(slot, secret)
+        .expect("session keyring stores the secret");
+    let stored = Keychain::get(&OsKeychain::open(), slot).expect("another handle reads it back");
+    assert_eq!(stored.fingerprint(), fingerprint);
     assert!(matches!(
-        os.put("byo:default", secret),
-        Err(KeychainError::NotLinked { slot }) if slot == "byo:default"
+        Keychain::get(&OsKeychain::open(), "byo:fr135-missing"),
+        Err(KeychainError::Missing { .. })
     ));
-    assert!(matches!(
-        Keychain::get(&os, "byo:default"),
-        Err(KeychainError::NotLinked { .. })
-    ));
+
+    let mut routed = config_value();
+    routed["routing"]["direct"]["slot"] = json!(slot);
+    let mut os_gateway =
+        Gateway::from_config_str(&routed.to_string(), MockProvider::new(), OsKeychain::open())
+            .expect("os gateway with stored slot");
+    let sent = os_gateway
+        .execute(direct("build", "uses the os keychain"))
+        .expect("stored secret is sent");
+    assert_eq!(sent.credential_slot, slot);
+    assert_eq!(
+        os_gateway.provider().seen()[0].secret_fingerprint,
+        fingerprint
+    );
+    assert!(!format!("{:?}", os_gateway.log()).contains(BYO_KEY));
 }
 
 /// Model ids are read from config. Changing the file changes the pick.
@@ -588,15 +610,16 @@ fn voice_models_reject_retired_gemini_live_2_5_flash_native_audio() {
         .is_err());
 }
 
-/// MOCK provider and MOCK keychain are labeled, and the status says the OS
-/// keychain is not linked.
+/// MOCK provider and MOCK keychain are labeled. The OS field reports the
+/// platform store, which is linked on this machine.
 #[test]
 fn mock_provider_and_memory_keychain_are_labeled_mock() {
     let gateway = Gateway::<MockProvider, MemoryKeychain>::scaffold_default().expect("default");
     let status = gateway.status();
     assert_eq!(status.provider, "MOCK");
     assert_eq!(status.keychain, "MOCK");
-    assert_eq!(status.os_keychain, "not_linked");
+    assert_eq!(status.os_keychain, OsKeychain::open().label());
+    assert_eq!(status.os_keychain, "os");
     assert!(status.privacy_enabled);
     let mut phases = BTreeMap::new();
     phases.insert("research".to_owned(), "small".to_owned());
@@ -647,79 +670,6 @@ fn named(card: &str, prompt: &str) -> Call {
     request.card_id = card.to_owned();
     request.call_id = format!("call-{card}-{prompt}");
     request
-}
-
-fn assert_needs_you(card: &str, reason: &str) {
-    let mut feed = Feed::new();
-    feed.push(
-        card,
-        EventKind::IdeaCaptured {
-            title: card.to_owned(),
-        },
-    );
-    feed.push(
-        card,
-        EventKind::SpecApproved {
-            spec_ref: "spec".into(),
-            size: TaskSize::S,
-            touched_paths: Vec::new(),
-        },
-    );
-    feed.push(card, EventKind::TaskReady);
-    feed.push(
-        card,
-        EventKind::AgentStarted {
-            family: ModelFamily::Anthropic,
-            workspace: Workspace::Worktree {
-                path: format!("/tmp/{card}"),
-            },
-            branch: format!("jarvis/{card}"),
-        },
-    );
-    assert_eq!(feed.board.cards[card].lane, Lane::Working);
-    feed.push(
-        card,
-        EventKind::AgentNeedsInput {
-            reason: reason.to_owned(),
-        },
-    );
-    assert_eq!(feed.board.cards[card].lane, Lane::NeedsYou);
-    assert_eq!(feed.board.cards[card].needs_input.as_deref(), Some(reason));
-    assert!(reason.starts_with("budget: "));
-}
-
-struct Feed {
-    board: Board,
-    seq: u64,
-}
-
-impl Feed {
-    fn new() -> Self {
-        Self {
-            board: Board::default(),
-            seq: 0,
-        }
-    }
-
-    fn push(&mut self, card: &str, kind: EventKind) {
-        self.seq += 1;
-        let seq = self.seq;
-        self.board
-            .apply(&Envelope {
-                id: format!("{card}-{seq}"),
-                seq,
-                ts_ms: seq as i64,
-                corr: Correlation {
-                    org_id: "org".into(),
-                    project_id: "proj".into(),
-                    card_id: card.to_owned(),
-                    agent_id: Some("agent-1".into()),
-                    ..Default::default()
-                },
-                kind,
-            })
-            .unwrap_or_else(|err| panic!("{card} event {seq} rejected: {err:?}"));
-    }
 }
 
 fn rust_sources() -> String {

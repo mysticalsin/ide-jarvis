@@ -6,9 +6,10 @@
 //! privacy-router model weights are not vendored; the tier table is the JSON
 //! config, and the hook is a deterministic redactor.
 //!
-//! [`MockProvider`] does not call a model. [`MemoryKeychain`] does not talk to
-//! the OS keychain. Both are labeled `MOCK`. [`OsKeychain`] returns
-//! [`KeychainError::NotLinked`].
+//! [`MockProvider`] does not call a model and is labeled `MOCK`.
+//! [`MemoryKeychain`] is the in-process test double, also labeled `MOCK`.
+//! [`OsKeychain`] is the platform store. It is labeled `os` when that store
+//! opens and `not_linked` when it does not.
 
 #![forbid(unsafe_code)]
 
@@ -174,7 +175,7 @@ pub struct CallOutcome {
 pub struct GatewayStatus {
     pub provider: &'static str,
     pub keychain: &'static str,
-    /// Always `not_linked` in this scaffold. The attached keychain is separate.
+    /// `os` when [`OsKeychain`] can open the platform store, otherwise `not_linked`.
     pub os_keychain: &'static str,
     pub privacy_enabled: bool,
     pub phases: BTreeMap<String, String>,
@@ -262,7 +263,7 @@ where
         GatewayStatus {
             provider: self.provider.label(),
             keychain: self.keychain.label(),
-            os_keychain: "not_linked",
+            os_keychain: OsKeychain.label(),
             privacy_enabled: self.config.privacy_enabled,
             phases: self.config.phases.clone(),
             models: self

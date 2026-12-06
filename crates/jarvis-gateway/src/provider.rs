@@ -44,6 +44,7 @@ pub struct SeenCall {
 pub struct MockProvider {
     seen: Vec<SeenCall>,
     script: VecDeque<ProviderResponse>,
+    default_usd_micros: u64,
 }
 
 impl Default for MockProvider {
@@ -57,6 +58,17 @@ impl MockProvider {
         Self {
             seen: Vec::new(),
             script: VecDeque::new(),
+            default_usd_micros: 0,
+        }
+    }
+
+    /// Unscripted replies report this cost. The daemon sets it from
+    /// `JARVIS_GATEWAY_MOCK_USD_MICROS` so a budget test can cross a limit.
+    /// A scripted reply still uses its own `usd_micros`. The label stays `MOCK`.
+    pub fn with_default_usd_micros(usd_micros: u64) -> Self {
+        Self {
+            default_usd_micros: usd_micros,
+            ..Self::new()
         }
     }
 
@@ -90,7 +102,7 @@ impl ModelProvider for MockProvider {
             text: format!("MOCK echo: {}", request.prompt),
             tokens_in: 0,
             tokens_out: 0,
-            usd_micros: 0,
+            usd_micros: self.default_usd_micros,
         })
     }
 }

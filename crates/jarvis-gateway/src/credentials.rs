@@ -4,9 +4,12 @@
 //! login (`claude-code` or `codex`). The gateway log records the slot name,
 //! never the secret bytes.
 //!
-//! [`MemoryKeychain`] is an in-process MOCK. [`OsKeychain`] is the production
-//! slot and is not linked in this scaffold: `put` and `get` return
-//! [`KeychainError::NotLinked`] and store nothing.
+//! [`MemoryKeychain`] is an in-process MOCK for tests. [`OsKeychain`] is the
+//! production store: the Linux session keyring, or the macOS login keychain.
+//! `put` and `get` succeed when that store is linked and the slot has a
+//! secret. They return [`KeychainError::NotLinked`] only when the platform
+//! store itself cannot be opened. A linked store with an empty slot returns
+//! [`KeychainError::Missing`].
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -82,7 +85,8 @@ impl fmt::Display for KeychainError {
 }
 
 pub trait Keychain {
-    /// `MOCK` for the in-memory stand-in, `not_linked` for the OS slot.
+    /// `MOCK` for the in-memory stand-in. `os` when the platform store is
+    /// open, `not_linked` when it is not.
     fn label(&self) -> &'static str;
     fn put(&mut self, slot: &str, secret: Secret) -> Result<(), KeychainError>;
     fn get(&self, slot: &str) -> Result<Secret, KeychainError>;
@@ -129,22 +133,166 @@ impl Keychain for MemoryKeychain {
     }
 }
 
-/// OS keychain slot. This build does not link a platform keychain crate.
-#[derive(Debug, Default)]
+/// Platform credential store used by the daemon.
+///
+/// Linux writes the secret into the process session keyring (`man 7 keyrings`).
+/// A child of this process, including `jarvisd`, can read it back. macOS writes
+/// a generic password in the login keychain under the service name `jarvis`.
+/// The secret bytes are not copied into the gateway log.
+#[derive(Debug, Default, Clone, Copy)]
 pub struct OsKeychain;
+
+impl OsKeychain {
+    pub fn open() -> Self {
+        Self
+    }
+}
 
 impl Keychain for OsKeychain {
     fn label(&self) -> &'static str {
-        "not_linked"
+        if platform::linked() {
+            "os"
+        } else {
+            "not_linked"
+        }
     }
 
-    fn put(&mut self, slot: &str, _secret: Secret) -> Result<(), KeychainError> {
+    fn put(&mut self, slot: &str, secret: Secret) -> Result<(), KeychainError> {
+        platform::put(slot, &secret.0)
+    }
+
+    fn get(&self, slot: &str) -> Result<Secret, KeychainError> {
+        let value = platform::get(slot)?;
+        Secret::new(value)
+    }
+}
+
+#[cfg(target_os = "linux")]
+mod platform {
+    use linux_keyutils::{KeyError, KeyRing, KeyRingIdentifier};
+
+    use super::KeychainError;
+
+    fn session() -> Result<KeyRing, KeychainError> {
+        KeyRing::from_special_id(KeyRingIdentifier::Session, false).map_err(|_| {
+            KeychainError::NotLinked {
+                slot: String::new(),
+            }
+        })
+    }
+
+    pub fn linked() -> bool {
+        session().is_ok()
+    }
+
+    fn description(slot: &str) -> String {
+        format!("jarvis:{slot}")
+    }
+
+    fn not_linked(slot: &str) -> KeychainError {
+        KeychainError::NotLinked {
+            slot: slot.to_owned(),
+        }
+    }
+
+    pub fn put(slot: &str, secret: &str) -> Result<(), KeychainError> {
+        if slot.is_empty() {
+            return Err(KeychainError::Missing {
+                slot: slot.to_owned(),
+            });
+        }
+        let ring = session().map_err(|_| not_linked(slot))?;
+        ring.add_key(&description(slot), secret.as_bytes())
+            .map(|_| ())
+            .map_err(|_| not_linked(slot))
+    }
+
+    pub fn get(slot: &str) -> Result<String, KeychainError> {
+        if slot.is_empty() {
+            return Err(KeychainError::Missing {
+                slot: slot.to_owned(),
+            });
+        }
+        let ring = session().map_err(|_| not_linked(slot))?;
+        let key = match ring.search(&description(slot)) {
+            Ok(key) => key,
+            Err(KeyError::KeyDoesNotExist) => {
+                return Err(KeychainError::Missing {
+                    slot: slot.to_owned(),
+                });
+            }
+            Err(_) => return Err(not_linked(slot)),
+        };
+        let bytes = key.read_to_vec().map_err(|_| not_linked(slot))?;
+        String::from_utf8(bytes).map_err(|_| not_linked(slot))
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod platform {
+    use security_framework::passwords::{get_generic_password, set_generic_password};
+
+    use super::KeychainError;
+
+    const SERVICE: &str = "jarvis";
+    /// `errSecItemNotFound` from the Security framework.
+    const ITEM_NOT_FOUND: i32 = -25300;
+
+    fn not_linked(slot: &str) -> KeychainError {
+        KeychainError::NotLinked {
+            slot: slot.to_owned(),
+        }
+    }
+
+    pub fn linked() -> bool {
+        // A missing item means the login keychain answered. Any other error
+        // means the store is not usable.
+        match get_generic_password(SERVICE, "jarvis-link-probe") {
+            Ok(_) => true,
+            Err(err) => err.code() as i32 == ITEM_NOT_FOUND,
+        }
+    }
+
+    pub fn put(slot: &str, secret: &str) -> Result<(), KeychainError> {
+        if slot.is_empty() {
+            return Err(KeychainError::Missing {
+                slot: slot.to_owned(),
+            });
+        }
+        set_generic_password(SERVICE, slot, secret.as_bytes()).map_err(|_| not_linked(slot))
+    }
+
+    pub fn get(slot: &str) -> Result<String, KeychainError> {
+        if slot.is_empty() {
+            return Err(KeychainError::Missing {
+                slot: slot.to_owned(),
+            });
+        }
+        match get_generic_password(SERVICE, slot) {
+            Ok(bytes) => String::from_utf8(bytes).map_err(|_| not_linked(slot)),
+            Err(err) if err.code() as i32 == ITEM_NOT_FOUND => Err(KeychainError::Missing {
+                slot: slot.to_owned(),
+            }),
+            Err(_) => Err(not_linked(slot)),
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+mod platform {
+    use super::KeychainError;
+
+    pub fn linked() -> bool {
+        false
+    }
+
+    pub fn put(slot: &str, _secret: &str) -> Result<(), KeychainError> {
         Err(KeychainError::NotLinked {
             slot: slot.to_owned(),
         })
     }
 
-    fn get(&self, slot: &str) -> Result<Secret, KeychainError> {
+    pub fn get(slot: &str) -> Result<String, KeychainError> {
         Err(KeychainError::NotLinked {
             slot: slot.to_owned(),
         })
