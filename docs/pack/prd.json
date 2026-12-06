@@ -190,8 +190,8 @@
         "Verify in the browser: replay `examples/events.jsonl` and compare with `jarvisctl board` output line by line"
       ],
       "priority": 13,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified by Composer (composer-2.5) at 5812141f01caad7c2e2c4cca2791f658a6ee7f76"
     },
     {
       "id": "US-014",
