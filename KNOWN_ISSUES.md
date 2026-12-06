@@ -1,5 +1,11 @@
 # Known issues
 
+## US-011 manual Claude Code session
+
+`POST /v1/cards/{id}/start` is implemented on `jarvis/US-011-start-claude` (`7d4f284`). It ensures a worktree, opens a PTY, and sends `session.start` through the provider sidecar. A card not in Ready returns 409 with the lane. A missing or logged-out Claude Code returns 424 with `claude code not available: <reason>` and leaves the card in Ready.
+
+The story also requires a recorded manual check: a real Claude Code session edits a file in the worktree. `claude` is not on `PATH` here, and no Claude login is available. A Python stand-in covers the automated path and is not that session. Composer verified the commit and returned `VERDICT: FAIL` for that criterion. Further repair rounds cannot create the real session without a logged-in Claude Code CLI.
+
 ## Origin remote is not writable from this agent
 
 `mantu-team/ide-jarvis` does not exist on Origin. Creating it failed.

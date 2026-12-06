@@ -163,7 +163,7 @@
       ],
       "priority": 11,
       "passes": false,
-      "notes": ""
+      "notes": "BLOCKED: Claude Code is not installed in this environment and no login is available, so a real session cannot edit a file in the worktree. Composer verifier FAIL at 7d4f28473af3d65f795bd6f852247a264a5810c1. The start route, 409, and 424 behavior are on jarvis/US-011-start-claude."
     },
     {
       "id": "US-012",
