@@ -219,8 +219,8 @@
         "Verify in the browser: drawer shows the sample log's `SameFamilyReview`"
       ],
       "priority": 15,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified by Composer (composer-2.5) at 181810db0cd33a8dadc434608a57f33b6b133c91"
     },
     {
       "id": "US-016",
