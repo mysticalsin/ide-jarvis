@@ -47,4 +47,24 @@ https://github.com/mysticalsin/ide-jarvis/pull/30 is closed. `merged_at` is null
 - This VM's Origin session is rejected by `api.origin.cursor.com` (`ERROR_NOT_LOGGED_IN` / session invalid). `git push` to `https://origin.cursor.com/mantu-team/ide-jarvis.git` returns 403.
 - A cloud session on `mantu-team/zeus-native` has a valid Origin token, but that token is scoped to `zeus-native` only. `origin repo create mantu-team/ide-jarvis` returns: "Your Origin token is not scoped for this operation on mantu-team." `origin ssh-key add` returns: "Attenuated sessions cannot manage SSH public keys." The account itself can create repositories (`viewerCanCreateRepositories: true` on `mantu-team`); this session cannot.
 
-GitHub `mysticalsin/ide-jarvis` holds `jarvis/stage-1` (head `bf4f2f343e1e675fa8648d48d2ce7539f053ca14` on 2026-12-06). The Origin credential failure above was not retested on this pass. `https://github.com/mysticalsin/jarvis` is not used.
+GitHub `mysticalsin/ide-jarvis` holds `jarvis/stage-1`. On 2026-12-06 the head read for this note was `cc84fef` (the earlier snapshot in this file was `bf4f2f3`). The Origin credential failure above was not retested on this pass. `https://github.com/mysticalsin/jarvis` is not used.
+
+## Loopback smoke
+
+`scripts/smoke.sh` was run on 2026-12-06 against `jarvisd` built from `e6fedaa`. Exit code 0. Commits from `e6fedaa` to `cc84fef` change the web client only.
+
+Measured lines:
+
+- `GET /v1/health` returned 200 `{"status":"ok","version":"0.1.0"}`.
+- `GET /v1/projects/smoke/board` returned 200 with 12 lanes, 0 cards, and `factory_status` `factory not connected`.
+- `POST /v1/events` with `idea_captured` returned 201. The row was in `events.sqlite` (`kind=idea_captured`).
+- The next `GET /v1/projects/smoke/board` still listed 0 cards. The event route and the board route do not share one in-memory board. The script prints that as `SPLIT` and still exits 0.
+- `GET /v1/enterprise` returned 200 `{"multi_org_rbac":false,"mode":"single-org","default_org_id":"local","migration":1}`.
+- `GET /v1/orgs/org-smoke/projects/smoke/brain` returned 200 with `source` `local_stub`.
+- `claude` and `codex` were not on `PATH`.
+
+Exit 0 covers those HTTP checks. It does not set US-023 to passing. The full output is in `docs/RELEASE_NOTES-stage-1.md`.
+
+## Story count after E8-SCAFFOLD
+
+`docs/evidence/prod/STAGE1_GATE_STATUS.md` counts 25 stories at `bf4f2f3`. `prd.json` at `cc84fef` has 26 entries: those 25 plus `E8-SCAFFOLD` with `passes: true` (Composer at `49e4732`). US-011, US-014, and US-023 stay `passes: false`. This file does not edit `prd.json`.
