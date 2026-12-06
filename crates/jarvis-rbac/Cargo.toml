@@ -1,0 +1,18 @@
+[package]
+name = "jarvis-rbac"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Multi-org and RBAC data-model stub. Enforcement is off unless the enterprise flag is set."
+publish = false
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+# rusqlite 0.43.0, MIT. License checked 2026-12-06 for jarvis-store. Same pin.
+# `bundled` compiles the vendored SQLite (public domain) into the crate.
+rusqlite = { version = "=0.43.0", features = ["bundled"] }
+
+[dev-dependencies]
+# Same pin as the library dependency so tests can inspect the database file.
+rusqlite = { version = "=0.43.0", features = ["bundled"] }
