@@ -206,7 +206,7 @@
       ],
       "priority": 14,
       "passes": false,
-      "notes": ""
+      "notes": "BLOCKED: Claude Code is not installed and no login is available, so a real permission prompt cannot be approved from the board. Composer verifier FAIL at 8ea67c313a76808ad043994d47dbb636688ef7e7. Approve, Deny, and Reply on a live stand-in session are implemented on jarvis/US-014-answer-needs-you."
     },
     {
       "id": "US-015",
@@ -219,8 +219,8 @@
         "Verify in the browser: drawer shows the sample log's `SameFamilyReview`"
       ],
       "priority": 15,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified by Composer (composer-2.5) at 181810db0cd33a8dadc434608a57f33b6b133c91"
     },
     {
       "id": "US-016",

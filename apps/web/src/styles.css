@@ -96,6 +96,37 @@ a {
   line-height: 1.4;
 }
 
+.audit {
+  margin-top: 12px;
+  padding: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+}
+
+.audit h2 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+.audit p {
+  display: flex;
+  gap: 12px;
+  margin: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+
+.board-bar button {
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  background: #11141b;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 8px;
+}
+
 .board-lines {
   margin-top: 16px;
   padding: 10px;

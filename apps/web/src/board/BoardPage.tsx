@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { formatBoardLines, formatMs, inLaneMs, LANE_LABEL, lastMessage, familyLabel } from "./format";
+import {
+  familyLabel,
+  formatBoardLines,
+  formatMs,
+  inLaneMs,
+  LANE_LABEL,
+  lastMessage,
+  reasonLabel,
+} from "./format";
 import type { BoardResponse, Card } from "./types";
 
 interface RegisteredAgent {
@@ -61,6 +69,7 @@ export function BoardPage({ search }: BoardPageProps) {
   const [streamCount, setStreamCount] = useState(0);
   const [streamed, setStreamed] = useState<Record<string, string>>({});
   const [agents, setAgents] = useState<RegisteredAgent[]>([]);
+  const [auditOpen, setAuditOpen] = useState(false);
 
   const requestId = useRef(0);
   const reload = useCallback(async () => {
@@ -167,6 +176,9 @@ export function BoardPage({ search }: BoardPageProps) {
       <header className="board-bar">
         <a href="/">Jarvis</a>
         <h1>Board</h1>
+        <button type="button" data-audit-toggle="" onClick={() => setAuditOpen((open) => !open)}>
+          Audit
+        </button>
         <p
           className="muted"
           data-stream={stream}
@@ -223,6 +235,22 @@ export function BoardPage({ search }: BoardPageProps) {
               </section>
             ))}
           </div>
+          {auditOpen ? (
+            <aside className="audit" data-audit="open">
+              <h2>Audit</h2>
+              {board.rejected.length === 0 ? <p>No rejected events</p> : null}
+              {board.rejected.map((row) => (
+                <p key={row.event_id} data-event-id={row.event_id} data-rejection={reasonLabel(row.reason)}>
+                  <time dateTime={new Date(row.ts_ms).toISOString()} data-time={row.ts_ms}>
+                    {row.ts_ms}
+                  </time>
+                  <span data-card={row.card_id}>{row.card_id}</span>
+                  <span data-event-type={row.event_type}>{row.event_type}</span>
+                  <span>{reasonLabel(row.reason)}</span>
+                </p>
+              ))}
+            </aside>
+          ) : null}
           <pre className="board-lines" data-board-lines="">
             {lines}
           </pre>
