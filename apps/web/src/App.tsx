@@ -7,6 +7,7 @@ import { ControlRoomStub } from "./control/ControlRoomStub";
 import { lineCountFromLocation } from "./document";
 import { FactoryPage } from "./factory/FactoryPage";
 import { LessonStudio } from "./lessons/LessonStudio";
+import { StartPage } from "./onboarding/StartPage";
 import { RegistryPage } from "./registry/RegistryPage";
 import { HarnessStudio } from "./studio/HarnessStudio";
 import { universePrepHref } from "./universe/flags";
@@ -53,53 +54,6 @@ function editorFromLocation(pathname: string, hash: string): EditorRoute {
   return "home";
 }
 
-function Home({ prepHref }: { prepHref: string | null }) {
-  return (
-    <main className="home">
-      <header className="topbar" data-topbar="">
-        <h1>Jarvis editor benchmark</h1>
-      </header>
-      <div className="home-body">
-        <p>Open one editor with a generated 50,000-line file.</p>
-        <ul>
-          <li>
-            <a href="/board">Board</a>
-          </li>
-          <li>
-            <a href="/factory">Factory</a>
-          </li>
-          <li>
-            <a href="/registry">Runtime registry</a>
-          </li>
-          <li>
-            <a href="/control-room">Control Room</a>
-          </li>
-          <li>
-            <a href="/studio">Harness Studio</a>
-          </li>
-          <li>
-            <a href="/lessons">Lessons</a>
-          </li>
-          <li>
-            <a href="/audit">RBAC audit</a>
-          </li>
-          <li>
-            <a href="/codemirror">CodeMirror 6</a>
-          </li>
-          <li>
-            <a href="/monaco">Monaco</a>
-          </li>
-          {prepHref ? (
-            <li>
-              <a href={prepHref}>Universe prep</a>
-            </li>
-          ) : null}
-        </ul>
-      </div>
-    </main>
-  );
-}
-
 /** Search from the real query, or from a hash route the desktop shell uses. */
 function locationSearch(): string {
   if (window.location.search) return window.location.search;
@@ -142,7 +96,7 @@ export function App() {
   return (
     <AppShell active={route} project={project}>
       {route === "home" ? (
-        <Home prepHref={prepHref} />
+        <StartPage prepHref={prepHref} />
       ) : route === "lessons" ? (
         <LessonStudio search={search} />
       ) : route === "board" ? (

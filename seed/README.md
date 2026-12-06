@@ -7,3 +7,5 @@ Authoritative seed for any agent finishing Stage 1+.
 - `JARVIS_CURSOR_LOOP.md` — loop instructions (also inside the full seed zip)
 
 Integration branch: `jarvis/stage-1`. Do not use `mysticalsin/jarvis` (unrelated voice fork).
+
+Operator run steps: `HOW_TO_RUN.md` at the repo root. That file does not mark a story passed.

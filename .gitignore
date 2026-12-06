@@ -1,5 +1,6 @@
 target/
 .jarvis/
+.jarvis-data/
 
 # Sidecar copied by scripts/package-mac.sh. Never commit the daemon binary.
 apps/desktop/src-tauri/binaries/

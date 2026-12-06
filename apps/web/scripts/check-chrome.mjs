@@ -133,10 +133,10 @@ try {
   pass("board chrome: the idea field opens from the keyboard");
 
   await page.locator('[data-rail] a[href="/"]').click();
-  await page.waitForSelector("text=Jarvis editor benchmark");
+  await page.waitForSelector("[data-page=how-to-run]");
   const home = await page.locator("h1").innerText();
-  if (home !== "Jarvis editor benchmark") fail(`board chrome: home title (${home})`);
-  pass("board chrome: the rail opens the benchmark home");
+  if (home !== "How to run") fail(`board chrome: home title (${home})`);
+  pass("board chrome: the rail opens the how-to-run home");
 
   await page.goto(`http://127.0.0.1:${port}/codemirror?lines=20`);
   await page.waitForSelector('[data-editor="codemirror"] .editor-host');

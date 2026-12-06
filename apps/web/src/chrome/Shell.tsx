@@ -12,7 +12,7 @@ const WORK = [
 ] as const;
 
 const EDITORS = [
-  { id: "home", href: "/", label: "Benchmark" },
+  { id: "home", href: "/", label: "Start" },
   { id: "codemirror", href: "/codemirror", label: "CodeMirror 6" },
   { id: "monaco", href: "/monaco", label: "Monaco" },
 ] as const;

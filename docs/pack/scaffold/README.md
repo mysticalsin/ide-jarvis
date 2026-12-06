@@ -1,5 +1,7 @@
 # Jarvis scaffold: event contract and board
 
+Current run steps are in `HOW_TO_RUN.md` at the repo root. This file describes the original scaffold.
+
 The first slice of real code: the event types every subsystem emits, and the board that turns them into lanes while enforcing the factory's laws.
 
 ```
@@ -59,5 +61,5 @@ Rejected events (1):
 ## Known limits
 
 - ETA counts the full median of the current lane, not the remaining part of it.
-- No persistence yet (US-003) and no daemon yet (US-004).
+- These notes describe the original scaffold. Persistence and the daemon landed in later stage-1 stories. Follow `HOW_TO_RUN.md`.
 - `license = "UNLICENSED"` until decision 1 in the PRD is made.

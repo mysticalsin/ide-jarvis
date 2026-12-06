@@ -12,7 +12,7 @@ Integration branch: `jarvis/stage-1`. Story branches: `jarvis/US-0NN-slug`. `mai
 
 Pinned tools: Rust **1.100.1** (`rust-toolchain.toml`, with rustfmt and clippy), Node.js **22.23.5**, pnpm **10.33.4** (`apps/web/package.json` `packageManager`). Do not float those.
 
-[docs/ops/HOW_TO_RUN.md](docs/ops/HOW_TO_RUN.md) is the production runbook: install Rust and Node, `cargo build -p jarvisd`, start the daemon on `127.0.0.1:7341`, start `apps/web`, `GET /v1/health`, and open the board. `scripts/smoke-prod.sh` runs that path and exits non-zero if a step fails. A sample log is [docs/evidence/prod/smoke-prod.txt](docs/evidence/prod/smoke-prod.txt). `scripts/dev.sh` below is the one-command path.
+[docs/ops/HOW_TO_RUN.md](docs/ops/HOW_TO_RUN.md) is the production runbook: install Rust and Node, `cargo build -p jarvisd`, start the daemon on `127.0.0.1:7341`, start `apps/web`, `GET /v1/health`, and open the board. `scripts/smoke-prod.sh` runs that path and exits non-zero if a step fails. A sample log is [docs/evidence/prod/smoke-prod.txt](docs/evidence/prod/smoke-prod.txt). `scripts/dev.sh` below is the one-command path. [HOW_TO_RUN.md](HOW_TO_RUN.md) is how to start `jarvisd`, the web client, and a board replay.
 
 1. Install Rust with rustup. The toolchain file selects 1.100.1 on the next `cargo` command.
 2. Install Node.js 22.23.5 and pnpm 10.33.4 (`corepack enable && corepack prepare pnpm@10.33.4 --activate`, or `npm install -g pnpm@10.33.4`).

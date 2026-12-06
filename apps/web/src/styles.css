@@ -2623,3 +2623,50 @@ html[data-theme="light"] .idea-form button:hover {
   color: var(--muted);
   font-size: 13px;
 }
+
+.home h2 {
+  margin: 20px 0 8px;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.home-steps {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+.home code {
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+  color: var(--ink);
+}
+
+.home [data-command] {
+  display: block;
+  margin-top: 4px;
+}
+
+.home-status {
+  margin-top: 12px;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+}
+
+.home-status[data-daemon="checking"] {
+  color: var(--muted);
+}
+
+.home-status[data-daemon="down"] {
+  color: var(--wait);
+}
+
+.home-status[data-daemon="ok"] {
+  color: var(--pass);
+}
+
+.home [data-surfaces] span {
+  display: block;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
