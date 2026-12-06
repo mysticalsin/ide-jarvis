@@ -6,24 +6,28 @@
 use std::net::{Ipv4Addr, SocketAddr};
 
 mod board_route;
+mod ensure;
 mod events;
 mod factory;
 mod gates;
 mod inspector;
 mod memory;
 mod merge_pr;
+mod mobile;
 mod review;
 mod sessions;
 mod sidecar;
 mod start;
 
 use axum::body::Body;
-use axum::http::{header, HeaderValue, StatusCode};
+use axum::http::{header, HeaderValue, Method, StatusCode};
+use axum::middleware::{self, Next};
 use axum::response::Response;
 use axum::routing::get;
-use axum::Router;
+use axum::{extract::Request, Router};
 
 pub use board_route::init;
+pub use ensure::{default_port, ensure_daemon, DaemonSession};
 pub use sidecar::spawn_t4;
 
 /// Default TCP port when `--port` is omitted.
@@ -34,12 +38,13 @@ pub fn listen_addr(port: Option<u16>) -> SocketAddr {
     SocketAddr::from((Ipv4Addr::LOCALHOST, port.unwrap_or(DEFAULT_PORT)))
 }
 
-/// Routes served by the daemon: health, events, the board, card start, and terminals.
+/// Routes served by the daemon: health, events, the board, card start, terminals, and mobile pairing.
 pub fn router() -> Router {
     Router::new()
         .route("/v1/health", get(health))
         .merge(events::router())
         .merge(board_route::router())
+        .merge(mobile::router())
         .merge(start::router())
         .merge(review::router())
         .merge(merge_pr::router())
@@ -47,6 +52,36 @@ pub fn router() -> Router {
         .merge(factory::router())
         .merge(memory::router())
         .merge(jarvis_pty::router(start::pty_manager()))
+        .layer(middleware::from_fn(allow_desktop_webview))
+}
+
+/// The desktop webview is a different origin from the localhost daemon.
+async fn allow_desktop_webview(request: Request, next: Next) -> Response {
+    if request.method() == Method::OPTIONS {
+        let mut response = Response::new(Body::empty());
+        *response.status_mut() = StatusCode::NO_CONTENT;
+        add_cors(&mut response);
+        return response;
+    }
+    let mut response = next.run(request).await;
+    add_cors(&mut response);
+    response
+}
+
+fn add_cors(response: &mut Response) {
+    let headers = response.headers_mut();
+    headers.insert(
+        header::ACCESS_CONTROL_ALLOW_ORIGIN,
+        HeaderValue::from_static("*"),
+    );
+    headers.insert(
+        header::ACCESS_CONTROL_ALLOW_METHODS,
+        HeaderValue::from_static("GET, POST, OPTIONS"),
+    );
+    headers.insert(
+        header::ACCESS_CONTROL_ALLOW_HEADERS,
+        HeaderValue::from_static("content-type, authorization"),
+    );
 }
 
 async fn health() -> Response {

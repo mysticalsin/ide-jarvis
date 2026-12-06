@@ -1,0 +1,13 @@
+{
+  "definition": "Milliseconds from jarvis-desktop process start until Tauri reports the bundled web client page load finished. Each sample starts jarvisd itself on a free port because nothing was already listening.",
+  "binary": "target/debug/jarvis-desktop",
+  "daemon": "target/debug/jarvisd",
+  "host": "Linux x86_64, webkit2gtk 2.52.6, DISPLAY=:1. Not an Apple silicon Mac.",
+  "samples_ms": [
+    873,
+    785,
+    788,
+    743
+  ],
+  "target_ms": 1500
+}
