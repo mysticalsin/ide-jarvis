@@ -662,6 +662,7 @@ fn assert_needs_you(card: &str, reason: &str) {
         EventKind::SpecApproved {
             spec_ref: "spec".into(),
             size: TaskSize::S,
+            touched_paths: Vec::new(),
         },
     );
     feed.push(card, EventKind::TaskReady);
