@@ -79,6 +79,9 @@ function Home({ prepHref }: { prepHref: string | null }) {
 }
 
 export function App() {
+  if (new URLSearchParams(window.location.search).get("probe") === "error-boundary") {
+    throw new Error("probe: error boundary");
+  }
   const route = editorFromLocation(window.location.pathname, window.location.hash);
   const lineCount = lineCountFromLocation(window.location.search);
   const project = new URLSearchParams(window.location.search).get("project") || "jarvis";
@@ -108,7 +111,7 @@ export function App() {
       ) : route === "board" ? (
         <BoardPage search={window.location.search} />
       ) : (
-        <Suspense fallback={<p className="status">Loading editor…</p>}>
+        <Suspense fallback={<p className="status" data-loading="editor">Loading editor…</p>}>
           {route === "codemirror" ? (
             <CodeMirrorPane lineCount={lineCount} />
           ) : (

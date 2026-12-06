@@ -109,13 +109,28 @@ export function FactoryPage({ search }: FactoryPageProps) {
       </aside>
       <header className="factory-topbar">
         <h1>Factory</h1>
-        <p data-template={canvas?.template ?? ""}>{canvas?.template ?? "Loading projection…"}</p>
+        <p
+          data-template={canvas?.template ?? ""}
+          data-loading={canvas || error ? undefined : "factory"}
+        >
+          {canvas ? canvas.template : error ? "Factory unavailable" : "Loading factory…"}
+        </p>
         <p className="muted" data-source={canvas?.source ?? ""}>
           {canvas ? "Event log projection" : ""}
         </p>
       </header>
-      <section className="factory-canvas" data-factory-canvas="" aria-label="Factory stage projection">
+      <section
+        className="factory-canvas"
+        data-factory-canvas=""
+        aria-label="Factory stage projection"
+        aria-busy={!canvas && !error}
+      >
         {error ? <p className="status">{error}</p> : null}
+        {!canvas && !error ? (
+          <p className="muted loading" data-loading="factory" role="status">
+            Loading factory…
+          </p>
+        ) : null}
         {canvas ? (
           <>
             <div className="stage-row" data-row="main">
@@ -157,7 +172,11 @@ export function FactoryPage({ search }: FactoryPageProps) {
         ) : null}
       </section>
       <aside className="factory-inspector" data-inspector="" aria-label="Stage inspector">
-        {selectedStage ? (
+        {!canvas && !error ? (
+          <p className="muted loading" data-loading="factory" role="status">
+            Loading factory…
+          </p>
+        ) : selectedStage ? (
           <>
             <p className="stage-role">{selectedStage.role}</p>
             <h2 data-inspector-stage={selectedStage.id}>{selectedStage.label}</h2>
@@ -189,9 +208,9 @@ export function FactoryPage({ search }: FactoryPageProps) {
               </ul>
             )}
           </>
-        ) : (
+        ) : canvas ? (
           <p className="muted">Select a stage.</p>
-        )}
+        ) : null}
         <p className="muted inspector-note">
           Template edges stay fixed. Node state is read from the event log.
         </p>

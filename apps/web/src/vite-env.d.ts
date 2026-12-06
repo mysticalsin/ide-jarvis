@@ -5,6 +5,8 @@ export {};
 declare global {
   interface ImportMetaEnv {
     readonly VITE_JARVIS_UNIVERSE?: string;
+    /** Absolute jarvisd URL baked into a production build. Empty uses same-origin `/v1`. */
+    readonly VITE_JARVISD_URL?: string;
   }
 
   interface Performance {

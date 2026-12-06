@@ -260,7 +260,8 @@ export function BoardPage({ search }: BoardPageProps) {
   const [stream, setStream] = useState<"connecting" | "open" | "closed">("connecting");
   const [streamCount, setStreamCount] = useState(0);
   const [streamed, setStreamed] = useState<Record<string, string>>({});
-  const [agents, setAgents] = useState<RegisteredAgent[]>([]);
+  const [registered, setRegistered] = useState<RegisteredAgent[]>([]);
+  const agents = board ? registered : [];
   const [auditOpen, setAuditOpen] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [ideaOpen, setIdeaOpen] = useState(false);
@@ -308,10 +309,10 @@ export function BoardPage({ search }: BoardPageProps) {
       .then(async (response) => {
         if (!response.ok) return;
         const body = (await response.json()) as { agents?: RegisteredAgent[] };
-        if (!cancelled) setAgents(body.agents ?? []);
+        if (!cancelled) setRegistered(body.agents ?? []);
       })
       .catch(() => {
-        if (!cancelled) setAgents([]);
+        if (!cancelled) setRegistered([]);
       });
     return () => {
       cancelled = true;
@@ -450,6 +451,11 @@ export function BoardPage({ search }: BoardPageProps) {
   const lines = board ? formatBoardLines(board, nowMs) : "";
   const cards = board ? board.lanes.flatMap((column) => column.cards) : [];
   const selectedCard = selected ? cards.find((card) => card.id === selected) : undefined;
+  const factoryLabel = board
+    ? (board.factory_status ?? "factory not connected")
+    : error
+      ? "unavailable"
+      : "Loading board…";
 
   return (
     <StickyNotesProvider project={project}>
@@ -458,8 +464,8 @@ export function BoardPage({ search }: BoardPageProps) {
         <h1>Board</h1>
         <a href={`/factory?project=${encodeURIComponent(project)}`}>Factory</a>
         <a href="/control-room">Control Room</a>
-        <p className="status-pill" data-factory-status={board?.factory_status ?? "factory not connected"}>
-          {board?.factory_status ?? "factory not connected"}
+        <p className="status-pill" data-factory-status={factoryLabel}>
+          {factoryLabel}
         </p>
         <button type="button" onClick={() => setIdeaOpen(true)} title="New idea (N)">
           New idea
@@ -515,7 +521,7 @@ export function BoardPage({ search }: BoardPageProps) {
         </p>
       ) : null}
       <div className="workspace-body">
-        <div className="board-canvas" data-board-canvas="">
+        <div className="board-canvas" data-board-canvas="" aria-busy={!board && !error}>
           {board ? (
             <>
             <FleetStrip board={board} agents={agents} nowMs={nowMs} />
@@ -708,7 +714,9 @@ export function BoardPage({ search }: BoardPageProps) {
           </section>
             </>
           ) : error ? null : (
-            <p className="muted loading">Loading board…</p>
+            <p className="muted loading" data-loading="board" role="status">
+              Loading board…
+            </p>
           )}
           <StickyNotesLayer />
         </div>
