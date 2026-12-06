@@ -121,6 +121,15 @@ bash scripts/smoke-desktop.sh
 
 `scripts/package-mac.sh` builds a Tauri 2 `Jarvis.app` that bundles the web client and `jarvisd`. It runs only on macOS with Xcode. On any other OS it exits 2 and does not write a binary. Toolchain, signing, and the MOCK stub are in `docs/desktop/PACKAGE_MAC.md`. CI runs `scripts/check-package-mac.sh`.
 
+Release directory checksums:
+
+```sh
+scripts/check-release-checksums.sh --write <release-dir>
+scripts/check-release-checksums.sh <release-dir>
+```
+
+Exit 0 means every file matches `SHA256SUMS`. That exit is the checksum check. It is not a story pass.
+
 Integration branch: `jarvis/stage-1`. Story branches: `jarvis/US-0NN-slug`. `main` is protected; story work does not land there.
 
 ## Release

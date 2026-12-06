@@ -1,0 +1,13 @@
+name: release-checksum
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  release-checksum:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Release checksum integrity checks
+        run: bash scripts/check-release-checksums.test.sh

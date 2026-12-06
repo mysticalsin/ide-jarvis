@@ -1,0 +1,29 @@
+Release checksum integrity check
+Date: 2026-12-06
+Branch: jarvis/stage2-checksum
+Base: origin/jarvis/stage-1 at 32c0229504d391b681f95c60e76f2707c447b98d
+
+These commands were run on the working tree that contains the script and tests, before this evidence file was added. docs/pack/prd.json was not edited. US-011, US-014, and US-023 were not edited.
+
+cargo fmt --check
+exit 0
+
+cargo clippy --all-targets -- -D warnings
+The first attempt exited 101 because pkg-config could not find gdk-3.0. After libgtk-3-dev and libwebkit2gtk-4.1-dev were installed, the same command exited 0.
+
+cargo test
+exit 0
+62 test-result blocks, 243 passed, 0 failed
+tests/release_checksum.rs: release_checksum_script_holds_each_named_acceptance_criterion ... ok (1.67s)
+
+bash scripts/check-release-checksums.test.sh
+exit 0
+checksum script tests: 32 held
+
+bash scripts/check-no-t3-branding.sh
+exit 0
+No upstream editor branding in distributed surfaces.
+
+pnpm was not run. No web client files changed.
+
+This file records those command exits. It is not a cross-family review verdict. It does not set passes to true.
