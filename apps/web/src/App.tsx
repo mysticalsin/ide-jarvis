@@ -11,6 +11,7 @@ import { RegistryPage } from "./registry/RegistryPage";
 import { HarnessStudio } from "./studio/HarnessStudio";
 import { universePrepHref } from "./universe/flags";
 import { UniversePage } from "./universe/UniversePage";
+import { WhiteboardPage } from "./whiteboard/WhiteboardPage";
 
 const CodeMirrorPane = lazy(() =>
   import("./editors/CodeMirrorPane").then((mod) => ({ default: mod.CodeMirrorPane })),
@@ -32,6 +33,7 @@ type EditorRoute =
   | "control-room"
   | "control"
   | "audit"
+  | "whiteboard"
   | "home";
 
 function editorFromLocation(pathname: string, hash: string): EditorRoute {
@@ -40,6 +42,7 @@ function editorFromLocation(pathname: string, hash: string): EditorRoute {
   const path = raw.split("?")[0].replace(/\/+$/, "") || "/";
   if (path.endsWith("/control-room")) return "control-room";
   if (path.endsWith("/control")) return "control";
+  if (path.endsWith("/whiteboard")) return "whiteboard";
   if (path.endsWith("/board")) return "board";
   if (path.endsWith("/factory")) return "factory";
   if (path.endsWith("/registry")) return "registry";
@@ -82,6 +85,9 @@ function Home({ prepHref }: { prepHref: string | null }) {
           </li>
           <li>
             <a href="/audit">RBAC audit</a>
+          </li>
+          <li>
+            <a href="/whiteboard">Whiteboard</a>
           </li>
           <li>
             <a href="/codemirror">CodeMirror 6</a>
@@ -151,6 +157,8 @@ export function App() {
         <ControlRoomStub search={search} />
       ) : route === "audit" ? (
         <AuditLogPage />
+      ) : route === "whiteboard" ? (
+        <WhiteboardPage />
       ) : (
         <Suspense fallback={<p className="status" data-loading="editor">Loading editor…</p>}>
           {route === "codemirror" ? (
