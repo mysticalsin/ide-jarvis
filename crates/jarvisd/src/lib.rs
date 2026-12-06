@@ -7,6 +7,7 @@ use std::net::{Ipv4Addr, SocketAddr};
 
 mod board_route;
 mod events;
+mod sidecar;
 
 use axum::body::Body;
 use axum::http::{header, HeaderValue, StatusCode};
@@ -15,6 +16,7 @@ use axum::routing::get;
 use axum::Router;
 
 pub use board_route::init;
+pub use sidecar::spawn_t4;
 
 /// Default TCP port when `--port` is omitted.
 pub const DEFAULT_PORT: u16 = 7341;

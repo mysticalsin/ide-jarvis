@@ -80,6 +80,33 @@ impl App {
 /// Cards are discovered with [`EventStore::card_ids`] and loaded with
 /// [`EventStore::read`], in card-id order, so a new process produces the same
 /// board the previous process served.
+/// Append one bridged event, assigning the next `seq` for its card.
+///
+/// The provider process does not choose ids or sequence numbers. A rejection
+/// from the board is kept on the projection and the row stays in the log.
+pub(crate) fn append_assigned(mut event: Envelope) -> Result<(), String> {
+    let app = APP
+        .get()
+        .ok_or_else(|| "data directory was not initialized".to_owned())?;
+    let mut guard = app.lock();
+    let existing = guard
+        .store
+        .read(&event.corr.card_id)
+        .map_err(|err| err.to_string())?;
+    event.seq = existing
+        .last()
+        .map(|prior| prior.seq.saturating_add(1))
+        .unwrap_or(1);
+    event.id = format!("t4-{}-{}", event.corr.card_id, event.seq);
+    let project_id = event.corr.project_id.clone();
+    guard.store.append(&event).map_err(|err| err.to_string())?;
+    let board = guard.boards.entry(project_id).or_default();
+    if let Err(rejection) = board.apply(&event) {
+        board.rejected.push((event.id, rejection));
+    }
+    Ok(())
+}
+
 fn load_boards(store: &EventStore) -> Result<BTreeMap<String, Board>, StoreError> {
     let mut boards: BTreeMap<String, Board> = BTreeMap::new();
     for card_id in store.card_ids()? {
