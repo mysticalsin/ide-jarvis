@@ -1,0 +1,29 @@
+EVENT_CONTRACT.md conformance tests for jarvisd
+Date: 2026-12-06
+Branch: jarvis/stage2-event-contract-tests
+Base: jarvis/stage-1 (225719d)
+
+cargo fmt --all -- --check
+exit 0
+
+cargo clippy --all-targets -- -D warnings
+exit 0
+
+cargo test -- --test-threads=8
+exit 0
+49 suites, 253 passed, 0 failed
+tests/event_contract_conformance.rs: 11 passed, 0 failed
+
+scripts/check-no-t3-branding.sh
+exit 0
+No upstream editor branding in distributed surfaces.
+
+The 11 tests drive the jarvisd binary against docs/pack/EVENT_CONTRACT.md:
+every kind in the kinds table (including factory_observed), required envelope
+fields, optional correlation fields, unknown type line numbers, append-only
+storage, reasoning not stored, the contract example, spec sizes, advisory
+default, workspaces, and adapters not writing the log.
+
+This file records those command exits. It is not a cross-family review verdict.
+prd.json was not modified. US-011, US-014, and US-023 were not touched.
+passes was not set.
