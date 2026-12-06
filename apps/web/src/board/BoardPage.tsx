@@ -270,6 +270,7 @@ export function BoardPage({ search }: BoardPageProps) {
     <main className="board-page" data-board="">
       <header className="topbar" data-topbar="">
         <h1>Board</h1>
+        <a href={`/factory?project=${encodeURIComponent(project)}`}>Factory</a>
         <p className="status-pill" data-factory-status={board?.factory_status ?? "factory not connected"}>
           {board?.factory_status ?? "factory not connected"}
         </p>
