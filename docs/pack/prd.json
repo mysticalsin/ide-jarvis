@@ -377,6 +377,21 @@
       "priority": 26,
       "passes": true,
       "notes": "verified by Composer (composer-2.5) at 49e4732a7d448d5a4f49f13b133429535cdb3b17. Scaffold only: manifest types, approval stub, runtime registry UI."
+    },
+    {
+      "id": "E-NOTIFY-SCAFFOLD",
+      "title": "Scaffold the in-app notification center",
+      "description": "As a fleet operator I want a notification list and an unread count so that needs-you and failures are visible without scanning every lane. This is a scaffold: the list is a projection of stored events, unread is kept in the browser, and a MOCK sample is labeled on screen. Push, email, and voice delivery are later stories.",
+      "acceptanceCriteria": [
+        "Given stored agent_needs_input and a failed gate_result, When the notification list is requested, Then those rows appear newest first with the event id, card, and detail, and routine events (idea, start, passing CI, gates-note blocked) do not",
+        "GET /v1/projects/{id}/notifications reads the event log for that project only, returns source event_log, and returns read_state browser. It does not append an event",
+        "Given an empty browser seen set, When the page loads, Then the unread count equals the list length. Marking one read, then marking all read, then reloading leaves the unread count at 0",
+        "Given ?mock=1, When the page loads, Then the screen says MOCK and those rows are not the event-log rows",
+        "Quality gate passes and scripts/check-no-t3-branding.sh passes"
+      ],
+      "priority": 27,
+      "passes": false,
+      "notes": "Scaffold implemented. passes stays false: no cross-family verifier has returned VERDICT: PASS. Unread is browser-local and is not an event."
     }
   ]
 }

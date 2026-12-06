@@ -5,6 +5,8 @@
 //! ETA. `GET /v1/projects/{id}/board/export` returns that same document as a
 //! JSON file download. `POST /v1/projects/{id}/import` appends a JSONL body to
 //! the event log.
+//! `GET /v1/projects/{id}/notifications` projects notifying events from that
+//! log. It does not append a read event.
 //! The in-memory board is never saved on its own: every startup and every
 //! import rebuilds it by calling [`jarvis_store::EventStore::read`] for each
 //! card id.
@@ -51,6 +53,7 @@ pub fn router() -> axum::Router {
         .route("/v1/projects/{id}/board", get(get_board))
         .route("/v1/projects/{id}/board/export", get(export_board))
         .route("/v1/projects/{id}/factory", get(get_factory))
+        .route("/v1/projects/{id}/notifications", get(get_notifications))
         .route("/v1/projects/{id}/import", post(import_log))
         .route("/v1/projects/{id}/commands", post(post_command))
         .with_state(app_state())
@@ -594,6 +597,33 @@ async fn get_factory(
         project_id,
         canvas: jarvis_board::canvas::project(board, now_ms()),
     })
+}
+
+/// Notification rows for `project_id`. Stored events only. No read cursor is written.
+async fn get_notifications(
+    State(app): State<Arc<App>>,
+    Path(project_id): Path<String>,
+) -> axum::response::Response {
+    let guard = app.lock();
+    match project_events(&guard.store, &project_id) {
+        Ok(events) => json_response(
+            StatusCode::OK,
+            &jarvis_board::notify::NotificationFeed::from_log(&events),
+        ),
+        Err(err) => error_response(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
+    }
+}
+
+fn project_events(store: &EventStore, project_id: &str) -> Result<Vec<Envelope>, StoreError> {
+    let mut events = Vec::new();
+    for card_id in store.card_ids()? {
+        for event in store.read(&card_id)? {
+            if event.corr.project_id == project_id {
+                events.push(event);
+            }
+        }
+    }
+    Ok(events)
 }
 
 async fn import_log(

@@ -60,7 +60,7 @@ pub fn listen_addr(port: Option<u16>) -> SocketAddr {
     SocketAddr::from((Ipv4Addr::LOCALHOST, port.unwrap_or(DEFAULT_PORT)))
 }
 
-/// Routes served by the daemon: health, events, the enterprise audit read, the board, card start, terminals, lessons, mobile pairing, the plugin registry, the hired-agent registry, the model gateway, and the secrets-vault flag.
+/// Routes served by the daemon: health, events, the enterprise audit read, the board, notifications, card start, terminals, lessons, mobile pairing, the plugin registry, the hired-agent registry, the model gateway, and the secrets-vault flag.
 pub fn router() -> Router {
     Router::new()
         .route("/v1/health", get(health))

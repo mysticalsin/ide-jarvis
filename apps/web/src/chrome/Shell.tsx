@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
 import { MockBadge } from "./MockBadge";
+import { UnreadBadge } from "../notifications/UnreadBadge";
 import { ThemeSwitch } from "../theme/ThemeSwitch";
 
 const WORK = [
   { id: "board", href: "/board", label: "Board" },
   { id: "control", href: "/control", label: "Control Room" },
+  { id: "notifications", href: "/notifications", label: "Notifications" },
   { id: "factory", href: "/factory", label: "Factory" },
   { id: "registry", href: "/registry", label: "Runtime registry" },
   { id: "lessons", href: "/lessons", label: "Lessons" },
@@ -18,7 +20,7 @@ const EDITORS = [
 ] as const;
 
 function modeHref(id: string, href: string, project: string): string {
-  if (id === "board" || id === "control" || id === "factory" || id === "lessons") {
+  if (id === "board" || id === "control" || id === "factory" || id === "lessons" || id === "notifications") {
     return `${href}?project=${encodeURIComponent(project)}`;
   }
   return href;
@@ -46,6 +48,7 @@ function ModeList({
             >
               <span>{mode.label}</span>
               {mode.id === "control" ? <MockBadge /> : null}
+              {mode.id === "notifications" ? <UnreadBadge project={project} /> : null}
             </a>
           </li>
         );
