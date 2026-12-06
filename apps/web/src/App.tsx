@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { BoardPage } from "./board/BoardPage";
 import { lineCountFromLocation } from "./document";
+import { RegistryPage } from "./registry/RegistryPage";
 
 const CodeMirrorPane = lazy(() =>
   import("./editors/CodeMirrorPane").then((mod) => ({ default: mod.CodeMirrorPane })),
@@ -9,12 +10,13 @@ const MonacoPane = lazy(() =>
   import("./editors/MonacoPane").then((mod) => ({ default: mod.MonacoPane })),
 );
 
-type EditorRoute = "codemirror" | "monaco" | "board" | "home";
+type EditorRoute = "codemirror" | "monaco" | "board" | "registry" | "home";
 
 function editorFromLocation(pathname: string, hash: string): EditorRoute {
   const hashed = hash.startsWith("#/") ? hash.slice(1) : "";
   const path = (hashed || pathname).replace(/\/+$/, "") || "/";
   if (path.endsWith("/board")) return "board";
+  if (path.endsWith("/registry")) return "registry";
   if (path.endsWith("/codemirror")) return "codemirror";
   if (path.endsWith("/monaco")) return "monaco";
   return "home";
@@ -34,6 +36,9 @@ export function App() {
             <a href="/board">Board</a>
           </li>
           <li>
+            <a href="/registry">Runtime registry</a>
+          </li>
+          <li>
             <a href="/codemirror">CodeMirror 6</a>
           </li>
           <li>
@@ -46,6 +51,10 @@ export function App() {
 
   if (route === "board") {
     return <BoardPage search={window.location.search} />;
+  }
+
+  if (route === "registry") {
+    return <RegistryPage />;
   }
 
   return (

@@ -1,0 +1,17 @@
+{
+  "id": "local-mcp",
+  "version": "0.1.0",
+  "kind": "mcp",
+  "title": "Local MCP",
+  "summary": "An MCP server that asks for any-host network and a token.",
+  "compatibility": "jarvis >=0.1.0",
+  "permissions": [
+    { "capability": "network_any_host" },
+    { "capability": "secrets" }
+  ],
+  "config_schema": { "type": "object", "properties": {} },
+  "secrets": [{ "name": "MCP_TOKEN" }],
+  "health_check": "mcp-health",
+  "install_hook": "mcp-install",
+  "remove_hook": "mcp-remove"
+}

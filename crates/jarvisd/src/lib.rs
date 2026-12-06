@@ -11,6 +11,7 @@ mod factory;
 mod gates;
 mod inspector;
 mod merge_pr;
+mod registry;
 mod review;
 mod sessions;
 mod sidecar;
@@ -33,7 +34,7 @@ pub fn listen_addr(port: Option<u16>) -> SocketAddr {
     SocketAddr::from((Ipv4Addr::LOCALHOST, port.unwrap_or(DEFAULT_PORT)))
 }
 
-/// Routes served by the daemon: health, events, the board, card start, and terminals.
+/// Routes served by the daemon: health, events, the board, card start, terminals, and the plugin registry.
 pub fn router() -> Router {
     Router::new()
         .route("/v1/health", get(health))
@@ -44,6 +45,7 @@ pub fn router() -> Router {
         .merge(merge_pr::router())
         .merge(inspector::router())
         .merge(factory::router())
+        .merge(registry::router())
         .merge(jarvis_pty::router(start::pty_manager()))
 }
 

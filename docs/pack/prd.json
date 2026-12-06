@@ -361,6 +361,22 @@
       "priority": 25,
       "passes": true,
       "notes": "verified by Composer (composer-2.5) at 87f1778ffdc0b87284fe665f331393651de619fc"
+    },
+    {
+      "id": "E8-SCAFFOLD",
+      "title": "Scaffold plugins and skills",
+      "description": "As a fleet operator I want plugin manifests, an admin approval stub, and a runtime registry so that privileged plugins cannot turn on by themselves. This is the E8 scaffold: manifest types, the approval stub, and the registry UI. Git and zip skill import, design-system import, and a live MCP process are later stories.",
+      "acceptanceCriteria": [
+        "A plugin manifest has id, version, compatibility, permissions, config schema, secrets needed, health check, install hook, and remove hook (FR-12.4)",
+        "A skill manifest is read from SKILL.md frontmatter (name and description) and can be installed as a skill entry",
+        "Given a plugin that asks for shell on the host, network to any host, or secrets, When it is installed, Then it stays disabled until an explicit admin approval, and enable before that approval is refused (FR-12.5)",
+        "The marketplace catalog and the runtime registry are separate: installing an entry does not change the catalog, and the registry lists only installed entries (FR-12.6)",
+        "The runtime registry page lists installed plugins and skills, keeps the marketplace in a separate section, and Approve then Enable turns a pending privileged entry on. The approval control says it does not check an identity provider",
+        "Quality gate passes and scripts/check-no-t3-branding.sh passes"
+      ],
+      "priority": 26,
+      "passes": false,
+      "notes": ""
     }
   ]
 }
