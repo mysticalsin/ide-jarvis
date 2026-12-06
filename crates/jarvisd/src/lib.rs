@@ -24,6 +24,7 @@ mod merge_pr;
 mod mobile;
 mod needs_input;
 mod qa;
+mod rate_limit;
 mod registry;
 mod review;
 mod secrets;
@@ -41,6 +42,10 @@ use axum::{extract::Request, Router};
 
 pub use ensure::{default_port, ensure_daemon, DaemonSession};
 pub use qa::{events_from_qa_observations, map_qa_signal};
+pub use rate_limit::{
+    RateLimitPolicy, DEFAULT_LIMIT, DEFAULT_WINDOW_SECS, POLICY_NAME, RATE_LIMIT_ENV,
+    RATE_LIMIT_WINDOW_ENV,
+};
 pub use sidecar::spawn_t4;
 
 /// Open the event log and the Control Room state under `data_dir`.
@@ -60,8 +65,24 @@ pub fn listen_addr(port: Option<u16>) -> SocketAddr {
     SocketAddr::from((Ipv4Addr::LOCALHOST, port.unwrap_or(DEFAULT_PORT)))
 }
 
-/// Routes served by the daemon: health, events, the enterprise audit read, the board, card start, terminals, lessons, mobile pairing, the plugin registry, the hired-agent registry, the model gateway, and the secrets-vault flag.
+/// Routes served by the daemon with the default quota.
+///
+/// Health, events, the enterprise audit read, the board, card start, terminals,
+/// lessons, mobile pairing, the plugin registry, the hired-agent registry, the
+/// model gateway, and the secrets-vault flag. The binary passes
+/// [`router_with_rate_limit`] so `JARVIS_RATE_LIMIT` and
+/// `JARVIS_RATE_LIMIT_WINDOW_SECS` apply.
 pub fn router() -> Router {
+    router_with_rate_limit(RateLimitPolicy::default())
+}
+
+/// [`router`] with an explicit quota.
+///
+/// The rate-limit layer is inside the CORS layer, so a `429` still carries
+/// the desktop webview headers. `OPTIONS` is answered by CORS and does not
+/// spend quota.
+pub fn router_with_rate_limit(policy: RateLimitPolicy) -> Router {
+    let limiter = rate_limit::RateLimiter::new(policy);
     Router::new()
         .route("/v1/health", get(health))
         .merge(events::router())
@@ -83,6 +104,7 @@ pub fn router() -> Router {
         .merge(harness::router())
         .merge(lessons::router())
         .merge(jarvis_pty::router(start::pty_manager()))
+        .layer(middleware::from_fn_with_state(limiter, rate_limit::apply))
         .layer(middleware::from_fn(allow_desktop_webview))
 }
 
@@ -112,6 +134,10 @@ fn add_cors(response: &mut Response) {
     headers.insert(
         header::ACCESS_CONTROL_ALLOW_HEADERS,
         HeaderValue::from_static("content-type, authorization"),
+    );
+    headers.insert(
+        header::ACCESS_CONTROL_EXPOSE_HEADERS,
+        HeaderValue::from_static(rate_limit::EXPOSE_HEADERS),
     );
 }
 
