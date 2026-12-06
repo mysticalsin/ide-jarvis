@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ThemeSwitch } from "../theme/ThemeSwitch";
+import { ThemeToggle } from "../theme/ThemeToggle";
 
 type Capability = { capability: string };
 
@@ -192,6 +193,7 @@ export function RegistryPage() {
         </div>
         <div className="registry-actions">
           <ThemeSwitch />
+          <ThemeToggle />
           <a href="/">Home</a>
         </div>
       </header>

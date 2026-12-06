@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { MockBadge } from "../chrome/MockBadge";
 import type { KeyboardEvent } from "react";
 import { ThemeSwitch } from "../theme/ThemeSwitch";
+import { ThemeToggle } from "../theme/ThemeToggle";
 import { stage2BrainFold } from "./brain.ts";
 import { stubFoldRequest, stubLayoutRequest } from "./fixture.ts";
 import { universeBrainEnabled } from "./flags.ts";
@@ -131,6 +132,7 @@ function SkyShell({ initialMode }: { initialMode: SkyMode }) {
           <button type="button" data-mode-button="brain" aria-pressed={mode === "brain"} onClick={() => setMode("brain")}>
             Brain
           </button>
+          <ThemeToggle />
           <label>
             Search
             <input

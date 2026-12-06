@@ -9,6 +9,7 @@ const config: BenchConfig = {
   editor: "monaco",
   setup: "monaco.editor.create defaults plus the options below",
   language: "plaintext",
+  /** Measured benchmark theme. The chrome toggle does not restyle this editor. */
   theme: "vs-dark",
   fontSizePx: 14,
   cursor: "end",

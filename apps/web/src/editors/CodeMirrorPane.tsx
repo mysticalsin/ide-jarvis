@@ -10,6 +10,7 @@ const config: BenchConfig = {
   editor: "codemirror",
   setup: "codemirror basicSetup",
   language: "none",
+  /** Measured benchmark theme. The chrome toggle does not restyle this editor. */
   theme: "dark",
   fontSizePx: 14,
   cursor: "end",

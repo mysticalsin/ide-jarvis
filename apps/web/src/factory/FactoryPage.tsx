@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { familyLabel, formatMs, notRecordedIntel } from "../board/format";
+import { ThemeToggle } from "../theme/ThemeToggle";
 import { SignalRow } from "../board/MergeIntel";
 import { MockBadge } from "../chrome/MockBadge";
 import { ThemeSwitch } from "../theme/ThemeSwitch";
@@ -113,6 +114,9 @@ function CanvasPage({ search }: FactoryPageProps) {
         <p className="muted" data-stream={stream} data-stream-count={streamCount}>
           event stream {stream}
         </p>
+        <div className="rail-theme">
+          <ThemeToggle />
+        </div>
       </aside>
       <header className="factory-topbar">
         <h1>Factory</h1>

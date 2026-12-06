@@ -27,7 +27,13 @@
   --pass: var(--app-theme-pass);
   --fail: var(--app-theme-fail);
   --wait: var(--app-theme-wait);
+  --app-theme-hover: #10141c;
+  --app-theme-button-hover: #161b24;
+  --app-theme-scrollbar: #ffffff;
   --star: var(--app-theme-star);
+  --hover: var(--app-theme-hover);
+  --button-hover: var(--app-theme-button-hover);
+  --scrollbar: var(--app-theme-scrollbar);
 
   --background: var(--bg);
   --foreground: var(--ink);
@@ -89,6 +95,9 @@ html[data-theme="light"] {
   --app-theme-pass: #1d7a4c;
   --app-theme-fail: #9d221c;
   --app-theme-wait: #8a5a00;
+  --app-theme-hover: #e7edf2;
+  --app-theme-button-hover: #e3e9ee;
+  --app-theme-scrollbar: #16202b;
   /* A separate light star is n/a in DESIGN_SYSTEM.md. The highlight follows ink. */
   --app-theme-star: var(--ink);
 }
@@ -316,7 +325,7 @@ h1 {
 .card button:hover,
 .inspector button:hover,
 .idea-form button:hover {
-  background: #161b24;
+  background: var(--button-hover);
 }
 
 button:disabled {
@@ -434,7 +443,7 @@ button:disabled {
   padding: 8px;
   overflow-x: auto;
   overflow-y: hidden;
-  scrollbar-color: rgb(255 255 255 / 36%) transparent;
+  scrollbar-color: var(--scrollbar) transparent;
   scrollbar-width: thin;
 }
 
@@ -456,7 +465,7 @@ button:disabled {
   min-height: 0;
   overflow: auto;
   padding-bottom: 12px;
-  scrollbar-color: rgb(255 255 255 / 36%) transparent;
+  scrollbar-color: var(--scrollbar) transparent;
   scrollbar-width: thin;
 }
 
@@ -525,7 +534,7 @@ button:disabled {
 }
 
 .card:hover {
-  background: #10141c;
+  background: var(--hover);
 }
 
 .card-selected {
@@ -1579,12 +1588,15 @@ button:disabled {
 }
 
 html[data-theme="light"] .rail-nav a:hover,
-html[data-theme="light"] .card:hover,
+html[data-theme="light"] .card:hover {
+  background: var(--hover);
+}
+
 html[data-theme="light"] .topbar button:hover,
 html[data-theme="light"] .card button:hover,
 html[data-theme="light"] .inspector button:hover,
 html[data-theme="light"] .idea-form button:hover {
-  background: color-mix(in srgb, var(--ink) 6%, var(--panel));
+  background: var(--button-hover);
 }
 
 .lesson-studio {
@@ -2622,4 +2634,34 @@ html[data-theme="light"] .idea-form button:hover {
   max-width: 65ch;
   color: var(--muted);
   font-size: 13px;
+}
+
+.rail-theme {
+  margin-top: auto;
+  padding: 8px 0 0;
+}
+
+.theme-toggle {
+  padding: 3px 8px;
+  cursor: pointer;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  background: var(--panel-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+.theme-toggle:hover {
+  background: var(--button-hover);
+}
+
+.rail-theme .theme-toggle,
+.factory-rail .theme-toggle {
+  width: 100%;
+}
+
+.control-bar .theme-toggle {
+  margin-left: auto;
 }

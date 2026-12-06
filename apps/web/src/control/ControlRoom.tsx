@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { ControlRoomPage } from "./ControlRoomPage";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
+import { ThemeToggle } from "../theme/ThemeToggle";
+import { bindTerminalTheme } from "../theme/terminal";
+import { currentAppearance, terminalPalette } from "../theme/toggle";
 
 interface TerminalSession {
   id: string;
@@ -119,6 +122,7 @@ export function ControlRoom({ search }: { search: string }) {
         <p className="muted" data-terminal-count={terminals.length}>
           {terminals.length} terminals
         </p>
+        <ThemeToggle />
       </header>
       {error ? <p className="status">{error}</p> : null}
       <div className="control-layout">
@@ -230,14 +234,10 @@ function WallTerminal({ id, streamBase }: { id: string; streamBase: string | nul
       fontSize: 12,
       rows: 12,
       cols: 80,
-      theme: {
-        background: "#050508",
-        foreground: "#e6ebf0",
-        cursor: "#4ca8e8",
-        selectionBackground: "#1c222c",
-      },
+      theme: terminalPalette(currentAppearance()),
     });
     term.open(node);
+    const unbindTheme = bindTerminalTheme(term);
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
     const base = streamBase ? streamBase.replace(/\/$/, "") : `${protocol}//${window.location.host}`;
     const socket = new WebSocket(`${base}/v1/terminals/${encodeURIComponent(id)}/attach`);
@@ -249,6 +249,7 @@ function WallTerminal({ id, streamBase }: { id: string; streamBase: string | nul
       if (socket.readyState === WebSocket.OPEN) socket.send(data);
     });
     return () => {
+      unbindTheme();
       subscription.dispose();
       socket.close();
       term.dispose();
