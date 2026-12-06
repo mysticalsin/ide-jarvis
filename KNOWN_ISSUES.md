@@ -1,5 +1,19 @@
 # Known issues
 
+## US-023 Stage 1 gate run
+
+Recorded under `docs/evidence/stage-1/` from `jarvis/US-023-stage-1-gate`. The record is not a pass.
+
+- claude and codex are not installed and no login is available. The run used MOCK stand-in binaries. Terminals print MOCK. These are not Claude Code or Codex sessions.
+- The board has no Approve, Deny, or Reply control. US-014 is not on jarvis/stage-1. Typing into the inspector terminal delivered y to the PTY. No agent_needs_input or agent_resumed event was stored, and the card stayed in Working.
+- sidecars/t4/server emits session.started only. No agent_finished was stored, so gates.json in the worktree was not run. No gate_result event exists.
+- Cross-family review was refused because the card is not In review.
+- Merge approval was refused because the card is not Ready to merge. No pull request was opened.
+- mysticalsin/software-factory is not readable from this session. Factory sync reports factory not connected. No factory ticket is on the board.
+- The inspector shows "terminal attach failed" above a terminal that still contains the MOCK session. React StrictMode mounts the socket twice, and the first close leaves that error on screen.
+
+There is no separate create-project or connect-repo route. The run uses project id `stage1-gate` and passes the local git checkout as `repo_path` when the card starts. The board shows `factory not connected` and the two native cards stay in Working.
+
 ## US-014 real Claude Code permission prompt
 
 Needs-you cards on `jarvis/US-014-answer-needs-you` (`8ea67c3`) show the request and Approve, Deny, and Reply. Approve writes to the live terminal and sends `session.answer` through the sidecar, which emits `agent_resumed` and returns the card to its previous lane. An exited agent shows `agent no longer running` and stores no event.

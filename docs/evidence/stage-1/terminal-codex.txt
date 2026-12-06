@@ -1,0 +1,3 @@
+MOCK stand-in for codex
+This process is not Claude Code and not Codex.
+[y/n]

@@ -1,0 +1,85 @@
+{
+  "cards": {
+    "codex-card": {
+      "id": "codex-card",
+      "title": "Codex card",
+      "lane": "working",
+      "size": "m",
+      "agent_id": "codex",
+      "branch": "jarvis/codex-card-codex-card",
+      "author_family": "open_ai",
+      "needs_input": null,
+      "blocked": null,
+      "ci_passed": null,
+      "pr": null,
+      "merge_approved_by": null,
+      "gate_failures": 0,
+      "lessons": [],
+      "history": [
+        {
+          "lane": "ideas",
+          "entered_ms": 1796568849536,
+          "left_ms": 1796568849735
+        },
+        {
+          "lane": "specced",
+          "entered_ms": 1796568849735,
+          "left_ms": 1796568849802
+        },
+        {
+          "lane": "ready",
+          "entered_ms": 1796568849802,
+          "left_ms": 1796568849958
+        },
+        {
+          "lane": "working",
+          "entered_ms": 1796568849958,
+          "left_ms": null
+        }
+      ],
+      "last_seq": 4,
+      "resume_to": null
+    },
+    "claude-card": {
+      "id": "claude-card",
+      "title": "Claude card",
+      "lane": "working",
+      "size": "m",
+      "agent_id": "claude-code",
+      "branch": "jarvis/claude-card-claude-card",
+      "author_family": "anthropic",
+      "needs_input": null,
+      "blocked": null,
+      "ci_passed": null,
+      "pr": null,
+      "merge_approved_by": null,
+      "gate_failures": 0,
+      "lessons": [],
+      "history": [
+        {
+          "lane": "ideas",
+          "entered_ms": 1796568849453,
+          "left_ms": 1796568849601
+        },
+        {
+          "lane": "specced",
+          "entered_ms": 1796568849601,
+          "left_ms": 1796568849670
+        },
+        {
+          "lane": "ready",
+          "entered_ms": 1796568849670,
+          "left_ms": 1796568849873
+        },
+        {
+          "lane": "working",
+          "entered_ms": 1796568849873,
+          "left_ms": null
+        }
+      ],
+      "last_seq": 4,
+      "resume_to": null
+    }
+  },
+  "rejected": []
+}

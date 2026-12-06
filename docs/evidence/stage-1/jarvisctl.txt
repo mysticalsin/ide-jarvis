@@ -1,0 +1,14 @@
+Ideas (0)
+Specced (0)
+Ready (0)
+Working (2)
+  claude-card    claude-code in lane 0s | ETA: not enough history
+  codex-card     codex      in lane 0s | ETA: not enough history
+Needs you (0)
+In review (0)
+QA (0)
+Ready to merge (0)
+Merged (0)
+Shipped (0)
+Learned (0)
+Dropped (0)

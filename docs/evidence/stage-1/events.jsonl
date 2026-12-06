@@ -1,0 +1,8 @@
+{"id":"user-claude-card-1","seq":1,"ts_ms":1796568849453,"org_id":"amaris","project_id":"stage1-gate","card_id":"claude-card","kind":{"type":"idea_captured","title":"Claude card"}}
+{"id":"user-claude-card-2","seq":2,"ts_ms":1796568849601,"org_id":"amaris","project_id":"stage1-gate","card_id":"claude-card","kind":{"type":"spec_approved","spec_ref":"openspec/changes/claude-card.md","size":"m"}}
+{"id":"user-claude-card-3","seq":3,"ts_ms":1796568849670,"org_id":"amaris","project_id":"stage1-gate","card_id":"claude-card","kind":{"type":"task_ready"}}
+{"id":"t4-claude-card-4","seq":4,"ts_ms":1796568849873,"org_id":"amaris","project_id":"stage1-gate","card_id":"claude-card","agent_id":"claude-code","kind":{"type":"agent_started","family":"anthropic","workspace":{"kind":"worktree","path":"/tmp/jarvis-stage1-FCcZox/data/worktrees/repo/claude-card"},"branch":"jarvis/claude-card-claude-card"}}
+{"id":"user-codex-card-1","seq":1,"ts_ms":1796568849536,"org_id":"amaris","project_id":"stage1-gate","card_id":"codex-card","kind":{"type":"idea_captured","title":"Codex card"}}
+{"id":"user-codex-card-2","seq":2,"ts_ms":1796568849735,"org_id":"amaris","project_id":"stage1-gate","card_id":"codex-card","kind":{"type":"spec_approved","spec_ref":"openspec/changes/codex-card.md","size":"m"}}
+{"id":"user-codex-card-3","seq":3,"ts_ms":1796568849802,"org_id":"amaris","project_id":"stage1-gate","card_id":"codex-card","kind":{"type":"task_ready"}}
+{"id":"t4-codex-card-4","seq":4,"ts_ms":1796568849958,"org_id":"amaris","project_id":"stage1-gate","card_id":"codex-card","agent_id":"codex","kind":{"type":"agent_started","family":"open_ai","workspace":{"kind":"worktree","path":"/tmp/jarvis-stage1-FCcZox/data/worktrees/stage1/codex-card"},"branch":"jarvis/codex-card-codex-card"}}

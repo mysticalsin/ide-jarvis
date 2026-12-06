@@ -1,0 +1,31 @@
+{
+  "story": "US-023",
+  "criteria_passed": false,
+  "project_id": "stage1-gate",
+  "repo_connected": "/tmp/jarvis-stage1-FCcZox/repo",
+  "base_commit": "3fd706b256ee8122e3d1d78055c57f42008944f7",
+  "screen_capture": [
+    "board.png",
+    "inspector-claude.png"
+  ],
+  "failures": [
+    "claude and codex are not installed and no login is available. The run used MOCK stand-in binaries. Terminals print MOCK. These are not Claude Code or Codex sessions.",
+    "The board has no Approve, Deny, or Reply control. US-014 is not on jarvis/stage-1. Typing into the inspector terminal delivered y to the PTY. No agent_needs_input or agent_resumed event was stored, and the card stayed in Working.",
+    "sidecars/t4/server emits session.started only. No agent_finished was stored, so gates.json in the worktree was not run. No gate_result event exists.",
+    "Cross-family review was refused because the card is not In review.",
+    "Merge approval was refused because the card is not Ready to merge. No pull request was opened.",
+    "mysticalsin/software-factory is not readable from this session. Factory sync reports factory not connected. No factory ticket is on the board.",
+    "The inspector shows \"terminal attach failed\" above a terminal that still contains the MOCK session. React StrictMode mounts the socket twice, and the first close leaves that error on screen."
+  ],
+  "review_status": 409,
+  "review_body": "{\"lane\":\"working\"}",
+  "merge_status": 409,
+  "merge_body": "{\"lane\":\"working\"}",
+  "factory": {
+    "connected": false,
+    "error": "factory not connected",
+    "imported": 0
+  },
+  "permission_buttons": 0,
+  "note": "Exit 0 means the record matches the daemon. It does not mean US-023 passed."
+}
