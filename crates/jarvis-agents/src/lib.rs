@@ -11,9 +11,15 @@
 
 #![forbid(unsafe_code)]
 
+mod acp;
 mod map;
 mod supervise;
 
+pub use acp::{
+    acp_permission_response_parses, acp_permission_tool_has_meta_key, permission_response,
+    pinned_acp_protocol_version, pinned_acp_schema, translate_line, CardScope, CliContract,
+    ContractError, PermissionDecision, PermissionRequest, RequestKind, TranslatedLine,
+};
 pub use map::{map_provider_line, map_sidecar_exit, BridgeEvent, BridgeState};
 pub use supervise::{run_sidecar, SidecarCommand, SidecarIn};
 
