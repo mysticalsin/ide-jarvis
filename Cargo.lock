@@ -33,6 +33,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "jarvis-workspace"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "jarvisctl"
 version = "0.1.0"
 dependencies = [
