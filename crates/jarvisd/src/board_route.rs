@@ -136,6 +136,39 @@ pub(crate) fn card_workspace(project_id: &str, card_id: &str) -> Result<Option<S
         .and_then(|card| card.workspace_path().map(str::to_owned)))
 }
 
+pub(crate) struct CardView {
+    pub lane: Lane,
+    pub author_family: Option<jarvis_events::ModelFamily>,
+    pub workspace: Option<String>,
+}
+
+/// Lane, author family, and worktree for one card, if the board has seen it.
+pub(crate) fn card_view(project_id: &str, card_id: &str) -> Result<Option<CardView>, String> {
+    let app = APP
+        .get()
+        .ok_or_else(|| "data directory was not initialized".to_owned())?;
+    let guard = app.lock();
+    Ok(guard
+        .boards
+        .get(project_id)
+        .and_then(|board| board.cards.get(card_id))
+        .map(|card| CardView {
+            lane: card.lane,
+            author_family: card.author_family.clone(),
+            workspace: card.workspace_path().map(str::to_owned),
+        }))
+}
+
+/// `org_id` from the card's first stored event.
+pub(crate) fn card_org(card_id: &str) -> Result<Option<String>, String> {
+    let app = APP
+        .get()
+        .ok_or_else(|| "data directory was not initialized".to_owned())?;
+    let guard = app.lock();
+    let events = guard.store.read(card_id).map_err(|err| err.to_string())?;
+    Ok(events.into_iter().next().map(|event| event.corr.org_id))
+}
+
 /// Lane of `card_id` in `project_id`, if that card has been seen.
 pub(crate) fn card_lane(project_id: &str, card_id: &str) -> Result<Option<Lane>, String> {
     let app = APP

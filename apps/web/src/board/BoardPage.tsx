@@ -8,10 +8,47 @@ import {
   lastMessage,
   reasonLabel,
 } from "./format";
-import type { BoardResponse } from "./types";
+import type { BoardResponse, Card } from "./types";
+
+interface RegisteredAgent {
+  id: string;
+  family: string;
+}
 
 interface BoardPageProps {
   search: string;
+}
+
+function familyKey(family: Card["author_family"]): string {
+  if (family == null) return "";
+  if (typeof family === "string") return family;
+  return family.other;
+}
+
+function ReviewButton({
+  card,
+  agents,
+  onRequest,
+}: {
+  card: Card;
+  agents: RegisteredAgent[];
+  onRequest: (cardId: string) => void;
+}) {
+  const author = familyKey(card.author_family);
+  const canReview = agents.some((agent) => agent.family !== author);
+  const tooltip = canReview ? "Request review" : "no reviewer from another model family";
+  return (
+    <button
+      type="button"
+      data-request-review={card.id}
+      data-review-ready={canReview ? "yes" : "no"}
+      disabled={!canReview}
+      title={tooltip}
+      onClick={() => onRequest(card.id)}
+    >
+      Request review
+    </button>
+  );
 }
 
 function query(search: string): { project: string; now: number | null; stream: string | null } {
@@ -31,6 +68,7 @@ export function BoardPage({ search }: BoardPageProps) {
   const [stream, setStream] = useState<"connecting" | "open" | "closed">("connecting");
   const [streamCount, setStreamCount] = useState(0);
   const [streamed, setStreamed] = useState<Record<string, string>>({});
+  const [agents, setAgents] = useState<RegisteredAgent[]>([]);
   const [auditOpen, setAuditOpen] = useState(false);
 
   const requestId = useRef(0);
@@ -59,6 +97,44 @@ export function BoardPage({ search }: BoardPageProps) {
   useEffect(() => {
     void reload();
   }, [reload]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetch("/v1/agents", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const body = (await response.json()) as { agents?: RegisteredAgent[] };
+        if (!cancelled) setAgents(body.agents ?? []);
+      })
+      .catch(() => {
+        if (!cancelled) setAgents([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const requestReview = useCallback(
+    async (cardId: string) => {
+      setError(null);
+      try {
+        const response = await fetch(`/v1/cards/${encodeURIComponent(cardId)}/review`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ project_id: project }),
+        });
+        if (!response.ok) {
+          const text = await response.text();
+          setError(text);
+        } else {
+          await reload();
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "review request failed");
+      }
+    },
+    [project, reload],
+  );
 
   useEffect(() => {
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
@@ -103,7 +179,12 @@ export function BoardPage({ search }: BoardPageProps) {
         <button type="button" data-audit-toggle="" onClick={() => setAuditOpen((open) => !open)}>
           Audit
         </button>
-        <p className="muted" data-stream={stream} data-stream-count={streamCount}>
+        <p
+          className="muted"
+          data-stream={stream}
+          data-stream-count={streamCount}
+          data-agents={agents.length}
+        >
           {project} · event stream {stream}
         </p>
       </header>
@@ -141,6 +222,13 @@ export function BoardPage({ search }: BoardPageProps) {
                       </p>
                       <p data-gate-failures={card.gate_failures}>Gate failures {card.gate_failures}</p>
                       <p data-eta={eta}>ETA {eta}</p>
+                      {column.lane === "review" ? (
+                        <ReviewButton
+                          card={card}
+                          agents={agents}
+                          onRequest={requestReview}
+                        />
+                      ) : null}
                     </article>
                   );
                 })}

@@ -189,3 +189,12 @@ h1 {
 .home li {
   margin: 8px 0;
 }
+
+.card button {
+  margin-top: 8px;
+  font: inherit;
+}
+
+.card button:disabled {
+  opacity: 0.45;
+}

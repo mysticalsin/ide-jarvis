@@ -45,12 +45,12 @@ struct StartBody {
     base_commit: String,
 }
 
-struct Agent {
-    id: &'static str,
-    program: &'static str,
-    bin_env: &'static str,
-    family: &'static str,
-    unavailable: &'static str,
+pub(crate) struct Agent {
+    pub id: &'static str,
+    pub program: &'static str,
+    pub bin_env: &'static str,
+    pub family: &'static str,
+    pub unavailable: &'static str,
 }
 
 const AGENTS: &[Agent] = &[
@@ -70,8 +70,30 @@ const AGENTS: &[Agent] = &[
     },
 ];
 
+/// Agents the daemon will start. `JARVIS_AGENTS` is a comma-separated id list;
+/// when it is unset, Claude Code and Codex are both registered.
+pub(crate) fn registered_agents() -> Vec<&'static Agent> {
+    match std::env::var("JARVIS_AGENTS") {
+        Err(_) => AGENTS.iter().collect(),
+        Ok(raw) => {
+            let ids: Vec<&str> = raw
+                .split(',')
+                .map(str::trim)
+                .filter(|id| !id.is_empty())
+                .collect();
+            AGENTS
+                .iter()
+                .filter(|agent| ids.contains(&agent.id))
+                .collect()
+        }
+    }
+}
+
 async fn start_card(UrlPath(card_id): UrlPath<String>, Json(body): Json<StartBody>) -> Response {
-    let Some(agent) = AGENTS.iter().find(|agent| agent.id == body.agent_id) else {
+    let Some(agent) = registered_agents()
+        .into_iter()
+        .find(|agent| agent.id == body.agent_id)
+    else {
         return json_status(
             StatusCode::BAD_REQUEST,
             json!({"error": "unsupported agent"}),
@@ -192,7 +214,7 @@ async fn start_card(UrlPath(card_id): UrlPath<String>, Json(body): Json<StartBod
 }
 
 /// `Ok` is the agent binary. `Err` is the reason after the unavailable prefix.
-fn probe(bin_env: &str, program: &str) -> Result<PathBuf, String> {
+pub(crate) fn probe(bin_env: &str, program: &str) -> Result<PathBuf, String> {
     let bin = if let Some(explicit) = std::env::var_os(bin_env) {
         let path = PathBuf::from(explicit);
         if !path.is_file() {
