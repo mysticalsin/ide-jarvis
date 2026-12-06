@@ -15,6 +15,7 @@ const EDITORS = [
   { id: "home", href: "/", label: "Benchmark" },
   { id: "codemirror", href: "/codemirror", label: "CodeMirror 6" },
   { id: "monaco", href: "/monaco", label: "Monaco" },
+  { id: "codegraph", href: "/codegraph", label: "Conflict prediction" },
 ] as const;
 
 function modeHref(id: string, href: string, project: string): string {

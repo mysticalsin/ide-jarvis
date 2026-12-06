@@ -2623,3 +2623,222 @@ html[data-theme="light"] .idea-form button:hover {
   color: var(--muted);
   font-size: 13px;
 }
+
+.cg-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.cg-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--inspector-width);
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.cg-center,
+.cg-inspector {
+  min-width: 0;
+  overflow: auto;
+  padding: 16px 14px 28px;
+}
+
+.cg-inspector {
+  background: var(--panel);
+  border-left: 1px solid var(--line);
+}
+
+.cg-center h2,
+.cg-inspector h2,
+.cg-conflict h3,
+.cg-diffs h4 {
+  margin: 16px 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cg-diffs h4 {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: var(--text-2xs);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.cg-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0;
+}
+
+.cg-counts span {
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  background: var(--panel-2);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 2px 6px;
+}
+
+.cg-search {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 24rem;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.cg-search input {
+  font: inherit;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  padding: 4px 8px;
+}
+
+.cg-table-wrap,
+.cg-log {
+  max-width: 100%;
+  overflow: auto;
+}
+
+.cg-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 12px;
+  font-size: var(--text-sm);
+}
+
+.cg-table caption {
+  caption-side: bottom;
+  padding-top: 6px;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  text-align: left;
+}
+
+.cg-table th,
+.cg-table td {
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  word-break: break-word;
+}
+
+.cg-table th {
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.cg-table tbody th {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.cg-table tbody tr {
+  cursor: pointer;
+}
+
+.cg-table tbody tr[data-card-overlap="warning"] > * {
+  background: color-mix(in srgb, var(--universe-overlap) 14%, var(--panel));
+}
+
+.cg-table tbody tr[data-card-overlap="warning"] > :first-child {
+  box-shadow: inset 3px 0 0 var(--universe-overlap);
+  color: var(--universe-overlap);
+}
+
+.cg-table tbody tr[data-card-overlap="clear"] > :first-child,
+.cg-table tbody tr[data-card-overlap="not_recorded"] > :first-child {
+  box-shadow: none;
+}
+
+.cg-table tbody tr[data-selected="yes"] {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.cg-table [data-overlap="warning"] {
+  color: var(--universe-overlap);
+}
+
+.cg-table ul,
+.cg-center ol {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.cg-conflict {
+  margin-top: 8px;
+  padding: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.cg-diffs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.cg-diffs pre,
+.cg-inspector pre,
+.cg-log {
+  margin: 0;
+  padding: 8px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.cg-log {
+  max-height: 9rem;
+  white-space: pre;
+  word-break: normal;
+}
+
+.cg-center [data-mock-line] {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+@media (max-width: 800px) {
+  .cg-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cg-inspector {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .cg-diffs {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cg-table tbody tr[data-card-overlap="warning"] > :first-child {
+    transition: none;
+  }
+}
