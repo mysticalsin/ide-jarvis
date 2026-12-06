@@ -6,7 +6,7 @@
 //! script that records `session.start` and emits `session.started`.
 
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -392,17 +392,75 @@ fn ephemeral_port() -> u16 {
 
 fn http(port: u16, method: &str, path: &str, body: Option<&str>) -> (u16, String) {
     let body = body.unwrap_or("");
-    let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
     let request = format!(
         "{method} {path} HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     );
-    stream.write_all(request.as_bytes()).unwrap();
-    let mut raw = String::new();
-    stream.read_to_string(&mut raw).unwrap();
-    let (head, rest) = raw.split_once("\r\n\r\n").unwrap();
-    let status = head.split_whitespace().nth(1).unwrap().parse().unwrap();
-    (status, rest.to_owned())
+    let mut last = String::from("no attempt");
+    for attempt in 0..4 {
+        match http_once(port, request.as_bytes()) {
+            Ok(response) => return response,
+            Err(err) => {
+                last = err.to_string();
+                let again = matches!(
+                    err.kind(),
+                    ErrorKind::ConnectionReset
+                        | ErrorKind::ConnectionAborted
+                        | ErrorKind::ConnectionRefused
+                        | ErrorKind::BrokenPipe
+                        | ErrorKind::UnexpectedEof
+                        | ErrorKind::TimedOut
+                ) && attempt < 3;
+                if !again {
+                    break;
+                }
+                thread::sleep(Duration::from_millis(30));
+            }
+        }
+    }
+    panic!("http {method} {path} failed: {last}");
+}
+
+/// Read one response. A peer reset after the headers have arrived is the
+/// response, not a failed read: Linux reports `ECONNRESET` once the server
+/// has finished sending and closed.
+fn http_once(port: u16, request: &[u8]) -> std::io::Result<(u16, String)> {
+    let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port))?;
+    stream.set_read_timeout(Some(Duration::from_secs(5)))?;
+    stream.write_all(request)?;
+    let mut raw = Vec::new();
+    let mut buf = [0u8; 8192];
+    loop {
+        match stream.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => raw.extend_from_slice(&buf[..n]),
+            Err(err) if err.kind() == ErrorKind::Interrupted => continue,
+            Err(err)
+                if matches!(
+                    err.kind(),
+                    ErrorKind::ConnectionReset | ErrorKind::ConnectionAborted | ErrorKind::TimedOut
+                ) && raw.windows(4).any(|window| window == b"\r\n\r\n") =>
+            {
+                break;
+            }
+            Err(err) => return Err(err),
+        }
+    }
+    let text = String::from_utf8_lossy(&raw);
+    let Some((head, rest)) = text.split_once("\r\n\r\n") else {
+        return Err(std::io::Error::new(
+            ErrorKind::UnexpectedEof,
+            format!("short response: {text}"),
+        ));
+    };
+    let status = head
+        .split_whitespace()
+        .nth(1)
+        .and_then(|code| code.parse().ok())
+        .ok_or_else(|| {
+            std::io::Error::new(ErrorKind::InvalidData, format!("no status in {head}"))
+        })?;
+    Ok((status, rest.to_owned()))
 }
 
 fn wait_for_file<'a>(path: &'a Path, daemon: &mut Daemon) -> &'a Path {
