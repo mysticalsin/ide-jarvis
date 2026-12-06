@@ -2130,3 +2130,58 @@ button:disabled {
     grid-template-columns: 1fr;
   }
 }
+
+.factory-page {
+  min-height: 100%;
+  padding: 12px 14px 24px;
+}
+
+.stage-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stage-node {
+  flex: 0 0 140px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--pane-radius);
+  font-size: var(--text-xs);
+}
+
+.stage-node.state-passed {
+  border-color: var(--pass);
+}
+
+.stage-node.state-failed {
+  border-color: var(--fail);
+}
+
+.stage-node.state-running,
+.stage-node.state-waiting {
+  border-color: var(--accent);
+}
+
+.stage-title {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.stage-state,
+.stage-elapsed,
+.stage-detail,
+.stage-measure {
+  color: var(--muted);
+}
+
+.stage-index {
+  color: var(--muted);
+}

@@ -24,6 +24,7 @@ mod review;
 mod sessions;
 mod sidecar;
 mod start;
+mod workflow;
 
 use axum::body::Body;
 use axum::http::{header, HeaderValue, Method, StatusCode};
@@ -69,6 +70,7 @@ pub fn router() -> Router {
         .merge(memory::router())
         .merge(registry::router())
         .merge(control::router())
+        .merge(workflow::router())
         .merge(jarvis_pty::router(start::pty_manager()))
         .layer(middleware::from_fn(allow_desktop_webview))
 }

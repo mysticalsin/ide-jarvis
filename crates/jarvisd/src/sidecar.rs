@@ -93,7 +93,8 @@ fn run_finish_gates(
         return Ok(());
     };
     let data_dir = board_route::data_dir()?;
-    let kinds = crate::gates::run(std::path::Path::new(&workspace), &data_dir, card_id)?;
+    let kinds =
+        crate::workflow::run_gates_hook(std::path::Path::new(&workspace), &data_dir, card_id)?;
     for kind in kinds {
         let envelope = Envelope {
             id: "gate".into(),

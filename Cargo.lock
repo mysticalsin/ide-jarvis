@@ -1902,6 +1902,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "jarvis-workflow"
+version = "0.1.0"
+dependencies = [
+ "jarvis-events",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "jarvis-workspace"
 version = "0.1.0"
 dependencies = [
@@ -1936,6 +1945,7 @@ dependencies = [
  "jarvis-qa",
  "jarvis-rbac",
  "jarvis-store",
+ "jarvis-workflow",
  "jarvis-workspace",
  "jsonschema",
  "rusqlite",
