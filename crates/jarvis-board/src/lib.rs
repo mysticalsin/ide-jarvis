@@ -4,6 +4,7 @@
 //! The rules below are the factory's gates written as a state machine, and they
 //! fail closed: an event that breaks a rule is rejected and kept for audit.
 
+pub mod canvas;
 pub mod factory;
 
 #[cfg(test)]

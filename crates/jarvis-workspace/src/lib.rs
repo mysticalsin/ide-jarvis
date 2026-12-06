@@ -3,10 +3,20 @@
 //! `WorkspaceProvider` is the supervisor contract: `ensure`, `stop`, `reset`,
 //! `destroy`, and `list`. `WorktreeProvider` implements it with a git worktree
 //! and a branch per card. Git is invoked through `std::process::Command`.
+//! `AppleVzProvider` is the local-Mac Linux guest stub. It does not link
+//! Virtualization.framework and does not append board events.
 
+mod apple_vz;
 mod git;
 mod worktree;
 
+pub use apple_vz::{
+    linux_guest_host_supported, virtualization_framework_status, AppleVzAction, AppleVzBackend,
+    AppleVzLifecycleEvent, AppleVzProvider, FrameworkGoldenSnapshot, FrameworkStatus,
+    GoldenSnapshotHook, GoldenSnapshotRequest, GoldenSnapshotRestore, MockGoldenSnapshot,
+    SnapshotReadinessTarget, APPLE_VZ_PROVIDER, GOLDEN_SNAPSHOT_READY_TARGET_MS, GUEST_OS_LINUX,
+    MOCK_LABEL,
+};
 pub use worktree::WorktreeProvider;
 
 use serde::{Deserialize, Serialize};
@@ -39,6 +49,19 @@ pub struct Workspace {
     pub base_commit: String,
     pub repo_path: PathBuf,
     pub state: WorkspaceState,
+    /// Provider id when this workspace is not a git worktree. Absent on worktree records.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<String>,
+    /// `true` when a MOCK backend recorded the workspace and no guest ran.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub mock: bool,
+    /// Visible label. MOCK workspaces set this to `MOCK`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -77,6 +100,10 @@ pub enum WorkspaceError {
     Invalid {
         message: String,
     },
+    /// The real hypervisor cannot run. Nothing was started.
+    Unavailable {
+        message: String,
+    },
 }
 
 impl WorkspaceError {
@@ -92,6 +119,12 @@ impl WorkspaceError {
             message: message.into(),
         }
     }
+
+    pub(crate) fn unavailable(message: impl Into<String>) -> Self {
+        Self::Unavailable {
+            message: message.into(),
+        }
+    }
 }
 
 impl std::fmt::Display for WorkspaceError {
@@ -100,7 +133,7 @@ impl std::fmt::Display for WorkspaceError {
             Self::Git { args, stderr } => write!(f, "git {args} failed: {stderr}"),
             Self::Io { path, source } => write!(f, "io error at {path}: {source}"),
             Self::NotFound { id } => write!(f, "workspace {id} not found"),
-            Self::Invalid { message } => write!(f, "{message}"),
+            Self::Invalid { message } | Self::Unavailable { message } => write!(f, "{message}"),
         }
     }
 }

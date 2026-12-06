@@ -46,6 +46,7 @@ pub fn init(data_dir: PathBuf) -> Result<(), String> {
 pub fn router() -> axum::Router {
     axum::Router::new()
         .route("/v1/projects/{id}/board", get(get_board))
+        .route("/v1/projects/{id}/factory", get(get_factory))
         .route("/v1/projects/{id}/import", post(import_log))
         .route("/v1/projects/{id}/commands", post(post_command))
         .with_state(app_state())
@@ -61,6 +62,9 @@ impl App {
     fn open(data_dir: PathBuf) -> Result<Arc<Self>, String> {
         std::fs::create_dir_all(&data_dir)
             .map_err(|err| format!("cannot create data dir {}: {err}", data_dir.display()))?;
+        // First migration of the enterprise data model. The flag stays off,
+        // so this boot is still the single org `local`.
+        crate::enterprise::install(&data_dir)?;
         let db_path = data_dir.join("events.sqlite");
         let store = EventStore::open(&db_path)
             .map_err(|err| format!("cannot open event log {}: {err}", db_path.display()))?;
@@ -390,6 +394,21 @@ async fn get_board(
     ))
 }
 
+/// The factory canvas is the same board the event log already projected.
+/// This route does not append events.
+async fn get_factory(
+    State(app): State<Arc<App>>,
+    Path(project_id): Path<String>,
+) -> Json<FactoryResponse> {
+    let guard = app.lock();
+    let empty = Board::default();
+    let board = guard.boards.get(&project_id).unwrap_or(&empty);
+    Json(FactoryResponse {
+        project_id,
+        canvas: jarvis_board::canvas::project(board, now_ms()),
+    })
+}
+
 async fn import_log(
     State(app): State<Arc<App>>,
     Path(project_id): Path<String>,
@@ -594,6 +613,13 @@ fn error_response(status: StatusCode, message: impl Into<String>) -> axum::respo
             error: message.into(),
         },
     )
+}
+
+#[derive(Serialize)]
+struct FactoryResponse {
+    project_id: String,
+    #[serde(flatten)]
+    canvas: jarvis_board::canvas::FactoryCanvas,
 }
 
 #[derive(Serialize)]
