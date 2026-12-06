@@ -31,6 +31,9 @@ export interface LaneColumn {
 
 export interface RejectedEvent {
   event_id: string;
+  ts_ms: number;
+  card_id: string;
+  event_type: string;
   reason: unknown;
 }
 
