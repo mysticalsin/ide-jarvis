@@ -4,6 +4,7 @@
 //! The rules below are the factory's gates written as a state machine, and they
 //! fail closed: an event that breaks a rule is rejected and kept for audit.
 
+pub mod bridge;
 pub mod canvas;
 pub mod factory;
 pub mod merge_intel;
@@ -133,6 +134,15 @@ pub struct Card {
     /// Set when the repo has no `gates.json`. The card stays in its lane.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gates_note: Option<String>,
+    /// Factory machine from the latest accepted `factory_observed`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub factory_machine: Option<String>,
+    /// Factory state from the latest accepted `factory_observed`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub factory_state: Option<String>,
+    /// Recorded `gate_result`s. A gate is passed only when one of these says so.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gate_results: Vec<bridge::GateRecord>,
     /// Worktree the running agent was started in. Rebuilt from `agent_started`.
     #[serde(skip)]
     workspace_path: Option<String>,
@@ -168,6 +178,9 @@ impl Card {
                 left_ms: None,
             }],
             gates_note: None,
+            factory_machine: None,
+            factory_state: None,
+            gate_results: Vec::new(),
             workspace_path: None,
             last_seq: seq,
             resume_to: None,
@@ -177,6 +190,21 @@ impl Card {
     /// Path of the worktree from the latest `agent_started`, when it was one.
     pub fn workspace_path(&self) -> Option<&str> {
         self.workspace_path.as_deref()
+    }
+
+    fn record_gate(&mut self, gate: &str, passed: bool, evidence: &str, advisory: bool) {
+        if let Some(existing) = self.gate_results.iter_mut().find(|row| row.id == gate) {
+            existing.passed = passed;
+            existing.evidence = evidence.to_owned();
+            existing.advisory = advisory;
+            return;
+        }
+        self.gate_results.push(bridge::GateRecord {
+            id: gate.to_owned(),
+            advisory,
+            passed,
+            evidence: evidence.to_owned(),
+        });
     }
 
     fn move_to(&mut self, lane: Lane, ts: i64) {
@@ -306,7 +334,7 @@ impl Board {
                     gate,
                     passed,
                     advisory,
-                    ..
+                    evidence,
                 },
                 Working | Review | Qa | ReadyToMerge,
             ) => {
@@ -318,11 +346,20 @@ impl Board {
                         advisory: *advisory,
                     },
                 );
+                card.record_gate(gate, *passed, evidence, *advisory);
                 // Advisory gates record a result and leave the lane alone.
                 if !passed && !advisory {
                     card.gate_failures += 1;
                     card.move_to(Working, ts);
                 }
+            }
+            (FactoryObserved { machine, state }, _) => {
+                let Some(placed) = factory::lane_for(machine, state) else {
+                    return Err(illegal(card));
+                };
+                card.factory_machine = Some(machine.clone());
+                card.factory_state = Some(state.clone());
+                card.move_to(placed, ts);
             }
             (ReviewVerdict { family, passed, .. }, Review) => {
                 if card.author_family.as_ref() == Some(family) {

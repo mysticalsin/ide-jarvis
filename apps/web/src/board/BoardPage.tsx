@@ -199,6 +199,36 @@ function BoardCard({
         </span>
       </div>
       <SignalRow cardId={card.id} intel={intelOf(card)} />
+      {card.gates_note ? <p data-gates-note={card.gates_note}>{card.gates_note}</p> : null}
+      {card.factory_machine && card.factory_state ? (
+        <p
+          data-factory-machine={card.factory_machine}
+          data-factory-state={card.factory_state}
+          data-factory-lane={card.factory_lane ?? ""}
+        >
+          Factory {card.factory_machine}.{card.factory_state}
+        </p>
+      ) : null}
+      {(card.gates ?? []).length > 0 ? (
+        <ul data-gates="">
+          {(card.gates ?? []).map((gate) => {
+            const mark = gate.passed === true ? "passed" : gate.passed === false ? "failed" : "not run";
+            const passed = gate.passed === true ? "true" : gate.passed === false ? "false" : "not-run";
+            return (
+              <li
+                key={gate.id}
+                data-gate-id={gate.id}
+                data-gate-source={gate.source}
+                data-gate-passed={passed}
+                data-gate-advisory={gate.advisory ? "true" : "false"}
+              >
+                {gate.id} {mark}
+                {gate.advisory ? " advisory" : ""}
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
       {children}
     </article>
   );
@@ -613,6 +643,7 @@ export function BoardPage({ search }: BoardPageProps) {
                                   return;
                                 }
                                 setFactoryError(null);
+                                void reload();
                               });
                             }}
                           >

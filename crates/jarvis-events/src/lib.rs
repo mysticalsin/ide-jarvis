@@ -99,6 +99,12 @@ pub enum EventKind {
         #[serde(default, skip_serializing_if = "is_false")]
         advisory: bool,
     },
+    /// The factory reported a machine state. The board places the card with
+    /// `lane_for`. This is not a CI result and not a merge approval.
+    FactoryObserved {
+        machine: String,
+        state: String,
+    },
     /// Independent review verdict on an exact head SHA.
     ReviewVerdict {
         family: ModelFamily,

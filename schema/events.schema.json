@@ -238,6 +238,27 @@
           ]
         },
         {
+          "description": "The factory reported a machine state. The board places the card with\n`lane_for`. This is not a CI result and not a merge approval.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "factory_observed"
+            },
+            "machine": {
+              "type": "string"
+            },
+            "state": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "machine",
+            "state"
+          ]
+        },
+        {
           "description": "Independent review verdict on an exact head SHA.",
           "type": "object",
           "properties": {
