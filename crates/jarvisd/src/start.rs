@@ -4,6 +4,10 @@
 //! `session.start` sent to the provider sidecar. The sidecar's `session.started`
 //! line is what becomes `agent_started`. If the binary is missing or logged
 //! out, the route returns 424 and does not move the card.
+//!
+//! The PTY does not write the event log. After a successful spawn, `jarvisd`
+//! reads the session's heuristic channel and appends `agent_needs_input` or
+//! `agent_resumed` when the card's lane allows it.
 
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -176,6 +180,13 @@ async fn start_card(UrlPath(card_id): UrlPath<String>, Json(body): Json<StartBod
     }) {
         Ok(id) => {
             crate::sessions::remember(&card_id, id.as_str());
+            crate::needs_input::watch(crate::needs_input::Watch {
+                session: id.clone(),
+                org_id: body.org_id.clone(),
+                project_id: body.project_id.clone(),
+                card_id: card_id.clone(),
+                agent_id: agent_id.clone(),
+            });
             id
         }
         Err(err) => {
