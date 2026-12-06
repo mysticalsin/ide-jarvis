@@ -81,6 +81,15 @@ fn every_kind_listed_in_event_contract_md_is_accepted_stored_and_replayed_by_jar
     assert_eq!(card(&board, "factory-obs")["lane"], "ideas");
     assert_eq!(card(&board, "factory-obs")["factory_machine"], "ROADMAP");
     assert_eq!(card(&board, "factory-obs")["factory_state"], "wanted");
+    assert_eq!(card(&board, "usage-kind")["lane"], "ideas");
+    assert_eq!(card(&board, "usage-kind")["usage"]["label"], "MOCK");
+    assert_eq!(card(&board, "usage-kind")["usage"]["calls"], 1);
+    assert_eq!(card(&board, "usage-kind")["usage"]["input_tokens"], 100);
+    assert_eq!(card(&board, "usage-kind")["usage"]["output_tokens"], 40);
+    assert_eq!(
+        card(&board, "usage-kind")["usage"]["cost_micro_usd"],
+        250_000
+    );
     assert!(card(&board, "factory-obs")["ci_passed"].is_null());
     assert!(card(&board, "factory-obs")["merge_approved_by"].is_null());
     assert!(
@@ -704,6 +713,20 @@ fn catalog() -> Vec<Envelope> {
         2,
         EventKind::Dropped {
             reason: "not now".into(),
+        },
+    ));
+
+    events.push(envelope("usage-kind", 1, idea("usage-kind")));
+    events.push(envelope(
+        "usage-kind",
+        2,
+        EventKind::UsageRecorded {
+            label: "MOCK".into(),
+            call_id: "call-contract".into(),
+            model: "mock-model".into(),
+            input_tokens: 100,
+            output_tokens: 40,
+            cost_micro_usd: 250_000,
         },
     ));
 

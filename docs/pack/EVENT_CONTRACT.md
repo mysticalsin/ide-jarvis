@@ -48,6 +48,7 @@ Source of truth: `scaffold/crates/jarvis-events/src/lib.rs`. This page explains 
 | `lesson_captured` | `lesson_id` | Lesson engine |
 | `blocked` / `unblocked` | `reason` / none | Any subsystem |
 | `dropped` | `reason` | User |
+| `usage_recorded` | `label`, `call_id`, `model`, `input_tokens`, `output_tokens`, `cost_micro_usd` | `jarvisd` cost-telemetry stub. `label` must be `MOCK`. The stub does not call a provider. |
 
 ## Example
 
@@ -124,6 +125,13 @@ These do not change the lane when they are accepted:
 | `lesson_captured` | any non-terminal lane except Shipped | Append `lesson_id`. Stay. |
 | `blocked` | any non-terminal lane | Reason `no gates configured` sets `gates_note` and does not set `blocked`. Any other reason sets `blocked`. |
 | `unblocked` | any non-terminal lane | Clear `blocked`. Does not clear `gates_note`. |
+| `usage_recorded` | any non-terminal lane | When `label` is `MOCK`, add the sample to the card usage totals (calls, input tokens, output tokens, micro-USD). The lane stays. Any other label is `IllegalTransition` and adds nothing. |
+
+## Cost telemetry stub
+
+`usage_recorded` is the Stage 2 collection stub for tokens and cost. `jarvisd` maps a sample onto the event. Adapters do not write it. The sample label must be `MOCK`. Any other label is refused. The numbers are declared fixture values, not a measured provider bill.
+
+`JARVIS_COST_TELEMETRY=1` turns `POST /v1/projects/{id}/telemetry/usage` on. Unset, empty, or any other value leaves that route unavailable. The board still folds `MOCK` events that are already in the log. The card chip is that projection. It stays hidden unless the web flag `cost=1` or `VITE_JARVIS_COST_TELEMETRY=1` is set, and the visible chip text starts with `MOCK`.
 
 `merged` with no `merge_approved_by` is `MergeWithoutApproval`. The card stays in **Ready to merge**.
 

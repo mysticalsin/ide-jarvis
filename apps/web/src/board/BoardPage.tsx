@@ -10,6 +10,8 @@ import {
   lastMessage,
   reasonLabel,
 } from "./format";
+import { costChipText } from "../cost/chip";
+import { costTelemetryEnabled } from "../cost/flags";
 import { Inspector } from "./Inspector";
 import { LessonHook } from "../lessons/LessonHook";
 import { FactoryMergePanel, MergePanel, SignalRow } from "./MergeIntel";
@@ -126,6 +128,7 @@ function BoardCard({
   nowMs,
   streamed,
   selected,
+  costEnabled,
   onOpen,
   children,
 }: {
@@ -134,6 +137,7 @@ function BoardCard({
   nowMs: number;
   streamed: string | undefined;
   selected: boolean;
+  costEnabled: boolean;
   onOpen: (cardId: string) => void;
   children?: ReactNode;
 }) {
@@ -147,6 +151,7 @@ function BoardCard({
       ? `${card.eta.samples} samples. Waiting-on-you time is excluded.`
       : "not enough history. Waiting-on-you time is excluded.";
   const message = lastMessage(card, streamed);
+  const costText = costChipText(card.usage, costEnabled);
   const waited = formatMs(inLaneMs(card, nowMs));
   const tone = cardTone(lane, card);
   const family = familyLabel(card.author_family);
@@ -202,6 +207,18 @@ function BoardCard({
         <span data-eta={eta} title={etaTitle} className={etaLane ? "chip" : "sr-only"}>
           {eta}
         </span>
+        {costText ? (
+          <span
+            className="chip"
+            data-cost-chip={card.id}
+            data-cost-label="MOCK"
+            data-cost-tokens={(card.usage?.input_tokens ?? 0) + (card.usage?.output_tokens ?? 0)}
+            data-cost-micro={card.usage?.cost_micro_usd ?? 0}
+            title="MOCK cost telemetry stub. This is not a live provider meter."
+          >
+            {costText}
+          </span>
+        ) : null}
       </div>
       {card.gates_note ? <p data-gates-note={card.gates_note}>{card.gates_note}</p> : null}
       {card.factory_machine && card.factory_state ? (
@@ -259,6 +276,7 @@ function query(search: string): {
 
 export function BoardPage({ search }: BoardPageProps) {
   const { project, now, stream: streamBase, repo, base } = query(search);
+  const costEnabled = costTelemetryEnabled(search, import.meta.env.VITE_JARVIS_COST_TELEMETRY);
   const [board, setBoard] = useState<BoardResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [stream, setStream] = useState<"connecting" | "open" | "closed">("connecting");
@@ -574,6 +592,7 @@ export function BoardPage({ search }: BoardPageProps) {
                       nowMs={nowMs}
                       streamed={streamed[card.id]}
                       selected={selected === card.id}
+                      costEnabled={costEnabled}
                       onOpen={setSelected}
                     >
                       <div className="card-actions" onClick={(event) => event.stopPropagation()}>

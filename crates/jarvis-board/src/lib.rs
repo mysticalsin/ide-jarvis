@@ -8,10 +8,12 @@ pub mod bridge;
 pub mod canvas;
 pub mod factory;
 pub mod merge_intel;
+pub mod usage;
 
 pub use merge_intel::{
     format_intel_line, normalize_paths, parse_touched_paths, Evidence, MergeIntel, OVERLAP_WARN_AT,
 };
+pub use usage::{fold_usage, utc_day, UsageFold, UsageTotals};
 
 #[cfg(test)]
 mod acceptance;
@@ -120,6 +122,9 @@ pub struct Card {
     pub pr: Option<String>,
     pub merge_approved_by: Option<String>,
     pub gate_failures: u32,
+    /// Sum of accepted `MOCK` `usage_recorded` samples. Omitted from JSON until one lands.
+    #[serde(skip_serializing_if = "UsageTotals::is_empty")]
+    pub usage: UsageTotals,
     pub lessons: Vec<String>,
     pub history: Vec<LaneVisit>,
     /// Files the spec said this card will touch. Empty means the log never said.
@@ -168,6 +173,7 @@ impl Card {
             pr: None,
             merge_approved_by: None,
             gate_failures: 0,
+            usage: UsageTotals::default(),
             lessons: vec![],
             touched_paths: Vec::new(),
             saw_agent_finished: false,
@@ -419,6 +425,22 @@ impl Board {
                 }
             }
             (Unblocked, _) => card.blocked = None,
+            (
+                UsageRecorded {
+                    label,
+                    input_tokens,
+                    output_tokens,
+                    cost_micro_usd,
+                    ..
+                },
+                _,
+            ) => {
+                if label != jarvis_events::MOCK_LABEL {
+                    return Err(illegal(card));
+                }
+                card.usage
+                    .add(*input_tokens, *output_tokens, *cost_micro_usd);
+            }
             (EventKind::Dropped { .. }, _) => card.move_to(Lane::Dropped, ts),
             // FR-1.4: a hunk decision is evidence on the card, not a lane change.
             (HunkDecision { .. }, _) => {}

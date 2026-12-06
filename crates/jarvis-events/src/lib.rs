@@ -8,6 +8,14 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+/// Process environment variable that turns cost and token collection on.
+///
+/// The value `1` is on. Unset, empty, and every other value leave collection off.
+pub const COST_TELEMETRY_ENV: &str = "JARVIS_COST_TELEMETRY";
+
+/// The only usage label this scaffold records. A cost chip must show this word.
+pub const MOCK_LABEL: &str = "MOCK";
+
 /// Correlation identifiers carried by every event (see EVENT_CONTRACT.md).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Correlation {
@@ -230,6 +238,20 @@ pub enum EventKind {
     Dropped {
         reason: String,
     },
+    /// Tokens and cost for one model call.
+    ///
+    /// The Stage 2 scaffold only accepts `label == "MOCK"`. This is not a
+    /// provider meter. `jarvisd` maps a collection sample onto this event.
+    /// Adapters do not write it.
+    UsageRecorded {
+        label: String,
+        call_id: String,
+        model: String,
+        input_tokens: u64,
+        output_tokens: u64,
+        /// Integer micro-USD. `1_000_000` is one dollar. Avoids float drift.
+        cost_micro_usd: u64,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
@@ -251,6 +273,66 @@ pub enum Workspace {
 
 fn is_false(value: &bool) -> bool {
     !*value
+}
+
+/// `Some("1")` after trimming is the only on value.
+pub fn cost_telemetry_enabled(value: Option<&str>) -> bool {
+    value.map(str::trim) == Some("1")
+}
+
+/// One declared sample. The collector does not call a model or a meter.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UsageSample {
+    pub label: String,
+    pub call_id: String,
+    pub card_id: String,
+    pub org_id: String,
+    pub model: String,
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+    pub cost_micro_usd: u64,
+}
+
+/// Why a sample did not become an event.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UsageCollectError {
+    FlagOff,
+    MockLabelRequired,
+    EmptyCallId,
+    EmptyCardId,
+    EmptyOrgId,
+}
+
+/// Map a sample to [`EventKind::UsageRecorded`] when the flag is on and the label is [`MOCK_LABEL`].
+///
+/// This function does not append the event. `jarvisd` does that after the board accepts it.
+pub fn collect_usage(
+    flag: Option<&str>,
+    sample: &UsageSample,
+) -> Result<EventKind, UsageCollectError> {
+    if !cost_telemetry_enabled(flag) {
+        return Err(UsageCollectError::FlagOff);
+    }
+    if sample.label != MOCK_LABEL {
+        return Err(UsageCollectError::MockLabelRequired);
+    }
+    if sample.call_id.trim().is_empty() {
+        return Err(UsageCollectError::EmptyCallId);
+    }
+    if sample.card_id.trim().is_empty() {
+        return Err(UsageCollectError::EmptyCardId);
+    }
+    if sample.org_id.trim().is_empty() {
+        return Err(UsageCollectError::EmptyOrgId);
+    }
+    Ok(EventKind::UsageRecorded {
+        label: MOCK_LABEL.to_owned(),
+        call_id: sample.call_id.clone(),
+        model: sample.model.clone(),
+        input_tokens: sample.input_tokens,
+        output_tokens: sample.output_tokens,
+        cost_micro_usd: sample.cost_micro_usd,
+    })
 }
 
 /// JSON Schema for [`Envelope`], generated from the Rust types.
@@ -342,6 +424,7 @@ mod tests {
             "blocked",
             "unblocked",
             "dropped",
+            "usage_recorded",
         ] {
             assert!(text.contains(required), "schema missing {required}");
         }
@@ -415,5 +498,97 @@ mod tests {
             committed, generated,
             "committed schema drifted from the Rust types"
         );
+    }
+
+    /// The cost telemetry flag defaults off unless the value is exactly `1`.
+    #[test]
+    fn cost_telemetry_flag_defaults_off_unless_the_value_is_1() {
+        assert_eq!(COST_TELEMETRY_ENV, "JARVIS_COST_TELEMETRY");
+        assert!(!cost_telemetry_enabled(None));
+        assert!(!cost_telemetry_enabled(Some("")));
+        assert!(!cost_telemetry_enabled(Some("0")));
+        assert!(!cost_telemetry_enabled(Some("true")));
+        assert!(!cost_telemetry_enabled(Some("on")));
+        assert!(cost_telemetry_enabled(Some("1")));
+        assert!(cost_telemetry_enabled(Some(" 1 ")));
+    }
+
+    /// Collecting a sample while the flag is off returns FlagOff and no event.
+    #[test]
+    fn collecting_a_sample_while_the_flag_is_off_returns_flag_off_and_no_event() {
+        let err = collect_usage(None, &mock_sample("MOCK")).unwrap_err();
+        assert_eq!(err, UsageCollectError::FlagOff);
+        let err = collect_usage(Some("true"), &mock_sample("MOCK")).unwrap_err();
+        assert_eq!(err, UsageCollectError::FlagOff);
+    }
+
+    /// Collecting a sample that is not labeled MOCK is refused.
+    #[test]
+    fn collecting_a_sample_that_is_not_labeled_mock_is_refused() {
+        for label in ["", "live", "mock", "MOCK ", "provider"] {
+            let err = collect_usage(Some("1"), &mock_sample(label)).unwrap_err();
+            assert_eq!(err, UsageCollectError::MockLabelRequired, "{label}");
+        }
+    }
+
+    /// A MOCK sample collected while the flag is on becomes usage_recorded with the same tokens and cost.
+    #[test]
+    fn collecting_a_mock_sample_while_the_flag_is_on_returns_usage_recorded() {
+        let sample = mock_sample(MOCK_LABEL);
+        let kind = collect_usage(Some("1"), &sample).expect("mock sample");
+        match kind {
+            EventKind::UsageRecorded {
+                label,
+                call_id,
+                model,
+                input_tokens,
+                output_tokens,
+                cost_micro_usd,
+            } => {
+                assert_eq!(label, MOCK_LABEL);
+                assert_eq!(call_id, sample.call_id);
+                assert_eq!(model, sample.model);
+                assert_eq!(input_tokens, sample.input_tokens);
+                assert_eq!(output_tokens, sample.output_tokens);
+                assert_eq!(cost_micro_usd, sample.cost_micro_usd);
+            }
+            other => panic!("expected usage_recorded, got {other:?}"),
+        }
+    }
+
+    /// An empty call id, card id, or org id is refused and produces no event.
+    #[test]
+    fn collecting_a_mock_sample_with_an_empty_id_is_refused() {
+        let mut sample = mock_sample(MOCK_LABEL);
+        sample.call_id = "  ".into();
+        assert_eq!(
+            collect_usage(Some("1"), &sample).unwrap_err(),
+            UsageCollectError::EmptyCallId
+        );
+        sample.call_id = "call-1".into();
+        sample.card_id.clear();
+        assert_eq!(
+            collect_usage(Some("1"), &sample).unwrap_err(),
+            UsageCollectError::EmptyCardId
+        );
+        sample.card_id = "card-a".into();
+        sample.org_id.clear();
+        assert_eq!(
+            collect_usage(Some("1"), &sample).unwrap_err(),
+            UsageCollectError::EmptyOrgId
+        );
+    }
+
+    fn mock_sample(label: &str) -> UsageSample {
+        UsageSample {
+            label: label.into(),
+            call_id: "call-1".into(),
+            card_id: "card-a".into(),
+            org_id: "local".into(),
+            model: "mock-model".into(),
+            input_tokens: 100,
+            output_tokens: 40,
+            cost_micro_usd: 250_000,
+        }
     }
 }

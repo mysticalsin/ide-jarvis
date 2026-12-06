@@ -401,5 +401,6 @@ fn kind_name(kind: &EventKind) -> &'static str {
         EventKind::Blocked { .. } => "blocked",
         EventKind::Unblocked => "unblocked",
         EventKind::Dropped { .. } => "dropped",
+        EventKind::UsageRecorded { .. } => "usage_recorded",
     }
 }

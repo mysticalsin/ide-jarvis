@@ -32,6 +32,14 @@ export interface MergeIntel {
   };
 }
 
+export interface UsageTotals {
+  label: string;
+  calls: number;
+  input_tokens: number;
+  output_tokens: number;
+  cost_micro_usd: number;
+}
+
 export interface Card {
   id: string;
   title: string;
@@ -49,6 +57,7 @@ export interface Card {
   factory_state?: string | null;
   factory_lane?: string | null;
   gates?: GateRow[];
+  usage?: UsageTotals;
   history: LaneVisit[];
   eta: Eta | null;
   merge_intel?: MergeIntel;

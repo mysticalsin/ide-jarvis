@@ -19,7 +19,7 @@ use axum::http::header::{CONTENT_DISPOSITION, CONTENT_TYPE};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::Json;
-use jarvis_board::{Board, Card, Estimator, Lane, LaneVisit, MergeIntel, Rejection};
+use jarvis_board::{Board, Card, Estimator, Lane, LaneVisit, MergeIntel, Rejection, UsageTotals};
 use jarvis_events::{Correlation, Envelope, EventKind, ModelFamily, TaskSize};
 use jarvis_store::{EventStore, StoreError};
 use serde::{Deserialize, Serialize};
@@ -776,6 +776,11 @@ fn card_json(card: &Card, estimator: &Estimator, intel: Option<&MergeIntel>) -> 
         pr: card.pr.clone(),
         merge_approved_by: card.merge_approved_by.clone(),
         gate_failures: card.gate_failures,
+        usage: if card.usage.is_empty() {
+            None
+        } else {
+            Some(card.usage.clone())
+        },
         lessons: card.lessons.clone(),
         history: card.history.clone(),
         gates_note: card.gates_note.clone(),
@@ -893,6 +898,58 @@ pub(crate) fn append_kind(
     Ok(event)
 }
 
+pub(crate) enum MappedAppendError {
+    Unavailable(String),
+    Rejected(Rejection),
+    Store(String),
+}
+
+/// Append one event `jarvisd` mapped from a stub. The board must accept it
+/// before the row is stored. A rejection leaves the log unchanged.
+pub(crate) fn append_mapped_event(
+    org_id: &str,
+    project_id: &str,
+    card_id: &str,
+    agent_id: Option<String>,
+    kind: EventKind,
+) -> Result<Envelope, MappedAppendError> {
+    let app = APP.get().ok_or_else(|| {
+        MappedAppendError::Unavailable("data directory was not initialized".to_owned())
+    })?;
+    let mut guard = app.lock();
+    let seq = match guard.store.read(card_id) {
+        Ok(events) => events
+            .last()
+            .map(|event| event.seq.saturating_add(1))
+            .unwrap_or(1),
+        Err(err) => return Err(MappedAppendError::Store(err.to_string())),
+    };
+    let event = Envelope {
+        id: format!("telemetry-{card_id}-{seq}"),
+        seq,
+        ts_ms: now_ms(),
+        corr: Correlation {
+            org_id: org_id.to_owned(),
+            project_id: project_id.to_owned(),
+            card_id: card_id.to_owned(),
+            agent_id,
+            ..Correlation::default()
+        },
+        kind,
+    };
+    let board = guard.boards.entry(project_id.to_owned()).or_default();
+    if let Err(rejection) = board.apply(&event) {
+        return Err(MappedAppendError::Rejected(rejection));
+    }
+    if let Err(err) = guard.store.append(&event) {
+        return Err(MappedAppendError::Store(err.to_string()));
+    }
+    if let Ok(frame) = serde_json::to_string(&event) {
+        crate::events::publish(&frame);
+    }
+    Ok(event)
+}
+
 #[derive(Serialize)]
 struct LaneResponse {
     lane: Lane,
@@ -914,6 +971,8 @@ struct CardResponse {
     pr: Option<String>,
     merge_approved_by: Option<String>,
     gate_failures: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    usage: Option<UsageTotals>,
     lessons: Vec<String>,
     history: Vec<LaneVisit>,
     #[serde(skip_serializing_if = "Option::is_none")]
