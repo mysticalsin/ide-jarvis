@@ -1,0 +1,13 @@
+[package]
+name = "jarvisd"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Localhost Jarvis daemon"
+publish = false
+
+# Pinned to versions already in Cargo.lock. Checked 2026-12-06.
+# axum 0.8.9 MIT, tokio 1.54.1 MIT.
+[dependencies]
+axum = "=0.8.9"
+tokio = { version = "=1.54.1", features = ["macros", "net", "rt-multi-thread"] }
