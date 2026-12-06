@@ -9,6 +9,8 @@ pub enum RbacError {
     Duplicate { id: String },
     /// `org_id` or `user_id` or `agent_id` was empty.
     InvalidId,
+    /// Project id or name failed the create-project checks.
+    InvalidProject { reason: &'static str },
     /// A membership role string is not one of the four roles.
     InvalidRole(String),
     /// No organisation row for this id.
@@ -31,6 +33,7 @@ impl std::fmt::Display for RbacError {
             RbacError::Sqlite(message) => write!(f, "sqlite error: {message}"),
             RbacError::Duplicate { id } => write!(f, "duplicate id {id}"),
             RbacError::InvalidId => write!(f, "id is empty"),
+            RbacError::InvalidProject { reason } => write!(f, "{reason}"),
             RbacError::InvalidRole(role) => write!(f, "invalid role {role}"),
             RbacError::UnknownOrg { org_id } => write!(f, "unknown org {org_id}"),
             RbacError::UnknownUser { org_id, user_id } => {

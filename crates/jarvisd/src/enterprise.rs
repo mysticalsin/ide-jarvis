@@ -18,7 +18,7 @@ use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::Response;
 use axum::routing::get;
 use axum::Router;
-use jarvis_rbac::{AuditEntry, Directory, EnterpriseFlags, DEFAULT_ORG_ID};
+use jarvis_rbac::{AuditEntry, Directory, EnterpriseFlags, RbacError, DEFAULT_ORG_ID};
 use serde::Deserialize;
 use serde::Serialize;
 
@@ -48,6 +48,25 @@ pub fn router() -> Router {
     Router::new()
         .route("/v1/enterprise", get(get_enterprise))
         .route("/v1/enterprise/audit", get(get_audit))
+}
+
+/// Failure from the process-wide enterprise directory.
+pub(crate) enum DirectoryError {
+    /// [`install`] has not run.
+    Unavailable,
+    /// The directory rejected the call.
+    Failed(RbacError),
+}
+
+/// Run `f` on the directory opened at startup.
+pub(crate) fn with_directory<T>(
+    f: impl FnOnce(&Directory) -> Result<T, RbacError>,
+) -> Result<T, DirectoryError> {
+    let Some(directory) = DIRECTORY.get() else {
+        return Err(DirectoryError::Unavailable);
+    };
+    let guard = directory.lock().unwrap_or_else(|err| err.into_inner());
+    f(&guard).map_err(DirectoryError::Failed)
 }
 
 async fn get_enterprise() -> Response {

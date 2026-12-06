@@ -15,7 +15,7 @@ mod flag;
 mod model;
 mod schema;
 
-pub use directory::{list_tables, AuditEntry, Directory};
+pub use directory::{list_tables, AuditEntry, Directory, ProjectRecord};
 pub use error::RbacError;
 pub use flag::{flags_from_value, EnterpriseFlags, DEFAULT_ORG_ID, ENTERPRISE_RBAC_ENV};
 pub use model::{

@@ -21,6 +21,16 @@ const DATABASE_FILE_NAME: &str = "enterprise.sqlite";
 
 static AUDIT_SEQ: AtomicU64 = AtomicU64::new(1);
 
+/// One project row. The board is still a projection of the event log. This
+/// record is the explicit project the create-project route stores.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectRecord {
+    pub org_id: String,
+    pub id: String,
+    pub name: String,
+    pub created_at_ms: i64,
+}
+
 /// One append-only audit row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AuditEntry {
@@ -45,6 +55,7 @@ impl Directory {
         conn.busy_timeout(Duration::from_secs(5))?;
         apply_pragmas(&conn)?;
         conn.execute_batch(&migration_sql())?;
+        ensure_project_columns(&conn)?;
         conn.execute_batch(&format!("PRAGMA user_version = {MIGRATION_ID};"))?;
         let directory = Directory { conn };
         directory.seed_local()?;
@@ -213,6 +224,105 @@ impl Directory {
         )?;
         tx.commit()?;
         Ok(())
+    }
+
+    /// Insert a project for an organisation that already exists.
+    ///
+    /// A second insert of the same `(org_id, id)` fails and leaves the stored
+    /// name and `created_at_ms` as they were. This does not write the event log.
+    pub fn create_project(
+        &self,
+        org_id: &str,
+        id: &str,
+        name: &str,
+    ) -> Result<ProjectRecord, RbacError> {
+        let id = id.trim();
+        let name = name.trim();
+        if id.is_empty() {
+            return Err(RbacError::InvalidProject {
+                reason: "project id is empty",
+            });
+        }
+        if !valid_project_id(id) {
+            return Err(RbacError::InvalidProject {
+                reason: PROJECT_ID_RULE,
+            });
+        }
+        if name.is_empty() {
+            return Err(RbacError::InvalidProject {
+                reason: "project name is empty",
+            });
+        }
+        if !valid_project_name(name) {
+            return Err(RbacError::InvalidProject {
+                reason: "project name must be 1-200 characters without control characters",
+            });
+        }
+        self.require_org(org_id)?;
+        if self.project(org_id, id)?.is_some() {
+            return Err(RbacError::Duplicate { id: id.to_owned() });
+        }
+        let ts = now_ms();
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute(
+            "INSERT INTO projects (org_id, id, name, created_at_ms) VALUES (?1, ?2, ?3, ?4)",
+            params![org_id, id, name, ts],
+        )
+        .map_err(|err| match map_sql(err) {
+            RbacError::Duplicate { .. } => RbacError::Duplicate { id: id.to_owned() },
+            other => other,
+        })?;
+        insert_audit(
+            &tx,
+            &AuditEntry {
+                id: audit_id("project_created", org_id),
+                org_id: org_id.to_owned(),
+                ts_ms: ts,
+                actor_kind: "operator".to_owned(),
+                actor_id: "localhost".to_owned(),
+                action: "project_created".to_owned(),
+                body: serde_json::json!({ "id": id, "name": name }).to_string(),
+            },
+        )?;
+        tx.commit()?;
+        Ok(ProjectRecord {
+            org_id: org_id.to_owned(),
+            id: id.to_owned(),
+            name: name.to_owned(),
+            created_at_ms: ts,
+        })
+    }
+
+    /// Projects in `org_id`, ordered by id. The organisation must exist.
+    pub fn list_projects(&self, org_id: &str) -> Result<Vec<ProjectRecord>, RbacError> {
+        self.require_org(org_id)?;
+        let mut stmt = self.conn.prepare(
+            "SELECT org_id, id, name, created_at_ms FROM projects
+             WHERE org_id = ?1 ORDER BY id ASC",
+        )?;
+        let rows = stmt.query_map(params![org_id], project_row)?;
+        let mut projects = Vec::new();
+        for project in rows {
+            projects.push(project?);
+        }
+        Ok(projects)
+    }
+
+    /// One project, or `None` when that id has not been created.
+    pub fn project(&self, org_id: &str, id: &str) -> Result<Option<ProjectRecord>, RbacError> {
+        if org_id.is_empty() || id.is_empty() {
+            return Ok(None);
+        }
+        match self.conn.query_row(
+            "SELECT org_id, id, name, created_at_ms FROM projects
+             WHERE org_id = ?1 AND id = ?2",
+            params![org_id, id],
+            project_row,
+        ) {
+            Ok(record) => Ok(Some(record)),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(err) => Err(map_sql(err)),
+        }
     }
 
     /// Insert one audit row. A second insert of the same id fails and the stored
@@ -442,4 +552,71 @@ impl From<rusqlite::Error> for RbacError {
     fn from(err: rusqlite::Error) -> Self {
         map_sql(err)
     }
+}
+
+const PROJECT_ID_RULE: &str = "project id must be 1-64 letters, digits, hyphens, or underscores and start with a letter or digit";
+
+/// Stage 1 created `projects` with only `org_id` and `id`. Add the columns the
+/// create-project route reads. A database opened with the current migration
+/// already has them, so the alters are skipped.
+fn ensure_project_columns(conn: &Connection) -> Result<(), RbacError> {
+    let columns = column_names(conn, "projects")?;
+    if !columns.iter().any(|name| name == "name") {
+        conn.execute(
+            "ALTER TABLE projects ADD COLUMN name TEXT NOT NULL DEFAULT ''",
+            [],
+        )?;
+    }
+    if !columns.iter().any(|name| name == "created_at_ms") {
+        conn.execute(
+            "ALTER TABLE projects ADD COLUMN created_at_ms INTEGER NOT NULL DEFAULT 0",
+            [],
+        )?;
+    }
+    Ok(())
+}
+
+fn column_names(conn: &Connection, table: &str) -> Result<Vec<String>, RbacError> {
+    let mut stmt = conn.prepare(&format!("PRAGMA table_info({table})"))?;
+    let rows = stmt.query_map([], |row| row.get::<_, String>(1))?;
+    let mut names = Vec::new();
+    for name in rows {
+        names.push(name?);
+    }
+    Ok(names)
+}
+
+fn project_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ProjectRecord> {
+    Ok(ProjectRecord {
+        org_id: row.get(0)?,
+        id: row.get(1)?,
+        name: row.get(2)?,
+        created_at_ms: row.get(3)?,
+    })
+}
+
+fn valid_project_id(id: &str) -> bool {
+    let mut chars = id.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    if !first.is_ascii_alphanumeric() {
+        return false;
+    }
+    let mut len = 1usize;
+    for ch in chars {
+        if !(ch.is_ascii_alphanumeric() || ch == '-' || ch == '_') {
+            return false;
+        }
+        len += 1;
+        if len > 64 {
+            return false;
+        }
+    }
+    true
+}
+
+fn valid_project_name(name: &str) -> bool {
+    let count = name.chars().count();
+    (1..=200).contains(&count) && name.chars().all(|ch| !ch.is_control())
 }
