@@ -6,6 +6,8 @@ Slug when published: `ide-jarvis`.
 
 Integration branch: `jarvis/stage-1`. Story branches: `jarvis/US-0NN-slug`. `main` is protected; story work does not land there.
 
+`CONTRIBUTING.md` is the Stage 2 contributor guide. It does not record a pass.
+
 ## Run the IDE
 
 Pinned tools: Rust **1.100.1** (`rust-toolchain.toml`, with rustfmt and clippy), Node.js **22.23.5**, pnpm **10.33.4** (`apps/web/package.json` `packageManager`). Do not float those.
