@@ -350,6 +350,7 @@ fn given_the_daemon_restarts_when_a_code_minted_before_the_restart_is_redeemed_t
 }
 
 struct Daemon {
+    data_dir: PathBuf,
     port: u16,
     child: Option<Child>,
     stdout: Option<JoinHandle<String>>,
@@ -358,42 +359,66 @@ struct Daemon {
 
 impl Daemon {
     fn spawn(data_dir: &Path) -> Self {
+        let mut daemon = Self {
+            data_dir: data_dir.to_path_buf(),
+            port: 0,
+            child: None,
+            stdout: None,
+            stderr: None,
+        };
+        daemon.launch();
+        daemon
+    }
+
+    /// Bind an ephemeral port and start `jarvisd`. Parallel tests can take the
+    /// port between the probe and this bind; [`Self::ready`] starts again when
+    /// that happens.
+    fn launch(&mut self) {
         let port = free_port();
         let port_arg = port.to_string();
         let mut child = Command::new(env!("CARGO_BIN_EXE_jarvisd"))
             .args(["--port", &port_arg, "--data-dir"])
-            .arg(data_dir)
+            .arg(&self.data_dir)
             .env("JARVIS_ORG_TOKENS", "desk=amaris")
-            .current_dir(data_dir)
+            .current_dir(&self.data_dir)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
             .expect("spawn jarvisd");
-        let stdout = pipe_to_string(child.stdout.take().expect("stdout"));
-        let stderr = pipe_to_string(child.stderr.take().expect("stderr"));
-        Self {
-            port,
-            child: Some(child),
-            stdout: Some(stdout),
-            stderr: Some(stderr),
-        }
+        self.stdout = Some(pipe_to_string(child.stdout.take().expect("stdout")));
+        self.stderr = Some(pipe_to_string(child.stderr.take().expect("stderr")));
+        self.child = Some(child);
+        self.port = port;
     }
 
     fn ready(&mut self) {
-        let start = Instant::now();
         let mut last = String::from("not tried");
-        while start.elapsed() < Duration::from_secs(8) {
-            if self.try_wait().is_some() {
-                let (stdout, stderr) = self.output();
-                panic!("jarvisd exited before health\nstdout:\n{stdout}\nstderr:\n{stderr}");
+        for attempt in 1..=8 {
+            let start = Instant::now();
+            let mut retry = false;
+            while start.elapsed() < Duration::from_secs(8) {
+                if self.try_wait().is_some() {
+                    let (stdout, stderr) = self.output();
+                    if stderr.contains("in use") && attempt < 8 {
+                        self.launch();
+                        retry = true;
+                        last = stderr;
+                        break;
+                    }
+                    panic!("jarvisd exited before health\nstdout:\n{stdout}\nstderr:\n{stderr}");
+                }
+                match http(self.port, "GET", "/v1/health", None, None) {
+                    Ok((200, _, _)) => return,
+                    Ok((status, _, body)) => last = format!("{status} {body}"),
+                    Err(err) => last = err,
+                }
+                thread::sleep(Duration::from_millis(20));
             }
-            match http(self.port, "GET", "/v1/health", None, None) {
-                Ok((200, _, _)) => return,
-                Ok((status, _, body)) => last = format!("{status} {body}"),
-                Err(err) => last = err,
+            if retry {
+                continue;
             }
-            thread::sleep(Duration::from_millis(20));
+            break;
         }
         self.kill_and_reap();
         let (stdout, stderr) = self.output();

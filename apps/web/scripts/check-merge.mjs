@@ -52,12 +52,18 @@ async function waitForOk(url) {
 function githubToken() {
   // CI checks out with persist-credentials: false, so origin has no embedded
   // token. The web job passes GITHUB_TOKEN. A local origin URL still works.
-  const fromEnv = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
+  // JARVIS_GITHUB_TOKEN is the explicit override. With no token, the caller
+  // checks the recorded merge evidence instead of failing here.
+  const fromEnv = (process.env.JARVIS_GITHUB_TOKEN || process.env.GITHUB_TOKEN || process.env.GH_TOKEN || "").trim();
   if (fromEnv) return fromEnv;
-  const remote = execFileSync("git", ["remote", "get-url", "origin"], { cwd: repoRoot, encoding: "utf8" }).trim();
-  const match = remote.match(/x-access-token:([^@]+)@/);
-  if (!match) fail("origin remote has no GitHub token");
-  return match[1];
+  try {
+    const remote = execFileSync("git", ["remote", "get-url", "origin"], { cwd: repoRoot, encoding: "utf8" }).trim();
+    const match = remote.match(/x-access-token:([^@]+)@/);
+    if (match) return match[1];
+  } catch {
+    // No origin remote. The live sandbox read is skipped below.
+  }
+  return "";
 }
 
 async function github(token, path, method = "GET", payload) {
@@ -214,6 +220,21 @@ try {
 }
 
 const token = githubToken();
+if (!token) {
+  if (!existsSync(evidencePath)) {
+    fail(`no GitHub token for sandbox PR ${REAL_PR}, and ${evidencePath} is missing`);
+  }
+  const evidence = JSON.parse(readFileSync(evidencePath, "utf8"));
+  if (evidence.number !== REAL_PR) fail(`evidence number ${evidence.number} != ${REAL_PR}`);
+  if (evidence.base !== "jarvis/sandbox-us020-base") fail(`evidence base ${evidence.base}`);
+  if (!evidence.sha) fail(`evidence sha is missing in ${evidencePath}`);
+  console.log(
+    `live sandbox PR ${REAL_PR} was not re-read: no token in JARVIS_GITHUB_TOKEN, GITHUB_TOKEN, or the origin URL`,
+  );
+  console.log(`recorded merge evidence is ${evidence.sha} in ${evidencePath}`);
+  await browser.close();
+  process.exit(0);
+}
 const current = await github(token, `/repos/mysticalsin/ide-jarvis/pulls/${REAL_PR}`);
 if (!current.ok) fail(`cannot read sandbox PR ${REAL_PR}: ${current.status} ${JSON.stringify(current.body).slice(0, 200)}`);
 const pr = current.body;

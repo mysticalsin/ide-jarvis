@@ -482,6 +482,7 @@ impl Feed {
 }
 
 struct Daemon {
+    data_dir: PathBuf,
     port: u16,
     child: Option<Child>,
     stdout: Option<JoinHandle<String>>,
@@ -490,42 +491,76 @@ struct Daemon {
 
 impl Daemon {
     fn spawn(data_dir: &Path) -> Self {
+        let mut daemon = Self {
+            data_dir: data_dir.to_path_buf(),
+            port: 0,
+            child: None,
+            stdout: None,
+            stderr: None,
+        };
+        daemon.launch();
+        daemon
+    }
+
+    /// Bind an ephemeral port and start `jarvisd`. Parallel tests can take the
+    /// port between the probe and this bind; [`Self::ready`] starts again when
+    /// that happens.
+    fn launch(&mut self) {
         let port = free_port();
         let port_arg = port.to_string();
         let mut child = Command::new(env!("CARGO_BIN_EXE_jarvisd"))
             .args(["--port", &port_arg, "--data-dir"])
-            .arg(data_dir)
-            .current_dir(data_dir)
+            .arg(&self.data_dir)
+            .current_dir(&self.data_dir)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
             .expect("spawn jarvisd");
-        let stdout = pipe_to_string(child.stdout.take().expect("stdout"));
-        let stderr = pipe_to_string(child.stderr.take().expect("stderr"));
-        Self {
-            port,
-            child: Some(child),
-            stdout: Some(stdout),
-            stderr: Some(stderr),
-        }
+        self.stdout = Some(pipe_to_string(child.stdout.take().expect("stdout")));
+        self.stderr = Some(pipe_to_string(child.stderr.take().expect("stderr")));
+        self.child = Some(child);
+        self.port = port;
     }
 
     fn ready(&mut self) {
-        self.wait_until_accepting();
-        let start = Instant::now();
         let mut last = String::from("not tried");
-        while start.elapsed() < Duration::from_secs(5) {
-            if self.try_wait().is_some() {
-                let (stdout, stderr) = self.output();
-                panic!("jarvisd exited before health\nstdout:\n{stdout}\nstderr:\n{stderr}");
+        for attempt in 1..=8 {
+            if let Err(stderr) = self.wait_until_accepting() {
+                if stderr.contains("in use") && attempt < 8 {
+                    self.launch();
+                    last = stderr;
+                    continue;
+                }
+                panic!(
+                    "jarvisd exited before accepting on 127.0.0.1:{}\n{stderr}",
+                    self.port
+                );
             }
-            match http(self.port, "GET", "/v1/health", None) {
-                Ok((200, _, _)) => return,
-                Ok((status, _, body)) => last = format!("{status} {body}"),
-                Err(err) => last = err,
+            let start = Instant::now();
+            let mut retry = false;
+            while start.elapsed() < Duration::from_secs(5) {
+                if self.try_wait().is_some() {
+                    let (stdout, stderr) = self.output();
+                    if stderr.contains("in use") && attempt < 8 {
+                        self.launch();
+                        retry = true;
+                        last = stderr;
+                        break;
+                    }
+                    panic!("jarvisd exited before health\nstdout:\n{stdout}\nstderr:\n{stderr}");
+                }
+                match http(self.port, "GET", "/v1/health", None) {
+                    Ok((200, _, _)) => return,
+                    Ok((status, _, body)) => last = format!("{status} {body}"),
+                    Err(err) => last = err,
+                }
+                thread::sleep(Duration::from_millis(20));
             }
-            thread::sleep(Duration::from_millis(20));
+            if retry {
+                continue;
+            }
+            break;
         }
         self.kill_and_reap();
         let (stdout, stderr) = self.output();
@@ -575,21 +610,18 @@ impl Daemon {
         );
     }
 
-    fn wait_until_accepting(&mut self) {
+    fn wait_until_accepting(&mut self) -> Result<(), String> {
         let start = Instant::now();
         loop {
             if self.try_wait().is_some() {
                 let (stdout, stderr) = self.output();
-                panic!(
-                    "jarvisd exited before accepting on 127.0.0.1:{}\nstdout:\n{stdout}\nstderr:\n{stderr}",
-                    self.port
-                );
+                return Err(format!("stdout:\n{stdout}\nstderr:\n{stderr}"));
             }
             let connect_err = match TcpStream::connect_timeout(
                 &SocketAddr::from((Ipv4Addr::LOCALHOST, self.port)),
                 Duration::from_millis(200),
             ) {
-                Ok(_) => return,
+                Ok(_) => return Ok(()),
                 Err(err) => err,
             };
             if start.elapsed() > Duration::from_secs(5) {
