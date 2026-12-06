@@ -9,7 +9,7 @@ use std::sync::mpsc::TryRecvError;
 use std::time::{Duration, Instant};
 
 use jarvis_pty::{
-    EventKind, PtyManager, SessionEvents, SessionId, SessionOwner, Size, SpawnRequest,
+    EventKind, PtyManager, SessionEvents, SessionId, SessionLabel, SessionOwner, Size, SpawnRequest,
 };
 
 /// Lines covering `(?i)(\[y/n\]|\(y/n\)|password:|continue\?|press enter)`.
@@ -208,6 +208,7 @@ fn spawn_line(manager: &PtyManager, owner: SessionOwner, line: &str, reply: bool
             args: vec![OsString::from("-c"), OsString::from(script)],
             size: Size { cols: 80, rows: 24 },
             owner,
+            label: SessionLabel::blank(),
         })
         .unwrap_or_else(|err| panic!("spawn {line}: {err}"))
 }

@@ -20,7 +20,8 @@ mod session;
 pub use jarvis_events::EventKind;
 pub use router::router;
 pub use session::{
-    OutputStream, PtyError, PtyManager, SessionEvents, SessionId, SessionOwner, Size, SpawnRequest,
+    OutputStream, ProcessSnapshot, PtyError, PtyManager, ScrollHit, ScrollSearch, SessionEvents,
+    SessionId, SessionLabel, SessionOwner, Size, SpawnRequest,
 };
 
 /// Complete lines kept per session and replayed on attach.

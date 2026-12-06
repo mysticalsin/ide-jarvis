@@ -15,7 +15,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::Router;
 use jarvis_board::Lane;
-use jarvis_pty::{PtyManager, SessionOwner, Size, SpawnRequest};
+use jarvis_pty::{PtyManager, SessionLabel, SessionOwner, Size, SpawnRequest};
 use jarvis_workspace::{WorkspaceProvider, WorkspaceSpec, WorktreeProvider};
 use serde::Deserialize;
 use serde_json::json;
@@ -168,6 +168,11 @@ async fn start_card(UrlPath(card_id): UrlPath<String>, Json(body): Json<StartBod
         args: vec![OsString::from(&agent_id)],
         size: Size { cols: 80, rows: 24 },
         owner: SessionOwner::Agent,
+        label: SessionLabel {
+            project_id: body.project_id.clone(),
+            card_id: card_id.clone(),
+            agent_id: agent_id.clone(),
+        },
     }) {
         Ok(id) => {
             crate::sessions::remember(&card_id, id.as_str());

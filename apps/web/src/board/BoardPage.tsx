@@ -425,6 +425,7 @@ export function BoardPage({ search }: BoardPageProps) {
       <header className="topbar" data-topbar="">
         <h1>Board</h1>
         <a href={`/factory?project=${encodeURIComponent(project)}`}>Factory</a>
+        <a href="/control-room">Control Room</a>
         <p className="status-pill" data-factory-status={board?.factory_status ?? "factory not connected"}>
           {board?.factory_status ?? "factory not connected"}
         </p>

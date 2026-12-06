@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { BoardPage } from "./board/BoardPage";
 import { AppShell } from "./chrome/Shell";
+import { ControlRoom } from "./control/ControlRoom";
 import { lineCountFromLocation } from "./document";
 import { FactoryPage } from "./factory/FactoryPage";
 import { RegistryPage } from "./registry/RegistryPage";
@@ -14,11 +15,21 @@ const MonacoPane = lazy(() =>
   import("./editors/MonacoPane").then((mod) => ({ default: mod.MonacoPane })),
 );
 
-type EditorRoute = "codemirror" | "monaco" | "board" | "factory" | "registry" | "universe" | "brain" | "home";
+type EditorRoute =
+  | "codemirror"
+  | "monaco"
+  | "board"
+  | "factory"
+  | "registry"
+  | "universe"
+  | "brain"
+  | "control-room"
+  | "home";
 
 function editorFromLocation(pathname: string, hash: string): EditorRoute {
   const hashed = hash.startsWith("#/") ? hash.slice(1) : "";
   const path = (hashed || pathname).replace(/\/+$/, "") || "/";
+  if (path.endsWith("/control-room")) return "control-room";
   if (path.endsWith("/board")) return "board";
   if (path.endsWith("/factory")) return "factory";
   if (path.endsWith("/registry")) return "registry";
@@ -46,6 +57,9 @@ function Home({ prepHref }: { prepHref: string | null }) {
           </li>
           <li>
             <a href="/registry">Runtime registry</a>
+          </li>
+          <li>
+            <a href="/control-room">Control Room</a>
           </li>
           <li>
             <a href="/codemirror">CodeMirror 6</a>
@@ -81,6 +95,10 @@ export function App() {
 
   if (route === "registry") {
     return <RegistryPage />;
+  }
+
+  if (route === "control-room") {
+    return <ControlRoom search={window.location.search} />;
   }
 
   return (
