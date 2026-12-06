@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Call the user's software-factory checkout. This repo does not vendor it.
+
+`JARVIS_FACTORY_ROOT` is the checkout. `apps.py` is imported from `code/`
+(or from the root if that is where it lives). One JSON command on stdin,
+one JSON object on stdout.
+
+`roadmap_items()` lists tickets. `roadmap_update(id, version=..., status=...)`
+is the only write. Ticket files are never opened here.
+"""
+
+import json
+import os
+import sys
+
+
+def reply(payload):
+    sys.stdout.write(json.dumps(payload) + "\n")
+    sys.stdout.flush()
+
+
+def load_apps():
+    root = os.environ.get("JARVIS_FACTORY_ROOT", "").strip()
+    if not root or not os.path.isdir(root):
+        return None
+    for folder in (os.path.join(root, "code"), root):
+        if os.path.isfile(os.path.join(folder, "apps.py")):
+            sys.path.insert(0, folder)
+            break
+    else:
+        return None
+    try:
+        import apps  # noqa: WPS433 — the factory checkout is chosen at runtime
+    except Exception:
+        return None
+    return apps
+
+
+def main():
+    raw = sys.stdin.read().strip()
+    if not raw:
+        reply({"connected": False, "error": "factory not connected"})
+        return
+    try:
+        command = json.loads(raw)
+    except json.JSONDecodeError:
+        reply({"connected": False, "error": "factory not connected"})
+        return
+    apps = load_apps()
+    if apps is None or not hasattr(apps, "roadmap_items"):
+        reply({"connected": False, "error": "factory not connected"})
+        return
+    kind = command.get("cmd")
+    if kind == "items":
+        items = apps.roadmap_items()
+        reply({"connected": True, "items": items})
+        return
+    if kind == "update":
+        if not hasattr(apps, "roadmap_update"):
+            reply({"connected": False, "error": "factory not connected"})
+            return
+        try:
+            result = apps.roadmap_update(
+                command.get("id", ""),
+                version=command.get("version", ""),
+                status=command.get("status", ""),
+            )
+        except Exception as err:  # the factory refuses a stale token itself
+            reply({"connected": True, "ok": False, "error": str(err)})
+            return
+        if isinstance(result, dict) and result.get("ok") is False:
+            reply(
+                {
+                    "connected": True,
+                    "ok": False,
+                    "error": result.get("error") or "changed elsewhere, reload",
+                }
+            )
+            return
+        version = result.get("version") if isinstance(result, dict) else None
+        reply({"connected": True, "ok": True, "version": version})
+        return
+    reply({"connected": False, "error": "factory not connected"})
+
+
+if __name__ == "__main__":
+    main()
