@@ -140,6 +140,8 @@ pub(crate) struct CardView {
     pub lane: Lane,
     pub author_family: Option<jarvis_events::ModelFamily>,
     pub workspace: Option<String>,
+    pub ci_passed: Option<bool>,
+    pub pr: Option<String>,
 }
 
 /// Lane, author family, and worktree for one card, if the board has seen it.
@@ -156,6 +158,8 @@ pub(crate) fn card_view(project_id: &str, card_id: &str) -> Result<Option<CardVi
             lane: card.lane,
             author_family: card.author_family.clone(),
             workspace: card.workspace_path().map(str::to_owned),
+            ci_passed: card.ci_passed,
+            pr: card.pr.clone(),
         }))
 }
 
