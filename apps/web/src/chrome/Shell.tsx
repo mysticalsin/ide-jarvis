@@ -14,6 +14,7 @@ const WORK = [
 
 const EDITORS = [
   { id: "home", href: "/", label: "Benchmark" },
+  { id: "roster", href: "/roster", label: "Agent roster" },
   { id: "codemirror", href: "/codemirror", label: "CodeMirror 6" },
   { id: "monaco", href: "/monaco", label: "Monaco" },
 ] as const;

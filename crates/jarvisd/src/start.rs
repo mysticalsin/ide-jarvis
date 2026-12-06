@@ -179,7 +179,13 @@ async fn start_card(UrlPath(card_id): UrlPath<String>, Json(body): Json<StartBod
         },
     }) {
         Ok(id) => {
-            crate::sessions::remember(&card_id, id.as_str());
+            crate::sessions::remember(crate::sessions::SessionBinding {
+                card_id: card_id.clone(),
+                terminal_id: id.as_str().to_owned(),
+                agent_id: agent_id.clone(),
+                family: family.to_owned(),
+                project_id: body.project_id.clone(),
+            });
             crate::needs_input::watch(crate::needs_input::Watch {
                 session: id.clone(),
                 org_id: body.org_id.clone(),

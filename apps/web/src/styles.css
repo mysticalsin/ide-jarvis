@@ -2712,3 +2712,35 @@ html[data-theme="light"] .idea-form button:hover {
     grid-template-columns: 1fr;
   }
 }
+
+.agent-roster {
+  max-width: 72ch;
+  padding: 16px 14px 32px;
+}
+.agent-roster-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+}
+.agent-roster-bar h1 {
+  font-size: 18px;
+}
+.agent-roster-bar button {
+  font: inherit;
+  color: var(--ink);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  padding: 4px 10px;
+}
+.agent-roster-mock {
+  margin: 12px 0 0;
+  color: var(--wait);
+  background: var(--panel);
+  border: 1px solid var(--wait);
+  border-radius: var(--radius);
+  padding: 8px 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}

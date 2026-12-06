@@ -26,6 +26,7 @@ mod needs_input;
 mod qa;
 mod registry;
 mod review;
+mod roster;
 mod secrets;
 mod sessions;
 mod settings;
@@ -72,6 +73,7 @@ pub fn router() -> Router {
         .merge(mobile::router())
         .merge(start::router())
         .merge(review::router())
+        .merge(roster::router())
         .merge(merge_pr::router())
         .merge(inspector::router())
         .merge(factory::router())
