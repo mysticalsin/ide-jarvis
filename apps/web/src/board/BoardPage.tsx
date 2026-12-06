@@ -14,6 +14,7 @@ import { Inspector } from "./Inspector";
 import { LessonHook } from "../lessons/LessonHook";
 import { FactoryMergePanel, MergePanel, SignalRow } from "./MergeIntel";
 import { StickyNotesLayer, StickyNotesProvider, StickyNotesToggle } from "./StickyNotes";
+import { connectEventStream, type StreamPhase } from "./streamBackoff";
 import type { BoardResponse, Card } from "./types";
 
 interface RegisteredAgent {
@@ -261,7 +262,9 @@ export function BoardPage({ search }: BoardPageProps) {
   const { project, now, stream: streamBase, repo, base } = query(search);
   const [board, setBoard] = useState<BoardResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [stream, setStream] = useState<"connecting" | "open" | "closed">("connecting");
+  const [stream, setStream] = useState<StreamPhase>("connecting");
+  const [streamAttempt, setStreamAttempt] = useState(0);
+  const [streamBackoffMs, setStreamBackoffMs] = useState<number | null>(null);
   const [streamCount, setStreamCount] = useState(0);
   const [streamed, setStreamed] = useState<Record<string, string>>({});
   const [registered, setRegistered] = useState<RegisteredAgent[]>([]);
@@ -370,31 +373,34 @@ export function BoardPage({ search }: BoardPageProps) {
     const socketUrl = streamBase
       ? `${streamBase.replace(/\/$/, "")}/v1/events/stream`
       : `${protocol}//${window.location.host}/v1/events/stream`;
-    const socket = new WebSocket(socketUrl);
-    socket.onopen = () => {
-      setStream("open");
-      void reload();
-    };
-    socket.onclose = () => setStream("closed");
-    socket.onmessage = (message) => {
-      const text = typeof message.data === "string" ? message.data : "";
-      try {
-        const event = JSON.parse(text) as {
-          card_id?: string;
-          kind?: { type?: string; reason?: string };
-        };
-        if (event.card_id && event.kind?.reason) {
-          const cardId = event.card_id;
-          const reason = event.kind.reason;
-          setStreamed((current) => ({ ...current, [cardId]: reason }));
+    return connectEventStream({
+      url: socketUrl,
+      onPhase: (phase, detail) => {
+        setStream(phase);
+        setStreamAttempt(detail.attempt);
+        setStreamBackoffMs(detail.backoffMs);
+      },
+      onOpen: () => {
+        void reload();
+      },
+      onMessage: (text) => {
+        try {
+          const event = JSON.parse(text) as {
+            card_id?: string;
+            kind?: { type?: string; reason?: string };
+          };
+          if (event.card_id && event.kind?.reason) {
+            const cardId = event.card_id;
+            const reason = event.kind.reason;
+            setStreamed((current) => ({ ...current, [cardId]: reason }));
+          }
+        } catch {
+          // A rejection frame is not a board event. The refetch still runs.
         }
-      } catch {
-        // A rejection frame is not a board event. The refetch still runs.
-      }
-      setStreamCount((count) => count + 1);
-      void reload();
-    };
-    return () => socket.close();
+        setStreamCount((count) => count + 1);
+        void reload();
+      },
+    });
   }, [reload, streamBase]);
 
   const sendCommand = useCallback(
@@ -487,8 +493,17 @@ export function BoardPage({ search }: BoardPageProps) {
         <a data-export-board="" href={`/v1/projects/${encodeURIComponent(project)}/board/export`}>
           Export JSON
         </a>
-        <p className="stream" data-stream={stream} data-stream-count={streamCount} data-agents={agents.length}>
+        <p
+          className="stream"
+          data-stream={stream}
+          data-stream-count={streamCount}
+          data-stream-attempt={streamAttempt}
+          data-stream-backoff-ms={streamBackoffMs == null ? "" : String(streamBackoffMs)}
+          data-agents={agents.length}
+          aria-live="polite"
+        >
           {project} · event stream {stream}
+          {stream === "reconnecting" && streamBackoffMs != null ? ` · retry ${streamBackoffMs}ms` : ""}
         </p>
       </header>
       {ideaOpen ? (

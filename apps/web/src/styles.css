@@ -282,6 +282,10 @@ h1 {
   white-space: nowrap;
 }
 
+.stream[data-stream="reconnecting"] {
+  color: var(--wait);
+}
+
 .status-pill {
   margin: 0;
   padding: 2px 8px;
