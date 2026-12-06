@@ -2,6 +2,8 @@ import { lazy, Suspense } from "react";
 import { BoardPage } from "./board/BoardPage";
 import { lineCountFromLocation } from "./document";
 import { RegistryPage } from "./registry/RegistryPage";
+import { universePrepHref } from "./universe/flags";
+import { UniversePage } from "./universe/UniversePage";
 
 const CodeMirrorPane = lazy(() =>
   import("./editors/CodeMirrorPane").then((mod) => ({ default: mod.CodeMirrorPane })),
@@ -10,7 +12,7 @@ const MonacoPane = lazy(() =>
   import("./editors/MonacoPane").then((mod) => ({ default: mod.MonacoPane })),
 );
 
-type EditorRoute = "codemirror" | "monaco" | "board" | "registry" | "home";
+type EditorRoute = "codemirror" | "monaco" | "board" | "registry" | "universe" | "brain" | "home";
 
 function editorFromLocation(pathname: string, hash: string): EditorRoute {
   const hashed = hash.startsWith("#/") ? hash.slice(1) : "";
@@ -19,12 +21,20 @@ function editorFromLocation(pathname: string, hash: string): EditorRoute {
   if (path.endsWith("/registry")) return "registry";
   if (path.endsWith("/codemirror")) return "codemirror";
   if (path.endsWith("/monaco")) return "monaco";
+  if (path.endsWith("/universe")) return "universe";
+  if (path.endsWith("/brain")) return "brain";
   return "home";
 }
 
 export function App() {
   const route = editorFromLocation(window.location.pathname, window.location.hash);
   const lineCount = lineCountFromLocation(window.location.search);
+  const universeFlag = import.meta.env.VITE_JARVIS_UNIVERSE;
+  const prepHref = universePrepHref(window.location.search, universeFlag);
+
+  if (route === "universe" || route === "brain") {
+    return <UniversePage search={window.location.search} envFlag={universeFlag} initialMode={route} />;
+  }
 
   if (route === "home") {
     return (
@@ -44,6 +54,11 @@ export function App() {
           <li>
             <a href="/monaco">Monaco</a>
           </li>
+          {prepHref ? (
+            <li>
+              <a href={prepHref}>Universe prep</a>
+            </li>
+          ) : null}
         </ul>
       </main>
     );
