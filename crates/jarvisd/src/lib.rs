@@ -21,6 +21,7 @@ mod inspector;
 mod memory;
 mod merge_pr;
 mod mobile;
+mod needs_input;
 mod qa;
 mod registry;
 mod review;

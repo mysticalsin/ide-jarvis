@@ -68,3 +68,9 @@ Exit 0 covers those HTTP checks. It does not set US-023 to passing. The full out
 ## Story count after E8-SCAFFOLD
 
 `docs/evidence/prod/STAGE1_GATE_STATUS.md` counts 25 stories at `bf4f2f3`. `prd.json` at `cc84fef` has 26 entries: those 25 plus `E8-SCAFFOLD` with `passes: true` (Composer at `49e4732`). US-011, US-014, and US-023 stay `passes: false`. This file does not edit `prd.json`.
+
+## Terminal heuristic reaches the event log
+
+`jarvisd` now reads the PTY heuristic channel and appends `agent_needs_input` or `agent_resumed` when the card's lane allows it. A prompt that arrives while the card is still Ready is held and is not stored. Evidence: `docs/evidence/stage-2/needs-input-path.txt`.
+
+The test child is a MOCK shell stand-in. The prompt line is `MOCK Continue? [y/n]`. On 2026-12-06 `claude` and `codex` are not on `PATH`. US-011, US-014, and US-023 stay `passes: false`. This note does not change `docs/pack/prd.json`. Answering a real Claude Code permission prompt from the board was not done.

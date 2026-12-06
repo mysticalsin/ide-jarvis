@@ -1,0 +1,43 @@
+agent_needs_input event path
+Date: 2026-12-06
+Branch: jarvis/stage2-needs-input
+Base: jarvis/stage-1 at 94c3a6317778bb0004c5cb47262ffa83d0dc80f2
+
+jarvisd reads the PTY heuristic channel and appends agent_needs_input or
+agent_resumed when the card's lane allows that kind. A prompt while the card
+is still Ready is held and is not stored. The child in the test is a MOCK
+shell stand-in. The prompt line is "MOCK Continue? [y/n]".
+
+claude=absent
+codex=absent
+
+This file does not set passes to true. US-011, US-014, and US-023 stay false.
+A real Claude Code permission prompt was not answered from the board.
+
+cargo fmt --check
+exit 0
+
+cargo clippy --all-targets -- -D warnings
+exit 0
+
+cargo test -p jarvisd --test needs_input_path -- --test-threads=1
+exit 0
+2 passed, 0 failed
+
+cargo test (first full run, same process as clippy above)
+exit 101
+crates/jarvisd/tests/events.rs
+given_an_event_whose_org_id_is_b_posted_with_a_token_bound_to_org_a_when_processed_then_the_response_is_404_and_nothing_is_stored
+read response: Connection reset by peer
+The other suites in that run had already passed. This failure is not a stored agent_needs_input.
+
+cargo test (second full run)
+exit 0
+
+scripts/check-no-t3-branding.sh
+exit 0
+No upstream editor branding in distributed surfaces.
+
+pnpm typecheck and pnpm test were not run. This change does not touch apps/web.
+The board already projects a stored agent_needs_input into Needs you. This run
+did not open a browser.

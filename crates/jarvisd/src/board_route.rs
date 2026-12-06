@@ -126,6 +126,90 @@ pub(crate) fn append_assigned(mut event: Envelope) -> Result<bool, String> {
     Ok(accepted)
 }
 
+/// What happened to one PTY heuristic event.
+pub(crate) enum PtyAppend {
+    /// The row is in the log.
+    Stored,
+    /// The card is still Ready. The caller should retry after `agent_started`.
+    Hold,
+    /// The lane will not accept this kind. The caller should forget it.
+    Dropped,
+}
+
+/// Append one PTY heuristic event when the card's lane allows that kind.
+///
+/// The PTY adapter does not write the log. A prompt that arrives before the
+/// card is in Working, Review, or QA is not stored and is not recorded as a
+/// rejection. `agent_resumed` is stored only from Needs you.
+pub(crate) fn append_pty_heuristic(
+    org_id: &str,
+    project_id: &str,
+    card_id: &str,
+    agent_id: &str,
+    session_id: &str,
+    kind: &EventKind,
+) -> Result<PtyAppend, String> {
+    let app = APP
+        .get()
+        .ok_or_else(|| "data directory was not initialized".to_owned())?;
+    let mut guard = app.lock();
+    let lane = guard
+        .boards
+        .get(project_id)
+        .and_then(|board| board.cards.get(card_id))
+        .map(|card| card.lane);
+    let Some(lane) = lane else {
+        return Ok(PtyAppend::Dropped);
+    };
+    if !pty_heuristic_allowed(lane, kind) {
+        return Ok(
+            if matches!(kind, EventKind::AgentNeedsInput { .. }) && lane == Lane::Ready {
+                PtyAppend::Hold
+            } else {
+                PtyAppend::Dropped
+            },
+        );
+    }
+    let existing = guard.store.read(card_id).map_err(|err| err.to_string())?;
+    let seq = existing
+        .last()
+        .map(|prior| prior.seq.saturating_add(1))
+        .unwrap_or(1);
+    let event = Envelope {
+        id: format!("pty-{card_id}-{seq}"),
+        seq,
+        ts_ms: now_ms(),
+        corr: Correlation {
+            org_id: org_id.to_owned(),
+            project_id: project_id.to_owned(),
+            card_id: card_id.to_owned(),
+            agent_id: Some(agent_id.to_owned()),
+            session_id: Some(session_id.to_owned()),
+            ..Correlation::default()
+        },
+        kind: kind.clone(),
+    };
+    guard.store.append(&event).map_err(|err| err.to_string())?;
+    if let Ok(frame) = serde_json::to_string(&event) {
+        crate::events::publish(&frame);
+    }
+    let board = guard.boards.entry(project_id.to_owned()).or_default();
+    if let Err(rejection) = board.apply(&event) {
+        board.rejected.push((event.id, rejection));
+    }
+    Ok(PtyAppend::Stored)
+}
+
+fn pty_heuristic_allowed(lane: Lane, kind: &EventKind) -> bool {
+    match kind {
+        EventKind::AgentNeedsInput { .. } => {
+            matches!(lane, Lane::Working | Lane::Review | Lane::Qa)
+        }
+        EventKind::AgentResumed => lane == Lane::NeedsYou,
+        _ => false,
+    }
+}
+
 /// Board JSON for `project_id`, the same document `GET /v1/projects/{id}/board` returns.
 pub(crate) fn board_document(project_id: &str) -> Result<serde_json::Value, String> {
     let app = APP
