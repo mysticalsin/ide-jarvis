@@ -68,6 +68,60 @@
         "null"
       ]
     },
+    "model_id": {
+      "description": "Model id that actually ran. Set on registry run events.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "adapter_version": {
+      "description": "Adapter build that served the run.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "workspace_snapshot_id": {
+      "description": "Workspace snapshot this run used. A restart reuses the same id.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "request_kind": {
+      "description": "Typed permission request on `agent_needs_input`.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RequestKind"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "exit_code": {
+      "description": "Process exit code on an unexpected `blocked` event. Absent for a signal.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "int32"
+    },
+    "output_tail": {
+      "description": "Last 200 lines of process output on an unexpected `blocked` event.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "restart_workspace_id": {
+      "description": "Workspace id a restart must reuse. Set on an unexpected `blocked` event.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "kind": {
       "$ref": "#/$defs/EventKind"
     }
@@ -82,6 +136,31 @@
     "kind"
   ],
   "$defs": {
+    "RequestKind": {
+      "description": "Why an agent stopped for a human. Carried on `agent_needs_input`.",
+      "oneOf": [
+        {
+          "description": "Writing a file outside the card workspace.",
+          "type": "string",
+          "const": "file_write_outside_workspace"
+        },
+        {
+          "description": "Running a command.",
+          "type": "string",
+          "const": "command"
+        },
+        {
+          "description": "Opening a network connection.",
+          "type": "string",
+          "const": "network"
+        },
+        {
+          "description": "Reading or writing a secret.",
+          "type": "string",
+          "const": "secret"
+        }
+      ]
+    },
     "EventKind": {
       "oneOf": [
         {

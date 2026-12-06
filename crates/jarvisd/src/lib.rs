@@ -6,6 +6,7 @@
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 
+mod agent_registry;
 mod board_route;
 mod control;
 mod ensure;
@@ -54,7 +55,7 @@ pub fn listen_addr(port: Option<u16>) -> SocketAddr {
     SocketAddr::from((Ipv4Addr::LOCALHOST, port.unwrap_or(DEFAULT_PORT)))
 }
 
-/// Routes served by the daemon: health, events, the board, card start, terminals, mobile pairing, and the plugin registry.
+/// Routes served by the daemon: health, events, the board, card start, terminals, mobile pairing, the plugin registry, and the hired-agent registry.
 pub fn router() -> Router {
     Router::new()
         .route("/v1/health", get(health))
@@ -71,6 +72,7 @@ pub fn router() -> Router {
         .merge(registry::router())
         .merge(control::router())
         .merge(workflow::router())
+        .merge(agent_registry::router())
         .merge(jarvis_pty::router(start::pty_manager()))
         .layer(middleware::from_fn(allow_desktop_webview))
 }

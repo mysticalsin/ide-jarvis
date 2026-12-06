@@ -151,6 +151,34 @@ pub(crate) fn project_orgs(project_id: &str) -> Result<BTreeSet<String>, String>
     Ok(orgs)
 }
 
+/// Append one registry envelope. `seq` and `id` are assigned here.
+///
+/// The board applies the event before it is stored. A rejection is not stored.
+pub(crate) fn append_registry(mut event: Envelope) -> Result<Envelope, String> {
+    let app = APP
+        .get()
+        .ok_or_else(|| "data directory was not initialized".to_owned())?;
+    let mut guard = app.lock();
+    let existing = guard
+        .store
+        .read(&event.corr.card_id)
+        .map_err(|err| err.to_string())?;
+    event.seq = existing
+        .last()
+        .map(|prior| prior.seq.saturating_add(1))
+        .unwrap_or(1);
+    event.id = format!("reg-{}-{}", event.corr.card_id, event.seq);
+    event.ts_ms = now_ms();
+    let project_id = event.corr.project_id.clone();
+    let board = guard.boards.entry(project_id).or_default();
+    board.apply(&event).map_err(|err| format!("{err:?}"))?;
+    guard.store.append(&event).map_err(|err| err.to_string())?;
+    if let Ok(frame) = serde_json::to_string(&event) {
+        crate::events::publish(&frame);
+    }
+    Ok(event)
+}
+
 /// Directory passed to [`init`]. Worktrees live under it.
 pub(crate) fn data_dir() -> Result<PathBuf, String> {
     let app = APP

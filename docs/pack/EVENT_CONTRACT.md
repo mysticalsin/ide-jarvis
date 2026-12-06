@@ -12,6 +12,13 @@ Source of truth: `scaffold/crates/jarvis-events/src/lib.rs`. This page explains 
 | `org_id`, `project_id` | string | yes | Tenant and project; every query is scoped by `org_id` |
 | `card_id` | string | yes | The board card the event belongs to |
 | `repo_id`, `mission_id`, `agent_id`, `session_id`, `run_id`, `parent_run_id`, `harness_version` | string | no | Correlation for tracing and replay |
+| `model_id` | string | no | Model id that actually ran (registry runs) |
+| `adapter_version` | string | no | Adapter build that served the run |
+| `workspace_snapshot_id` | string | no | Workspace snapshot for this run. A restart reuses it |
+| `request_kind` | string | no | On `agent_needs_input`: `file_write_outside_workspace`, `command`, `network`, or `secret` |
+| `exit_code` | i32 | no | On unexpected `blocked`. Omitted when the process died by signal |
+| `output_tail` | string | no | On unexpected `blocked`: the last 200 lines of output |
+| `restart_workspace_id` | string | no | On unexpected `blocked`: workspace a restart must reuse |
 | `kind` | object | yes | Tagged by `type` |
 
 ## Kinds
@@ -54,6 +61,7 @@ Source of truth: `scaffold/crates/jarvis-events/src/lib.rs`. This page explains 
 2. Events are never updated or deleted.
 3. Unknown `type` values fail parsing with the line number; they are never skipped.
 4. Model reasoning is never stored; decision summaries are.
+5. The agent registry is its own append-only log. `jarvisd` replays it and is the only writer that turns a hire, a run, a permission request, or an unexpected exit into envelopes. Adapters do not append to either log.
 
 ## Board projection
 

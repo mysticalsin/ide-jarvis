@@ -13,6 +13,7 @@
 
 mod acp;
 mod map;
+mod registry;
 mod supervise;
 
 pub use acp::{
@@ -21,6 +22,11 @@ pub use acp::{
     ContractError, PermissionDecision, PermissionRequest, RequestKind, TranslatedLine,
 };
 pub use map::{map_provider_line, map_sidecar_exit, BridgeEvent, BridgeState};
+pub use registry::{
+    family_for, Budget, ExitOutcome, HireRequest, HiredAgent, MockProcess, PermissionNotice,
+    PermissionPolicy, Permissions, PhaseView, Registry, RegistryError, RunSpec, RunStarted,
+    RunView, RuntimeKind, UnexpectedExit, WorkspaceType, OUTPUT_TAIL_LINES,
+};
 pub use supervise::{run_sidecar, SidecarCommand, SidecarIn};
 
 use std::path::{Path, PathBuf};
