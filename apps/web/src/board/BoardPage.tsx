@@ -10,6 +10,7 @@ import {
   lastMessage,
   reasonLabel,
 } from "./format";
+import { cardHistoryUrl, cardShareHref, readRoute } from "../routes";
 import { Inspector } from "./Inspector";
 import { LessonHook } from "../lessons/LessonHook";
 import { FactoryMergePanel, MergePanel, SignalRow } from "./MergeIntel";
@@ -55,6 +56,14 @@ function ReviewButton({
       Request review
     </button>
   );
+}
+
+function safeDecode(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
 }
 
 function focusLane(lane: string) {
@@ -126,6 +135,7 @@ function BoardCard({
   nowMs,
   streamed,
   selected,
+  href,
   onOpen,
   children,
 }: {
@@ -134,6 +144,7 @@ function BoardCard({
   nowMs: number;
   streamed: string | undefined;
   selected: boolean;
+  href: string;
   onOpen: (cardId: string) => void;
   children?: ReactNode;
 }) {
@@ -159,10 +170,26 @@ function BoardCard({
       data-card-id={card.id}
       data-tone={tone}
       data-selected={selected ? "yes" : "no"}
-      onClickCapture={() => onOpen(card.id)}
+      onClickCapture={(event) => {
+        const target = event.target;
+        if (target instanceof HTMLElement && target.closest("a, button, input, select, textarea, form")) return;
+        onOpen(card.id);
+      }}
     >
       <div className="card-head">
-        <h3 data-title={card.title}>{card.title}</h3>
+        <h3 data-title={card.title}>
+          <a
+            href={href}
+            data-card-route={card.id}
+            onClick={(event) => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+              event.preventDefault();
+              onOpen(card.id);
+            }}
+          >
+            {card.title}
+          </a>
+        </h3>
         <span className="wait-badge" data-in-lane={waited} data-wait={waited}>
           {waited}
         </span>
@@ -267,7 +294,13 @@ export function BoardPage({ search }: BoardPageProps) {
   const [registered, setRegistered] = useState<RegisteredAgent[]>([]);
   const agents = board ? registered : [];
   const [auditOpen, setAuditOpen] = useState(false);
-  const [selected, setSelected] = useState<string | null>(null);
+  const opened = readRoute({
+    pathname: window.location.pathname,
+    hash: window.location.hash,
+    search: window.location.search,
+  });
+  const hashMode = opened.hashMode;
+  const [selected, setSelected] = useState<string | null>(opened.kind === "board" ? opened.cardId : null);
   const [ideaOpen, setIdeaOpen] = useState(false);
   const [ideaTitle, setIdeaTitle] = useState("");
   const [commandError, setCommandError] = useState<string | null>(null);
@@ -299,6 +332,32 @@ export function BoardPage({ search }: BoardPageProps) {
   useEffect(() => {
     void reload();
   }, [reload]);
+
+  const writeCard = useCallback(
+    (cardId: string | null) => {
+      setSelected(cardId);
+      const href = cardHistoryUrl({ search, cardId, hashMode });
+      const current = hashMode
+        ? window.location.hash
+        : `${window.location.pathname}${window.location.search}`;
+      if (current === href || safeDecode(current) === safeDecode(href)) return;
+      window.history.pushState({ cardId }, "", href);
+    },
+    [hashMode, search],
+  );
+
+  useEffect(() => {
+    const sync = () => {
+      const next = readRoute({
+        pathname: window.location.pathname,
+        hash: window.location.hash,
+        search: window.location.search,
+      });
+      setSelected(next.kind === "board" ? next.cardId : null);
+    };
+    window.addEventListener("popstate", sync);
+    return () => window.removeEventListener("popstate", sync);
+  }, []);
 
   useEffect(() => {
     if (!selected) return;
@@ -460,6 +519,7 @@ export function BoardPage({ search }: BoardPageProps) {
     : error
       ? "unavailable"
       : "Loading board…";
+  const permalink = selected ? cardShareHref({ search, cardId: selected, hashMode }) : "";
 
   return (
     <StickyNotesProvider project={project}>
@@ -574,7 +634,8 @@ export function BoardPage({ search }: BoardPageProps) {
                       nowMs={nowMs}
                       streamed={streamed[card.id]}
                       selected={selected === card.id}
-                      onOpen={setSelected}
+                      href={cardShareHref({ search, cardId: card.id, hashMode })}
+                      onOpen={writeCard}
                     >
                       <div className="card-actions" onClick={(event) => event.stopPropagation()}>
                         {column.lane === "review" ? (
@@ -741,16 +802,36 @@ export function BoardPage({ search }: BoardPageProps) {
           )}
           <StickyNotesLayer />
         </div>
-        {selected ? (
+        {selected && selectedCard ? (
           <Inspector
             cardId={selected}
             project={project}
             streamBase={streamBase}
-            onClose={() => setSelected(null)}
-            intel={selectedCard ? intelOf(selectedCard) : undefined}
+            onClose={() => writeCard(null)}
+            intel={intelOf(selectedCard)}
+            permalink={permalink}
           />
+        ) : selected && board ? (
+          <aside className="inspector" data-inspector={selected} data-card-missing="yes" data-panel="inspector">
+            <header className="panel-header">
+              <h2>{selected}</h2>
+              <button type="button" onClick={() => writeCard(null)}>
+                Close
+              </button>
+            </header>
+            <p className="card-missing" data-card-missing-reason="">
+              This card is not on the board.
+            </p>
+            <a className="card-permalink" data-card-permalink="" href={permalink}>
+              {permalink}
+            </a>
+          </aside>
+        ) : selected && !error ? (
+          <aside className="inspector" data-inspector={selected} data-card-route-state="loading" data-panel="inspector">
+            <p className="muted loading">Loading board…</p>
+          </aside>
         ) : (
-          <aside className="inspector inspector-rest" data-inspector="closed" data-panel="inspector">
+          <aside className="inspector inspector-rest" data-panel="inspector">
             <p data-empty="inspector">Select a card</p>
           </aside>
         )}

@@ -27,12 +27,14 @@ export function Inspector({
   streamBase,
   onClose,
   intel,
+  permalink,
 }: {
   cardId: string;
   project: string;
   streamBase: string | null;
   onClose: () => void;
   intel?: MergeIntel;
+  permalink?: string;
 }) {
   const [tab, setTab] = useState<Tab>("terminal");
   const [body, setBody] = useState<InspectorBody | null>(null);
@@ -85,6 +87,11 @@ export function Inspector({
           Close
         </button>
       </header>
+      {permalink ? (
+        <a className="card-permalink" data-card-permalink="" href={permalink}>
+          {permalink}
+        </a>
+      ) : null}
       {intel ? <SignalRow cardId={cardId} intel={intel} scope="panel" /> : null}
       <div className="tabs" role="tablist">
         {(["terminal", "diff", "timeline"] as const).map((name) => (

@@ -8,6 +8,7 @@ import { lineCountFromLocation } from "./document";
 import { FactoryPage } from "./factory/FactoryPage";
 import { LessonStudio } from "./lessons/LessonStudio";
 import { RegistryPage } from "./registry/RegistryPage";
+import { readRoute, type AppRouteKind } from "./routes";
 import { SettingsPage } from "./settings/SettingsPage";
 import { HarnessStudio } from "./studio/HarnessStudio";
 import { universePrepHref } from "./universe/flags";
@@ -20,41 +21,7 @@ const MonacoPane = lazy(() =>
   import("./editors/MonacoPane").then((mod) => ({ default: mod.MonacoPane })),
 );
 
-type EditorRoute =
-  | "codemirror"
-  | "monaco"
-  | "board"
-  | "factory"
-  | "registry"
-  | "studio"
-  | "lessons"
-  | "settings"
-  | "universe"
-  | "brain"
-  | "control-room"
-  | "control"
-  | "audit"
-  | "home";
-
-function editorFromLocation(pathname: string, hash: string): EditorRoute {
-  const hashed = hash.startsWith("#/") ? hash.slice(1) : "";
-  const raw = hashed || pathname;
-  const path = raw.split("?")[0].replace(/\/+$/, "") || "/";
-  if (path.endsWith("/control-room")) return "control-room";
-  if (path.endsWith("/control")) return "control";
-  if (path.endsWith("/board")) return "board";
-  if (path.endsWith("/factory")) return "factory";
-  if (path.endsWith("/registry")) return "registry";
-  if (path.endsWith("/lessons")) return "lessons";
-  if (path.endsWith("/studio")) return "studio";
-  if (path.endsWith("/audit")) return "audit";
-  if (path.endsWith("/settings")) return "settings";
-  if (path.endsWith("/codemirror")) return "codemirror";
-  if (path.endsWith("/monaco")) return "monaco";
-  if (path.endsWith("/universe")) return "universe";
-  if (path.endsWith("/brain")) return "brain";
-  return "home";
-}
+type EditorRoute = AppRouteKind;
 
 function Home({ prepHref }: { prepHref: string | null }) {
   return (
@@ -119,7 +86,12 @@ export function App() {
   if (new URLSearchParams(search).get("probe") === "error-boundary") {
     throw new Error("probe: error boundary");
   }
-  const route = editorFromLocation(window.location.pathname, window.location.hash);
+  const location = readRoute({
+    pathname: window.location.pathname,
+    hash: window.location.hash,
+    search,
+  });
+  const route: EditorRoute = location.kind;
   const lineCount = lineCountFromLocation(search);
   const project = new URLSearchParams(search).get("project") || "jarvis";
   const universeFlag = import.meta.env.VITE_JARVIS_UNIVERSE;

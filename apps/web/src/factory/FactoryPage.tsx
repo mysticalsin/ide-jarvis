@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { familyLabel, formatMs, notRecordedIntel } from "../board/format";
 import { SignalRow } from "../board/MergeIntel";
 import { MockBadge } from "../chrome/MockBadge";
+import { cardShareHref } from "../routes";
 import { ThemeSwitch } from "../theme/ThemeSwitch";
 import type { FactoryResponse, StageNode } from "./types";
 
@@ -197,7 +198,12 @@ function CanvasPage({ search }: FactoryPageProps) {
               <ul className="inspector-cards">
                 {selectedStage.cards.map((card) => (
                   <li key={card.id} data-inspector-card={card.id}>
-                    <strong>{card.title}</strong>
+                    <a
+                      href={cardShareHref({ search, cardId: card.id, hashMode: false })}
+                      data-card-route={card.id}
+                    >
+                      {card.title}
+                    </a>
                     <span>Agent {card.agent_id ?? "—"}</span>
                     <span>Family {familyLabel(card.author_family)}</span>
                     <span>Branch {card.branch ?? "—"}</span>

@@ -1473,6 +1473,27 @@ button:disabled {
   margin: 0;
 }
 
+.card-head a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.card-head a:hover {
+  text-decoration: underline;
+}
+
+.card-permalink {
+  margin: 8px 10px 0;
+  font-family: var(--mono);
+  font-size: var(--text-2xs);
+  overflow-wrap: anywhere;
+}
+
+.card-missing {
+  margin: 12px 10px;
+  color: var(--muted);
+}
+
 .wait-badge {
   color: var(--muted);
   font-family: var(--mono);
