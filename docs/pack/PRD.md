@@ -659,6 +659,8 @@ Stories are in execution order. Quality gate for Rust stories: `cargo fmt --chec
 
 ## 15. Later stages as epics (stories written when the previous gate passes)
 
+Detailed Stage-2 stories are not in `prd.json`. They wait until the Stage 1 gate passes and the owner approves the Stage 2 story list. The M9 QA factory scaffold (`docs/pack/stage-2-qa-factory.md`) is a module skeleton only. It does not mark any story `passes: true`.
+
 - **E2 Factory canvas:** React Flow canvas, node types of FR-5.1, workflow JSON storage, templates, live node state from events, rerun from node.
 - **E3 Merge intelligence:** touched-paths in specs, CodeGraph overlap prediction, file claims, merge queue, CI and review routing, integration branches.
 - **E4 Workspaces:** container provider with gVisor, Firecracker provider (clean-room, Linux host agent with golden snapshots), Apple Virtualization provider, egress policy, scoped secrets.

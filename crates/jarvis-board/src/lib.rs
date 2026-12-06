@@ -94,6 +94,8 @@ pub enum Rejection {
     SameFamilyReview,
     CiNotGreen,
     MergeWithoutApproval,
+    /// `qa_passed` named no stored evidence artifact.
+    QaWithoutEvidence,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -372,6 +374,14 @@ impl Board {
                 card.qa_passed = Some(*passed);
                 card.move_to(if *passed { ReadyToMerge } else { Working }, ts)
             }
+            (QaStarted { .. }, Qa) => {}
+            (QaPassed { evidence, .. }, Qa) => {
+                if evidence.trim().is_empty() {
+                    return Err(Rejection::QaWithoutEvidence);
+                }
+                card.move_to(ReadyToMerge, ts);
+            }
+            (QaReturnToBuild { .. }, Qa) => card.move_to(Working, ts),
             (PrOpened { url, .. }, Working | Review | Qa | ReadyToMerge | NeedsYou) => {
                 card.pr = Some(url.clone())
             }
@@ -917,5 +927,111 @@ mod tests {
         assert_eq!(card.branch.as_deref(), Some("jarvis/again"));
         assert_eq!(card.author_family, Some(ModelFamily::OpenAi));
         assert_eq!(card.history.len(), 4, "already Working is not a new visit");
+    }
+
+    fn card_in_qa() -> (Feed, Board) {
+        use EventKind::*;
+        let mut feed = Feed::new();
+        feed.push("c", 0, IdeaCaptured { title: "t".into() })
+            .push(
+                "c",
+                1,
+                SpecApproved {
+                    spec_ref: "s".into(),
+                    size: TaskSize::S,
+                },
+            )
+            .push("c", 2, TaskReady)
+            .push("c", 3, started(ModelFamily::Anthropic))
+            .push("c", 4, AgentFinished)
+            .push(
+                "c",
+                5,
+                ReviewVerdict {
+                    family: ModelFamily::OpenAi,
+                    passed: true,
+                    head_sha: "abc".into(),
+                },
+            );
+        let mut board = Board::default();
+        board.apply_all(&feed.out);
+        assert!(board.rejected.is_empty(), "{:?}", board.rejected);
+        assert_eq!(board.cards["c"].lane, Lane::Qa);
+        (feed, board)
+    }
+
+    /// QA start keeps the card in QA.
+    #[test]
+    fn qa_started_keeps_the_card_in_qa() {
+        let (mut feed, mut board) = card_in_qa();
+        feed.push(
+            "c",
+            6,
+            EventKind::QaStarted {
+                run_id: "run-1".into(),
+            },
+        );
+        board.apply_all(&feed.out[feed.out.len() - 1..]);
+        assert!(board.rejected.is_empty(), "{:?}", board.rejected);
+        assert_eq!(board.cards["c"].lane, Lane::Qa);
+    }
+
+    /// QA pass with stored evidence moves the card to Ready to merge.
+    #[test]
+    fn qa_passed_with_evidence_moves_the_card_to_ready_to_merge() {
+        let (mut feed, mut board) = card_in_qa();
+        feed.push(
+            "c",
+            6,
+            EventKind::QaPassed {
+                run_id: "run-1".into(),
+                evidence: "qa/run-1.log".into(),
+            },
+        );
+        board.apply_all(&feed.out[feed.out.len() - 1..]);
+        assert!(board.rejected.is_empty(), "{:?}", board.rejected);
+        assert_eq!(board.cards["c"].lane, Lane::ReadyToMerge);
+    }
+
+    /// QA pass without evidence is rejected and the card stays in QA.
+    #[test]
+    fn qa_passed_without_evidence_is_rejected() {
+        let (mut feed, mut board) = card_in_qa();
+        feed.push(
+            "c",
+            6,
+            EventKind::QaPassed {
+                run_id: "run-1".into(),
+                evidence: "  ".into(),
+            },
+        );
+        board.apply_all(&feed.out[feed.out.len() - 1..]);
+        assert_eq!(board.rejected[0].1, Rejection::QaWithoutEvidence);
+        assert_eq!(board.cards["c"].lane, Lane::Qa);
+    }
+
+    /// QA fail returns the card to Working (build).
+    #[test]
+    fn qa_return_to_build_sends_the_card_back_to_working() {
+        let (mut feed, mut board) = card_in_qa();
+        feed.push(
+            "c",
+            6,
+            EventKind::QaStarted {
+                run_id: "run-1".into(),
+            },
+        );
+        feed.push(
+            "c",
+            7,
+            EventKind::QaReturnToBuild {
+                run_id: "run-1".into(),
+                evidence: "qa/fail.log".into(),
+                reason: "step unit: product_code".into(),
+            },
+        );
+        board.apply_all(&feed.out[feed.out.len() - 2..]);
+        assert!(board.rejected.is_empty(), "{:?}", board.rejected);
+        assert_eq!(board.cards["c"].lane, Lane::Working);
     }
 }

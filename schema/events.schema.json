@@ -305,6 +305,69 @@
           ]
         },
         {
+          "description": "QA factory started a run. The card stays in QA.\n\nStage 2 skeleton. `jarvisd` emits this when it accepts adapter\nobservations. Adapters do not write it.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "qa_started"
+            },
+            "run_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "run_id"
+          ]
+        },
+        {
+          "description": "QA factory recorded a pass. `evidence` is a stored artifact path.\n\nThe board rejects an empty `evidence` string.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "qa_passed"
+            },
+            "run_id": {
+              "type": "string"
+            },
+            "evidence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "run_id",
+            "evidence"
+          ]
+        },
+        {
+          "description": "QA factory failed. The card returns from QA to Working.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "qa_return_to_build"
+            },
+            "run_id": {
+              "type": "string"
+            },
+            "evidence": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "run_id",
+            "evidence",
+            "reason"
+          ]
+        },
+        {
           "type": "object",
           "properties": {
             "type": {

@@ -15,6 +15,7 @@ mod inspector;
 mod memory;
 mod merge_pr;
 mod mobile;
+mod qa;
 mod registry;
 mod review;
 mod sessions;
@@ -30,6 +31,7 @@ use axum::{extract::Request, Router};
 
 pub use board_route::init;
 pub use ensure::{default_port, ensure_daemon, DaemonSession};
+pub use qa::{events_from_qa_observations, map_qa_signal};
 pub use sidecar::spawn_t4;
 
 /// Default TCP port when `--port` is omitted.

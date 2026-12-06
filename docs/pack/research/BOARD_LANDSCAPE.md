@@ -27,10 +27,10 @@ Twelve lanes, all derived from events. Humans move cards only in the first two l
 | Ideas | `idea_captured` (typed, spoken, Slack, GitHub issue, replica-entrepreneur finding) | spec approved | none |
 | Specced | `spec_approved` (OpenSpec change or Spec Kit spec, with size S/M/L) | `task_ready` | Chief of Staff lane decides auto, packet or Tony |
 | Ready | `task_ready` | `agent_started` | none |
-| Working | `agent_started`, or any failed gate, review or QA | `agent_finished` | Own branch, never main |
+| Working | `agent_started`, or any failed gate, review or QA (`qa_return_to_build`) | `agent_finished` | Own branch, never main |
 | Needs you | `agent_needs_input` from Working, Review or QA | `agent_resumed`, back to the lane it left | Sorted longest wait first |
 | In review | `agent_finished` | `review_verdict` | **Reviewer family must differ from author family**, or the verdict is rejected |
-| QA | review passed | `qa_result` | Real app, like a user; evidence pointer required |
+| QA | review passed | `qa_result`, `qa_passed`, or `qa_return_to_build` | Real app, like a user; evidence pointer required |
 | Ready to merge | QA passed | `merged` | **CI green and a human `merge_approved`**, or the merge is rejected |
 | Merged | `merged` | `deployed` | none |
 | Shipped | `deployed` | `lesson_captured` | none |

@@ -116,6 +116,26 @@ pub enum EventKind {
         passed: bool,
         evidence: String,
     },
+    /// QA factory started a run. The card stays in QA.
+    ///
+    /// Stage 2 skeleton. `jarvisd` emits this when it accepts adapter
+    /// observations. Adapters do not write it.
+    QaStarted {
+        run_id: String,
+    },
+    /// QA factory recorded a pass. `evidence` is a stored artifact path.
+    ///
+    /// The board rejects an empty `evidence` string.
+    QaPassed {
+        run_id: String,
+        evidence: String,
+    },
+    /// QA factory failed. The card returns from QA to Working.
+    QaReturnToBuild {
+        run_id: String,
+        evidence: String,
+        reason: String,
+    },
     PrOpened {
         number: u64,
         url: String,
@@ -242,6 +262,9 @@ mod tests {
             "gate_result",
             "review_verdict",
             "qa_result",
+            "qa_started",
+            "qa_passed",
+            "qa_return_to_build",
             "pr_opened",
             "ci_result",
             "merge_approved",

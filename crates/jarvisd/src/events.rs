@@ -206,6 +206,7 @@ fn rejection_name(rejection: &Rejection) -> &'static str {
         Rejection::SameFamilyReview => "SameFamilyReview",
         Rejection::CiNotGreen => "CiNotGreen",
         Rejection::MergeWithoutApproval => "MergeWithoutApproval",
+        Rejection::QaWithoutEvidence => "QaWithoutEvidence",
     }
 }
 

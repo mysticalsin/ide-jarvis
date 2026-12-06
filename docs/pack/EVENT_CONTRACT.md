@@ -29,6 +29,9 @@ Source of truth: `scaffold/crates/jarvis-events/src/lib.rs`. This page explains 
 | `factory_observed` | `machine`, `state` | Factory sidecar. The board places the card with `lane_for`. It does not set CI or merge approval. |
 | `review_verdict` | `family`, `passed`, `head_sha` | Reviewer agent or human |
 | `qa_result` | `passed`, `evidence` | QA factory |
+| `qa_started` | `run_id` | QA factory, written by `jarvisd` from adapter observations. The card stays in QA |
+| `qa_passed` | `run_id`, `evidence` | QA factory, written by `jarvisd`. Empty evidence is rejected |
+| `qa_return_to_build` | `run_id`, `evidence`, `reason` | QA factory, written by `jarvisd`. The card returns to Working |
 | `pr_opened` | `number`, `url` | Git service |
 | `ci_result` | `passed` | CI webhook |
 | `merge_approved` | `by` | Human only |
