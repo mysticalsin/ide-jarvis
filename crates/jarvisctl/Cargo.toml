@@ -3,10 +3,12 @@ name = "jarvisctl"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+description = "Replay a Jarvis event log into board and canvas projections"
 
 [dependencies]
 jarvis-events = { path = "../jarvis-events" }
 jarvis-board = { path = "../jarvis-board" }
+jarvis-store = { path = "../jarvis-store" }
 # Workspace pin already used by jarvis-events. Lock: serde 1.0.229,
 # MIT OR Apache-2.0. Direct so replay JSON can derive Serialize.
 serde.workspace = true

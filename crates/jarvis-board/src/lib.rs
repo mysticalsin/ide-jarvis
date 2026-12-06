@@ -430,6 +430,7 @@ impl Board {
 
     /// Cards grouped by lane. "Needs you" is sorted longest wait first, so
     /// the thing that has waited on the human the longest is always on top.
+    /// Equal waits break by card id, so two replays print the same order.
     pub fn lanes(&self, now_ms: i64) -> BTreeMap<Lane, Vec<&Card>> {
         let mut out: BTreeMap<Lane, Vec<&Card>> = BTreeMap::new();
         for c in self.cards.values() {
@@ -437,7 +438,12 @@ impl Board {
         }
         for (lane, cards) in out.iter_mut() {
             if *lane == Lane::NeedsYou {
-                cards.sort_by_key(|c| std::cmp::Reverse(c.in_lane_ms(now_ms)));
+                cards.sort_by(|left, right| {
+                    right
+                        .in_lane_ms(now_ms)
+                        .cmp(&left.in_lane_ms(now_ms))
+                        .then_with(|| left.id.cmp(&right.id))
+                });
             } else {
                 cards.sort_by(|a, b| a.id.cmp(&b.id));
             }
@@ -884,6 +890,35 @@ mod tests {
             .map(|c| c.id.as_str())
             .collect();
         assert_eq!(ids, vec!["early", "late"]);
+    }
+
+    #[test]
+    fn needs_you_breaks_equal_waits_by_card_id() {
+        use EventKind::*;
+        let mut f = Feed::new();
+        for card in ["m-card", "a-card"] {
+            f.push(card, 0, IdeaCaptured { title: card.into() })
+                .push(
+                    card,
+                    1,
+                    SpecApproved {
+                        spec_ref: "s".into(),
+                        size: TaskSize::S,
+                        touched_paths: vec![],
+                    },
+                )
+                .push(card, 2, TaskReady)
+                .push(card, 3, started(ModelFamily::Google))
+                .push(card, 10, AgentNeedsInput { reason: "q".into() });
+        }
+        let mut b = Board::default();
+        b.apply_all(&f.out);
+        let lanes = b.lanes(100);
+        let ids: Vec<&str> = lanes[&Lane::NeedsYou]
+            .iter()
+            .map(|c| c.id.as_str())
+            .collect();
+        assert_eq!(ids, vec!["a-card", "m-card"]);
     }
 
     #[test]

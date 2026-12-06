@@ -13,7 +13,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use jarvis_events::{Envelope, EventKind};
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OpenFlags};
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS events (
@@ -55,6 +55,8 @@ pub enum StoreError {
     Sqlite(rusqlite::Error),
     /// An envelope could not be serialized or deserialized.
     Json(serde_json::Error),
+    /// The file is not a Jarvis `events` log.
+    NotAnEventLog,
 }
 
 impl std::fmt::Display for StoreError {
@@ -69,6 +71,7 @@ impl std::fmt::Display for StoreError {
             StoreError::UntaggedKind => write!(f, "event kind is missing its type tag"),
             StoreError::Sqlite(err) => write!(f, "sqlite error: {err}"),
             StoreError::Json(err) => write!(f, "event json error: {err}"),
+            StoreError::NotAnEventLog => write!(f, "not a jarvis event log"),
         }
     }
 }
@@ -80,7 +83,8 @@ impl std::error::Error for StoreError {
             StoreError::Json(err) => Some(err),
             StoreError::Duplicate { .. }
             | StoreError::SeqOutOfRange { .. }
-            | StoreError::UntaggedKind => None,
+            | StoreError::UntaggedKind
+            | StoreError::NotAnEventLog => None,
         }
     }
 }
@@ -111,6 +115,33 @@ impl EventStore {
         conn.busy_timeout(Duration::from_secs(5))?;
         apply_pragmas(&conn)?;
         conn.execute_batch(SCHEMA)?;
+        Ok(EventStore { conn })
+    }
+
+    /// Open an existing log for replay. This does not create a file or insert rows.
+    ///
+    /// A read-only open is used when SQLite allows it. WAL logs fall back to a
+    /// connection with `query_only`, which still refuses inserts. A SQLite file
+    /// with no `events` table is [`StoreError::NotAnEventLog`] and is not migrated.
+    pub fn open_read_only(path: impl AsRef<Path>) -> Result<Self> {
+        let path = path.as_ref();
+        if !path.is_file() {
+            return Err(StoreError::NotAnEventLog);
+        }
+        if let Ok(conn) = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY) {
+            let _ = conn.busy_timeout(Duration::from_secs(5));
+            match events_table(&conn) {
+                Ok(true) => return Ok(EventStore { conn }),
+                Ok(false) => return Err(StoreError::NotAnEventLog),
+                Err(_) => {}
+            }
+        }
+        let conn = Connection::open(path)?;
+        conn.busy_timeout(Duration::from_secs(5))?;
+        drain(&conn, "PRAGMA query_only = ON")?;
+        if !events_table(&conn)? {
+            return Err(StoreError::NotAnEventLog);
+        }
         Ok(EventStore { conn })
     }
 
@@ -160,6 +191,15 @@ impl EventStore {
         }
         Ok(ids)
     }
+}
+
+fn events_table(conn: &Connection) -> Result<bool> {
+    let count: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'events'",
+        [],
+        |row| row.get(0),
+    )?;
+    Ok(count == 1)
 }
 
 fn apply_pragmas(conn: &Connection) -> Result<()> {
