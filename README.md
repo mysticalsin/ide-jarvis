@@ -123,6 +123,14 @@ bash scripts/smoke-desktop.sh
 
 Integration branch: `jarvis/stage-1`. Story branches: `jarvis/US-0NN-slug`. `main` is protected; story work does not land there.
 
+## Release
+
+`scripts/version.sh` prints the release version. `scripts/bump-version.sh X.Y.Z` writes that version into the workspace, the desktop shell, and the web package. `scripts/smoke-jarvisd.sh` starts `jarvisd` and exits non-zero unless `GET /v1/health` returns `"status":"ok"` at that version. `scripts/package-release.sh` builds the daemon, the web client, and the desktop shell into `dist/release/<version>/`.
+
+Environment variables are listed in `docs/ENV.md`. What a package does and does not prove is in `docs/RELEASE.md`.
+
+US-011, US-014, and US-023 stay blocked. These scripts do not mark the Stage 1 gate passed.
+
 ## Rules that do not move
 
 - Every view is a projection of the append-only event log. Adapters never write events.
