@@ -2,8 +2,8 @@
 //! Each test name states the criterion it checks.
 
 use jarvis_plugins::{
-    parse_manifest, parse_skill_md, Approval, Capability, HookAction, PluginKind, RegistryError,
-    RuntimeRegistry,
+    parse_manifest, parse_skill_md, Approval, Capability, HealthStatus, HookAction, PluginKind,
+    RegistryError, RuntimeError, RuntimeRegistry, SkillImport, SkillSource, MOCK_LABEL,
 };
 use serde_json::json;
 
@@ -263,6 +263,305 @@ fn install_and_remove_hooks_are_identifiers_recorded_without_running() {
         .catalog()
         .iter()
         .any(|item| item.id == "workspace-notes"));
+}
+
+const REVIEW_SKILL: &str = include_str!("../../../examples/skills/review-notes/SKILL.md");
+
+fn enable_local_mcp(registry: &mut RuntimeRegistry) {
+    registry.install_catalog("local-mcp").unwrap();
+    registry.approve("local-mcp", "owner").unwrap();
+    registry.enable("local-mcp").unwrap();
+}
+
+/// FR-12.3: an enabled MCP server's health check is a MOCK stub and does not start a process.
+#[test]
+fn fr_12_3_mcp_health_stub_is_labeled_mock_and_does_not_start_a_process() {
+    let mut registry = RuntimeRegistry::seeded();
+    let pending = registry.install_catalog("local-mcp").unwrap();
+    assert_eq!(pending.health.status, HealthStatus::NotRun);
+    assert!(!pending.health.process_started);
+    assert_eq!(
+        registry.run_health_stub("local-mcp").unwrap_err(),
+        RuntimeError::NotEnabled
+    );
+    assert_eq!(
+        registry.get("local-mcp").unwrap().health.status,
+        HealthStatus::NotRun
+    );
+
+    registry.approve("local-mcp", "owner").unwrap();
+    registry.enable("local-mcp").unwrap();
+    let report = registry.run_health_stub("local-mcp").unwrap();
+    assert_eq!(report.label, MOCK_LABEL);
+    assert_eq!(report.status, HealthStatus::Mock);
+    assert!(!report.process_started);
+    assert!(report.note.contains("MOCK"), "{report:?}");
+    assert!(
+        report.note.contains("did not start a process"),
+        "{report:?}"
+    );
+    let entry = registry.get("local-mcp").unwrap();
+    assert_eq!(entry.health.label.as_deref(), Some(MOCK_LABEL));
+    assert!(!entry.health.process_started);
+    let logs = registry.mcp_logs("local-mcp").unwrap();
+    assert_eq!(logs.len(), 1);
+    assert_eq!(logs[0].label, MOCK_LABEL);
+    assert!(logs[0].text.starts_with("MOCK "), "{}", logs[0].text);
+
+    let again = registry.run_health_stub("local-mcp").unwrap();
+    assert!(!again.process_started);
+    assert_eq!(registry.mcp_logs("local-mcp").unwrap().len(), 2);
+
+    registry.install_catalog("workspace-notes").unwrap();
+    assert_eq!(
+        registry.run_health_stub("workspace-notes").unwrap_err(),
+        RuntimeError::NotMcp
+    );
+}
+
+/// FR-12.3: a tool call on an MCP server is a MOCK stub and does not dispatch.
+#[test]
+fn fr_12_3_mcp_tool_call_stub_is_labeled_mock_and_does_not_dispatch() {
+    let mut registry = RuntimeRegistry::seeded();
+    enable_local_mcp(&mut registry);
+    let refused = registry
+        .call_tool_stub("local-mcp", "rm -rf /")
+        .unwrap_err();
+    assert!(
+        matches!(refused, RuntimeError::InvalidLocator(_)),
+        "{refused}"
+    );
+    assert!(registry.mcp_logs("local-mcp").unwrap().is_empty());
+
+    let report = registry.call_tool_stub("local-mcp", "ping").unwrap();
+    assert_eq!(report.label, MOCK_LABEL);
+    assert_eq!(report.tool, "ping");
+    assert!(!report.process_started);
+    assert!(report.note.contains("MOCK"), "{report:?}");
+    assert!(report.note.contains("did not dispatch"), "{report:?}");
+    let line = &registry.mcp_logs("local-mcp").unwrap()[0];
+    assert!(line.text.starts_with("MOCK "), "{}", line.text);
+    assert!(line.text.contains("was not dispatched"), "{}", line.text);
+}
+
+/// Removing an MCP server drops its MOCK logs.
+#[test]
+fn removing_an_mcp_server_drops_its_mock_logs() {
+    let mut registry = RuntimeRegistry::seeded();
+    enable_local_mcp(&mut registry);
+    registry.run_health_stub("local-mcp").unwrap();
+    registry.remove("local-mcp").unwrap();
+    assert!(matches!(
+        registry.mcp_logs("local-mcp").unwrap_err(),
+        RuntimeError::Registry(RegistryError::NotFound)
+    ));
+    assert!(registry.mcp_log_map().is_empty());
+}
+
+/// FR-12.1: the skill library is per user and per project, and invocation does not execute.
+#[test]
+fn fr_12_1_skill_library_is_per_user_and_project_and_does_not_execute() {
+    let mut registry = RuntimeRegistry::seeded();
+    let before = registry.catalog().len();
+    let binding = registry
+        .import_skill(
+            "owner",
+            "jarvis",
+            SkillImport::SkillMd {
+                skill_md: REVIEW_SKILL.to_owned(),
+            },
+        )
+        .unwrap();
+    assert_eq!(binding.label, MOCK_LABEL);
+    assert!(!binding.executed);
+    assert!(binding.note.contains("MOCK"), "{binding:?}");
+    assert!(binding.note.contains("did not execute"), "{binding:?}");
+    assert!(matches!(binding.source, SkillSource::SkillMd));
+    let stored = serde_json::to_value(&binding).unwrap();
+    assert!(stored.get("body").is_none());
+    assert!(!stored.to_string().contains("Do not approve a merge"));
+    assert_eq!(
+        registry.catalog().len(),
+        before,
+        "import changed the catalog"
+    );
+
+    let listed = registry.skills_for("owner", "jarvis").unwrap();
+    assert_eq!(listed.len(), 1);
+    assert!(registry.skills_for("owner", "other").unwrap().is_empty());
+    assert!(registry.skills_for("other", "jarvis").unwrap().is_empty());
+
+    let invoked = registry
+        .invoke_skill_stub("owner", "jarvis", "review-notes")
+        .unwrap();
+    assert_eq!(invoked.label, MOCK_LABEL);
+    assert!(!invoked.executed);
+    assert!(invoked.note.contains("did not execute"), "{invoked:?}");
+    assert_eq!(
+        registry
+            .invoke_skill_stub("owner", "other", "review-notes")
+            .unwrap_err(),
+        RuntimeError::NotBound
+    );
+
+    registry
+        .import_skill(
+            "owner",
+            "other",
+            SkillImport::Catalog {
+                id: "review-notes".into(),
+            },
+        )
+        .unwrap();
+    assert_eq!(registry.skills_for("owner", "other").unwrap().len(), 1);
+    registry
+        .unbind_skill("owner", "jarvis", "review-notes")
+        .unwrap();
+    assert!(
+        registry.get("review-notes").is_some(),
+        "other project still bound"
+    );
+    registry
+        .unbind_skill("owner", "other", "review-notes")
+        .unwrap();
+    assert!(registry.get("review-notes").is_none());
+}
+
+/// FR-12.1: git and zip skill import are refused and install nothing.
+#[test]
+fn fr_12_1_git_and_zip_skill_import_are_refused_and_install_nothing() {
+    let mut registry = RuntimeRegistry::seeded();
+    let git = registry
+        .import_skill(
+            "owner",
+            "jarvis",
+            SkillImport::Git {
+                locator: "https://example.com/skills.git".into(),
+            },
+        )
+        .unwrap_err();
+    assert_eq!(git, RuntimeError::GitNotFetched);
+    assert!(git.to_string().contains("MOCK"), "{git}");
+    assert!(git.to_string().contains("does not fetch"), "{git}");
+
+    let zip = registry
+        .import_skill(
+            "owner",
+            "jarvis",
+            SkillImport::Zip {
+                locator: "pack.zip".into(),
+            },
+        )
+        .unwrap_err();
+    assert_eq!(zip, RuntimeError::ZipNotUnpacked);
+    assert!(zip.to_string().contains("MOCK"), "{zip}");
+    assert!(zip.to_string().contains("does not unpack"), "{zip}");
+    assert!(registry.entries().is_empty());
+    assert!(registry.skills_for("owner", "jarvis").unwrap().is_empty());
+
+    let empty = registry
+        .import_skill(
+            "owner",
+            "jarvis",
+            SkillImport::Git {
+                locator: String::new(),
+            },
+        )
+        .unwrap_err();
+    assert!(matches!(empty, RuntimeError::InvalidLocator(_)), "{empty}");
+}
+
+/// FR-12.1: a folder import records the locator and does not walk a directory.
+#[test]
+fn fr_12_1_folder_skill_import_does_not_walk_a_directory() {
+    let mut registry = RuntimeRegistry::empty();
+    for locator in [
+        "../secret",
+        "/tmp/skill",
+        "https://example.com/skill",
+        "skills/../skill",
+    ] {
+        let err = registry
+            .import_skill(
+                "owner",
+                "jarvis",
+                SkillImport::Folder {
+                    locator: locator.into(),
+                    skill_md: "---\nname: folder-skill\ndescription: Caller supplied.\n---\nBody\n"
+                        .into(),
+                },
+            )
+            .unwrap_err();
+        assert!(
+            matches!(err, RuntimeError::InvalidLocator(_)),
+            "{locator}: {err}"
+        );
+    }
+    assert!(registry.entries().is_empty());
+
+    let binding = registry
+        .import_skill(
+            "owner",
+            "jarvis",
+            SkillImport::Folder {
+                locator: "skills/folder-skill".into(),
+                skill_md: "---\nname: folder-skill\ndescription: Caller supplied.\n---\nBody\n"
+                    .into(),
+            },
+        )
+        .unwrap();
+    assert_eq!(binding.label, MOCK_LABEL);
+    assert!(!binding.executed);
+    assert!(binding.note.contains("MOCK"), "{binding:?}");
+    assert!(binding.note.contains("did not walk"), "{binding:?}");
+    assert!(matches!(
+        binding.source,
+        SkillSource::Folder { ref locator } if locator == "skills/folder-skill"
+    ));
+    let removed = registry
+        .unbind_skill("owner", "jarvis", "folder-skill")
+        .unwrap();
+    assert_eq!(removed.skill_id, "folder-skill");
+    assert!(registry.get("folder-skill").is_none());
+}
+
+/// A catalog skill stays in the registry when the library binding is removed.
+/// Importing an MCP id does not install it into the library.
+#[test]
+fn catalog_skill_unbind_leaves_the_registry_entry_and_mcp_ids_are_refused() {
+    let mut registry = RuntimeRegistry::seeded();
+    registry.install_catalog("review-notes").unwrap();
+    let binding = registry
+        .import_skill(
+            "owner",
+            "jarvis",
+            SkillImport::Catalog {
+                id: "review-notes".into(),
+            },
+        )
+        .unwrap();
+    assert_eq!(binding.label, MOCK_LABEL);
+    assert!(matches!(binding.source, SkillSource::Catalog));
+    assert!(!binding.executed);
+    registry
+        .unbind_skill("owner", "jarvis", "review-notes")
+        .unwrap();
+    assert!(registry.get("review-notes").is_some());
+    assert!(registry.skills_for("owner", "jarvis").unwrap().is_empty());
+
+    let before = registry.entries().len();
+    let refused = registry
+        .import_skill(
+            "owner",
+            "jarvis",
+            SkillImport::Catalog {
+                id: "local-mcp".into(),
+            },
+        )
+        .unwrap_err();
+    assert_eq!(refused, RuntimeError::NotSkill);
+    assert_eq!(registry.entries().len(), before);
+    assert!(registry.get("local-mcp").is_none());
 }
 
 trait SeedInstall {

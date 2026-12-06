@@ -143,6 +143,99 @@ try {
   await mcp.locator('[data-action="enable"]').click();
   await page.waitForSelector('[data-section="runtime-registry"] [data-entry-id="local-mcp"][data-enabled="true"]');
 
+  const banner = await page.locator("[data-runtime-banner]").innerText();
+  if (!banner.includes("MOCK")) fail(`runtime banner: ${banner}`);
+  if (!banner.toLowerCase().includes("no process is started")) fail(`runtime banner: ${banner}`);
+
+  await mcp.locator('[data-action="health"]').click();
+  await page.waitForSelector(
+    '[data-section="runtime-registry"] [data-entry-id="local-mcp"][data-health="mock"][data-process-started="false"]',
+  );
+  const health = await mcp.locator("[data-runtime-stub]").innerText();
+  if (!health.includes("MOCK")) fail(`health stub: ${health}`);
+  if (!health.toLowerCase().includes("did not start a process")) fail(`health stub: ${health}`);
+  const log = await mcp.locator("[data-mcp-log]").first().innerText();
+  if (!log.startsWith("MOCK ")) fail(`mcp log: ${log}`);
+
+  await mcp.locator('[data-action="call-tool"]').click();
+  await page.waitForSelector('[data-entry-id="local-mcp"] [data-tool-result]');
+  const tool = await mcp.locator("[data-tool-result]").innerText();
+  if (!tool.includes("MOCK")) fail(`tool stub: ${tool}`);
+  if (!tool.toLowerCase().includes("did not dispatch")) fail(`tool stub: ${tool}`);
+
+  const library = page.locator('[data-section="skills-library"]');
+  await skill.locator('[data-action="add-to-library"]').click();
+  const bound = library.locator('[data-skill-id="review-notes"]');
+  await bound.waitFor();
+  if ((await bound.getAttribute("data-label")) !== "MOCK") fail("skill binding was not labeled MOCK");
+  if ((await bound.getAttribute("data-executed")) !== "false") fail("skill binding claims it executed");
+  const skillText = await bound.innerText();
+  if (!skillText.includes("MOCK")) fail(`skill note: ${skillText}`);
+  if (!skillText.toLowerCase().includes("did not execute")) fail(`skill note: ${skillText}`);
+
+  await bound.locator('[data-action="invoke-skill"]').click();
+  await page.waitForSelector('[data-skill-id="review-notes"] [data-invoke-result]');
+  const invoked = await bound.locator("[data-invoke-result]").innerText();
+  if (!invoked.includes("MOCK") || !invoked.toLowerCase().includes("did not execute")) {
+    fail(`invoke stub: ${invoked}`);
+  }
+
+  await page.locator('[data-field="skill-user"]').fill("other");
+  await page.locator('[data-action="show-library"]').click();
+  await page.waitForSelector('[data-section="skills-library"][data-scope="other/jarvis"][data-library="ready"]');
+  if ((await library.locator('[data-skill-id="review-notes"]').count()) !== 0) {
+    fail("other user's library showed owner skills");
+  }
+  await page.locator('[data-field="skill-user"]').fill("owner");
+  await page.locator('[data-action="show-library"]').click();
+  await page.waitForSelector(
+    '[data-section="skills-library"][data-scope="owner/jarvis"][data-library="ready"] [data-skill-id="review-notes"]',
+  );
+
+  await page.locator('[data-field="git-url"]').fill("https://example.com/skills.git");
+  await page.locator('[data-action="import-git"]').click();
+  await page.waitForSelector("[data-error]");
+  const gitErr = await page.locator("[data-error]").innerText();
+  if (!gitErr.includes("MOCK") || !gitErr.toLowerCase().includes("does not fetch")) {
+    fail(`git import: ${gitErr}`);
+  }
+  if ((await library.locator("[data-skill-id]").count()) !== 1) fail("git import added a skill");
+
+  await page.locator('[data-field="zip-name"]').fill("pack.zip");
+  await page.locator('[data-action="import-zip"]').click();
+  await page.waitForFunction(
+    () => document.querySelector("[data-error]")?.textContent?.toLowerCase().includes("does not unpack") ?? false,
+  );
+  const zipErr = await page.locator("[data-error]").innerText();
+  if (!zipErr.includes("MOCK")) fail(`zip import: ${zipErr}`);
+  if ((await library.locator("[data-skill-id]").count()) !== 1) fail("zip import added a skill");
+
+  await page.locator('[data-field="skill-md"]').fill(
+    "---\nname: folder-skill\ndescription: Supplied by the caller.\n---\nDo not walk.\n",
+  );
+  await page.locator('[data-field="folder-locator"]').fill("skills/folder-skill");
+  await page.locator('[data-action="import-folder"]').click();
+  const folder = library.locator('[data-skill-id="folder-skill"]');
+  await folder.waitFor();
+  const folderText = await folder.innerText();
+  if (!folderText.includes("MOCK") || !folderText.toLowerCase().includes("did not walk")) {
+    fail(`folder import: ${folderText}`);
+  }
+  if ((await folder.getAttribute("data-executed")) !== "false") fail("folder skill claims it executed");
+  await folder.locator('[data-action="remove-skill"]').click();
+  await page.waitForSelector('[data-skill-id="folder-skill"]', { state: "detached" });
+  if ((await runtime.locator('[data-entry-id="folder-skill"]').count()) !== 0) {
+    fail("library-owned skill stayed in the registry");
+  }
+
+  await bound.locator('[data-action="remove-skill"]').click();
+  await page.waitForSelector('[data-section="skills-library"] [data-skill-id="review-notes"]', {
+    state: "detached",
+  });
+  if ((await runtime.locator('[data-entry-id="review-notes"]').count()) !== 1) {
+    fail("catalog skill left the registry when the library binding was removed");
+  }
+
   const text = await page.locator("body").innerText();
   const banned = [
     ["T", "3 Code"],
