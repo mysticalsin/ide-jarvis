@@ -480,6 +480,8 @@ fn project_board(project_id: &str, board: Option<&Board>, store: &EventStore) ->
         project_id: project_id.to_owned(),
         lanes,
         rejected,
+        factory_status: crate::factory::status_label(),
+        factory_tickets: crate::factory::tickets(),
     }
 }
 
@@ -568,6 +570,45 @@ struct BoardResponse {
     project_id: String,
     lanes: Vec<LaneResponse>,
     rejected: Vec<RejectedEvent>,
+    factory_status: String,
+    factory_tickets: Vec<serde_json::Value>,
+}
+
+/// Append one user or factory event, assigning the next `seq` for its card.
+pub(crate) fn append_assigned_kind(
+    org_id: &str,
+    project_id: &str,
+    card_id: &str,
+    kind: jarvis_events::EventKind,
+) -> Result<Envelope, String> {
+    let app = APP
+        .get()
+        .ok_or_else(|| "data directory was not initialized".to_owned())?;
+    let mut guard = app.lock();
+    let existing = guard.store.read(card_id).map_err(|err| err.to_string())?;
+    let seq = existing
+        .last()
+        .map(|event| event.seq.saturating_add(1))
+        .unwrap_or(1);
+    let event = Envelope {
+        id: format!("factory-{card_id}-{seq}"),
+        seq,
+        ts_ms: now_ms(),
+        corr: jarvis_events::Correlation {
+            org_id: org_id.to_owned(),
+            project_id: project_id.to_owned(),
+            card_id: card_id.to_owned(),
+            ..jarvis_events::Correlation::default()
+        },
+        kind,
+    };
+    let board = guard.boards.entry(project_id.to_owned()).or_default();
+    board.apply(&event).map_err(|err| format!("{err:?}"))?;
+    guard.store.append(&event).map_err(|err| err.to_string())?;
+    if let Ok(frame) = serde_json::to_string(&event) {
+        crate::events::publish(&frame);
+    }
+    Ok(event)
 }
 
 #[derive(Serialize)]

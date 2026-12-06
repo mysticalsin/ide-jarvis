@@ -359,8 +359,8 @@
         "Quality gate passes"
       ],
       "priority": 25,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified by Composer (composer-2.5) at 87f1778ffdc0b87284fe665f331393651de619fc"
     }
   ]
 }

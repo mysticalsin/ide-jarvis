@@ -43,4 +43,6 @@ export interface BoardResponse {
   project_id: string;
   lanes: LaneColumn[];
   rejected: RejectedEvent[];
+  factory_status?: string;
+  factory_tickets?: Array<{ id: string; version: string; status: string }>;
 }

@@ -83,6 +83,7 @@ export function BoardPage({ search }: BoardPageProps) {
   const [ideaOpen, setIdeaOpen] = useState(false);
   const [ideaTitle, setIdeaTitle] = useState("");
   const [commandError, setCommandError] = useState<string | null>(null);
+  const [factoryError, setFactoryError] = useState<{ id: string; message: string } | null>(null);
 
   const requestId = useRef(0);
   const reload = useCallback(async () => {
@@ -263,6 +264,9 @@ export function BoardPage({ search }: BoardPageProps) {
       <header className="board-bar">
         <a href="/">Jarvis</a>
         <h1>Board</h1>
+        <p data-factory-status={board?.factory_status ?? "factory not connected"}>
+          {board?.factory_status ?? "factory not connected"}
+        </p>
         <button type="button" data-audit-toggle="" onClick={() => setAuditOpen((open) => !open)}>
           Audit
         </button>
@@ -409,6 +413,46 @@ export function BoardPage({ search }: BoardPageProps) {
                           >
                             Mark ready
                           </button>
+                        ) : null}
+                        {board.factory_tickets?.find((ticket) => ticket.id === card.id) ? (
+                          <form
+                            onSubmit={(event) => {
+                              event.preventDefault();
+                              const status = document.querySelector<HTMLInputElement>(
+                                `[data-factory-status-value="${card.id}"]`,
+                              )?.value;
+                              const version = board.factory_tickets?.find((ticket) => ticket.id === card.id)
+                                ?.version;
+                              void fetch(`/v1/factory/tickets/${encodeURIComponent(card.id)}/status`, {
+                                method: "POST",
+                                headers: { "content-type": "application/json" },
+                                body: JSON.stringify({
+                                  org_id: "amaris",
+                                  project_id: project,
+                                  version,
+                                  status,
+                                }),
+                              }).then(async (response) => {
+                                if (!response.ok) {
+                                  const payload = (await response.json().catch(() => ({}))) as { error?: string };
+                                  setFactoryError({
+                                    id: card.id,
+                                    message: payload.error ?? "changed elsewhere, reload",
+                                  });
+                                  return;
+                                }
+                                setFactoryError(null);
+                              });
+                            }}
+                          >
+                            <input data-factory-status-value={card.id} defaultValue="ready" />
+                            <button type="submit" data-factory-write={card.id}>
+                              Update status
+                            </button>
+                            {factoryError?.id === card.id ? (
+                              <p data-factory-error="">{factoryError.message}</p>
+                            ) : null}
+                          </form>
                         ) : null}
                         {column.lane === "ready" ? (
                           <button
