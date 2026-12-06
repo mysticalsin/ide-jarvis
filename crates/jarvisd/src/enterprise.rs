@@ -1,19 +1,33 @@
 //! `GET /v1/enterprise` reports whether this process is the single-org release.
+//! `GET /v1/enterprise/audit` lists RBAC audit rows already stored in
+//! `enterprise.sqlite`.
 //!
-//! Startup applies the `jarvis-rbac` migration in the data directory. The route
-//! does not take an actor from the client. Cross-org and role decisions stay in
-//! [`jarvis_rbac::Directory::authorize`] until a later E9 route calls them.
-//! Stage 1 event tokens are unchanged.
+//! Startup applies the `jarvis-rbac` migration in the data directory. The routes
+//! do not take an actor from the client and do not call
+//! [`jarvis_rbac::Directory::authorize`]. The audit route is a read of
+//! `audit_entries`. It does not append rows. Cross-org and role decisions stay
+//! in `authorize` until a later E9 route calls them. Stage 1 event tokens are
+//! unchanged.
 
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
 
 use axum::body::Body;
+use axum::extract::Query;
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::Response;
 use axum::routing::get;
 use axum::Router;
-use jarvis_rbac::{Directory, EnterpriseFlags, DEFAULT_ORG_ID};
+use jarvis_rbac::{AuditEntry, Directory, EnterpriseFlags, DEFAULT_ORG_ID};
+use serde::Deserialize;
+use serde::Serialize;
+
+/// On-screen and JSON label. The table is real; this route is the E9 stub view.
+const AUDIT_LABEL: &str = "MOCK";
+
+/// What this route is willing to claim. Other security classes stay out until
+/// jarvisd writes those rows.
+const AUDIT_NOTE: &str = "MOCK. This view lists audit_entries already stored for the org. The daemon seed writes org_created. Role checks stay off on this route. Approval, merge, deploy, secret access, and plugin install rows appear here only after jarvisd stores them.";
 
 static DIRECTORY: OnceLock<Mutex<Directory>> = OnceLock::new();
 
@@ -31,7 +45,9 @@ pub fn install(data_dir: &Path) -> Result<(), String> {
 }
 
 pub fn router() -> Router {
-    Router::new().route("/v1/enterprise", get(get_enterprise))
+    Router::new()
+        .route("/v1/enterprise", get(get_enterprise))
+        .route("/v1/enterprise/audit", get(get_audit))
 }
 
 async fn get_enterprise() -> Response {
@@ -61,6 +77,120 @@ fn status_body(flags: EnterpriseFlags, migration: Option<i64>) -> String {
         r#"{{"multi_org_rbac":{enabled},"mode":"{}","default_org_id":"{DEFAULT_ORG_ID}","migration":{migration}}}"#,
         flags.mode()
     )
+}
+
+#[derive(Deserialize, Default)]
+struct AuditQuery {
+    #[serde(default)]
+    org_id: Option<String>,
+}
+
+#[derive(Serialize)]
+struct AuditBody {
+    label: &'static str,
+    source: &'static str,
+    coverage: &'static str,
+    checks_applied: bool,
+    multi_org_rbac: bool,
+    org_id: String,
+    note: &'static str,
+    entries: Vec<AuditRow>,
+}
+
+#[derive(Serialize)]
+struct AuditRow {
+    id: String,
+    org_id: String,
+    ts_ms: i64,
+    actor_kind: String,
+    actor_id: String,
+    action: String,
+    body: String,
+}
+
+/// Read stored `audit_entries` for one org.
+///
+/// With the enterprise flag unset, any org other than `local` is 404. With the
+/// flag set, an org id that is not in the directory is 404. The handler never
+/// inserts a row.
+async fn get_audit(Query(query): Query<AuditQuery>) -> Response {
+    let flags = EnterpriseFlags::from_env();
+    let org_id = query
+        .org_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|org_id| !org_id.is_empty())
+        .unwrap_or(DEFAULT_ORG_ID);
+    if !flags.multi_org_rbac && org_id != DEFAULT_ORG_ID {
+        return not_found();
+    }
+    let Some(directory) = DIRECTORY.get() else {
+        return json_status(
+            StatusCode::SERVICE_UNAVAILABLE,
+            r#"{"error":"enterprise directory is not open"}"#.to_owned(),
+        );
+    };
+    let guard = directory.lock().unwrap_or_else(|err| err.into_inner());
+    if flags.multi_org_rbac {
+        match guard.org_ids() {
+            Ok(ids) if ids.iter().any(|id| id == org_id) => {}
+            Ok(_) => return not_found(),
+            Err(err) => {
+                return json_status(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    format!(r#"{{"error":"{}"}}"#, json_escape(&err.to_string())),
+                );
+            }
+        }
+    }
+    match guard.audit_entries(org_id) {
+        Ok(entries) => match serde_json::to_string(&audit_body(flags, org_id, &entries)) {
+            Ok(body) => json_status(StatusCode::OK, body),
+            Err(err) => json_status(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!(r#"{{"error":"{}"}}"#, json_escape(&err.to_string())),
+            ),
+        },
+        Err(err) => json_status(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!(r#"{{"error":"{}"}}"#, json_escape(&err.to_string())),
+        ),
+    }
+}
+
+fn audit_body(flags: EnterpriseFlags, org_id: &str, entries: &[AuditEntry]) -> AuditBody {
+    AuditBody {
+        label: AUDIT_LABEL,
+        source: "audit_entries",
+        coverage: "stored_rows_only",
+        checks_applied: false,
+        multi_org_rbac: flags.multi_org_rbac,
+        org_id: org_id.to_owned(),
+        note: AUDIT_NOTE,
+        entries: entries
+            .iter()
+            .map(|entry| AuditRow {
+                id: entry.id.clone(),
+                org_id: entry.org_id.clone(),
+                ts_ms: entry.ts_ms,
+                actor_kind: entry.actor_kind.clone(),
+                actor_id: entry.actor_id.clone(),
+                action: entry.action.clone(),
+                body: entry.body.clone(),
+            })
+            .collect(),
+    }
+}
+
+fn not_found() -> Response {
+    json_status(StatusCode::NOT_FOUND, r#"{"error":"not_found"}"#.to_owned())
+}
+
+fn json_escape(value: &str) -> String {
+    value
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('\n', "\\n")
 }
 
 fn json_status(status: StatusCode, body: String) -> Response {

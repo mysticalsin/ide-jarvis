@@ -1,4 +1,5 @@
 import { lazy, Suspense } from "react";
+import { AuditLogPage } from "./audit/AuditLogPage";
 import { BoardPage } from "./board/BoardPage";
 import { AppShell } from "./chrome/Shell";
 import { ControlRoom } from "./control/ControlRoom";
@@ -30,6 +31,7 @@ type EditorRoute =
   | "brain"
   | "control-room"
   | "control"
+  | "audit"
   | "home";
 
 function editorFromLocation(pathname: string, hash: string): EditorRoute {
@@ -42,6 +44,7 @@ function editorFromLocation(pathname: string, hash: string): EditorRoute {
   if (path.endsWith("/registry")) return "registry";
   if (path.endsWith("/lessons")) return "lessons";
   if (path.endsWith("/studio")) return "studio";
+  if (path.endsWith("/audit")) return "audit";
   if (path.endsWith("/codemirror")) return "codemirror";
   if (path.endsWith("/monaco")) return "monaco";
   if (path.endsWith("/universe")) return "universe";
@@ -75,6 +78,9 @@ function Home({ prepHref }: { prepHref: string | null }) {
           </li>
           <li>
             <a href="/lessons">Lessons</a>
+          </li>
+          <li>
+            <a href="/audit">RBAC audit</a>
           </li>
           <li>
             <a href="/codemirror">CodeMirror 6</a>
@@ -133,6 +139,8 @@ export function App() {
         <BoardPage search={window.location.search} />
       ) : route === "control" ? (
         <ControlRoomStub search={window.location.search} />
+      ) : route === "audit" ? (
+        <AuditLogPage />
       ) : (
         <Suspense fallback={<p className="status" data-loading="editor">Loading editor…</p>}>
           {route === "codemirror" ? (
