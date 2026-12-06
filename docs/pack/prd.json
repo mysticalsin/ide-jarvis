@@ -15,7 +15,7 @@
       ],
       "priority": 1,
       "passes": false,
-      "notes": "Scaffold implements the types and state machine; schema generation still to do"
+      "notes": "Schema generated from the Rust types with schemars 1.2.3 (MIT, pinned 2026-12-06) at schema/events.schema.json. passes left false for a different model to verify."
     },
     {
       "id": "US-002",

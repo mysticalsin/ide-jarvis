@@ -10,3 +10,5 @@ version = "0.1.0"
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# schemars 1.2.3, MIT, crates.io checked 2026-12-06. Pinned. Generates schema/events.schema.json.
+schemars = "=1.2.3"

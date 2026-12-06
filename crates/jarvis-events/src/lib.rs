@@ -5,10 +5,11 @@
 //! this one append-only stream. Nothing on screen is allowed to exist without
 //! an event behind it.
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// Correlation identifiers carried by every event (see EVENT_CONTRACT.md).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Correlation {
     pub org_id: String,
     pub project_id: String,
@@ -31,7 +32,7 @@ pub struct Correlation {
 }
 
 /// One event. `seq` is strictly increasing per card; `ts_ms` is wall clock.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Envelope {
     pub id: String,
     pub seq: u64,
@@ -42,7 +43,7 @@ pub struct Envelope {
 }
 
 /// Model family, used to enforce "the reviewer is not the author's family".
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ModelFamily {
     Anthropic,
@@ -52,7 +53,7 @@ pub enum ModelFamily {
     Other(String),
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum EventKind {
     /// A raw idea lands in the backlog (typed, spoken, or from Slack/GitHub).
@@ -126,7 +127,7 @@ pub enum EventKind {
     },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TaskSize {
     S,
@@ -134,13 +135,22 @@ pub enum TaskSize {
     L,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Workspace {
     Worktree { path: String },
     Container { id: String },
     MicroVm { id: String },
     Remote { host: String },
+}
+
+/// JSON Schema (draft 2020-12) for [`Envelope`], generated from these Rust types.
+///
+/// `schema/events.schema.json` is this value, pretty-printed with a trailing
+/// newline. Regenerate it with
+/// `JARVIS_WRITE_SCHEMA=1 cargo test -p jarvis-events --test us_001_acceptance`.
+pub fn events_json_schema() -> schemars::Schema {
+    schemars::schema_for!(Envelope)
 }
 
 /// Parse a JSON Lines stream. Bad lines are reported with their line number,

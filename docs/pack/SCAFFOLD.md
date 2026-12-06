@@ -13,7 +13,7 @@ examples/events.jsonl  sample log: 6 finished cards, 6 live ones, 1 rule break
 ## Run it
 
 ```bash
-cargo test                       # 11 tests
+cargo test                       # 14 tests (11 scaffold + 3 US-001 acceptance)
 cargo clippy --all-targets -- -D warnings
 cargo run -p jarvisctl -- board examples/events.jsonl --now 63600000
 cargo run -p jarvisctl -- board examples/events.jsonl --json
@@ -51,6 +51,9 @@ Rejected events (1):
 | `every_card_state_in_the_factory_has_a_lane` | All 43 ROADMAP, EXECUTION, AUTOPILOT, SHIP and PROPOSAL states map to a lane; fails on factory drift |
 | `tony_states_land_in_needs_you` | awaiting-approval, parked, pending and qa-blocked all show in Needs you |
 | `round_trips_through_json`, `bad_line_is_reported_with_its_number` | Contract stability and loud parse errors |
+| `ac_crates_jarvis_events_defines_envelope_correlation_event_kind_as_in_event_contract` | US-001: `Envelope`, `Correlation` and `EventKind` match EVENT_CONTRACT.md |
+| `ac_given_a_jsonl_file_with_one_malformed_line_on_line_2_when_parse_jsonl_runs_then_it_returns_an_error_starting_with_line_2` | US-001: a malformed line 2 is reported as `line 2` |
+| `ac_a_json_schema_file_is_generated_to_schema_events_schema_json_from_the_rust_types_and_committed` | US-001: `schema/events.schema.json` is the schemars document for `Envelope` |
 
 ## Known limits
 
