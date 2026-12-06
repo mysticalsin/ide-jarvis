@@ -106,6 +106,14 @@ Adapters never write to the event log directly; `jarvisd` maps `AdapterEvent` to
 
 **Revisit if** Stage 7 is opened, or a second org has to be served before that flag is on.
 
+## ADR-015: The secrets vault is a MOCK stub behind a flag
+
+**Decision.** `jarvis-secrets` is the vault provider stub for FR-7.5 and the OS-keychain target in FR-13.5. It stays off unless `JARVIS_SECRETS_VAULT=1`. With the flag unset, put and lookup refuse and no vault file is created. With the flag set, the only backend that opens is labeled `MOCK`. It stores a secret for one org and one workspace, resolves only the names a card manifest lists, and does not read the process environment. The OS keychain backend is not linked and refuses every call. Access notes record the name and the action, never the value. Those notes are not board events and they are not the FR-18.3 audit log. `GET /v1/secrets` reports the flag and the MOCK label. It does not return values.
+
+**Why.** Scoped secrets need a provider before a real keychain exists. The flag keeps a release from pretending keys are stored. The MOCK label matches the container and Apple Virtualization stubs.
+
+**Revisit if** a measured OS-keychain integration replaces the MOCK backend.
+
 ## ADR-013: Universe and Brain views on WebGL
 
 **Decision.** three.js with instanced rendering in the web client; force layout in a Web Worker; Rust-to-WASM only for the layout solver and only if profiling demands it. Views are projections of the event log.
@@ -117,8 +125,8 @@ Adapters never write to the event log directly; `jarvisd` maps `AdapterEvent` to
 ```
 jarvis/
   crates/            jarvis-events, jarvis-board, jarvis-store, jarvis-pty, jarvis-workspace,
-                     jarvis-git, jarvis-gates, jarvis-agents, jarvis-rbac, jarvis-voice,
-                     jarvisd, jarvisctl
+                     jarvis-git, jarvis-gates, jarvis-agents, jarvis-rbac, jarvis-secrets,
+                     jarvis-voice, jarvisd, jarvisctl
   apps/web/          React client (from T4), Board, Factory, Control Room modes
   apps/desktop/      Tauri 2 shell
   sidecars/t4/       pinned T4 server

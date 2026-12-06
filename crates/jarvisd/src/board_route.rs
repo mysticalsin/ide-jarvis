@@ -65,6 +65,9 @@ impl App {
         // First migration of the enterprise data model. The flag stays off,
         // so this boot is still the single org `local`.
         crate::enterprise::install(&data_dir)?;
+        // MOCK vault file only when JARVIS_SECRETS_VAULT=1. The flag stays off
+        // for this release, so startup does not create a secrets store.
+        crate::secrets::install(&data_dir)?;
         let db_path = data_dir.join("events.sqlite");
         let store = EventStore::open(&db_path)
             .map_err(|err| format!("cannot open event log {}: {err}", db_path.display()))?;

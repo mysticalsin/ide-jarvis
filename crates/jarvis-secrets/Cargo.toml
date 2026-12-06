@@ -1,0 +1,18 @@
+[package]
+name = "jarvis-secrets"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "MOCK secrets vault stub. Off unless JARVIS_SECRETS_VAULT=1. The OS keychain is not linked."
+publish = false
+
+[dependencies]
+jarvis-workspace = { path = "../jarvis-workspace" }
+# rusqlite 0.43.0, MIT. License checked 2026-12-06 for jarvis-store. Same pin.
+# `bundled` compiles the vendored SQLite (public domain) into the crate.
+# This crate does not call the OS keychain or a remote vault.
+rusqlite = { version = "=0.43.0", features = ["bundled"] }
+
+[dev-dependencies]
+# Same pin as the library so tests can read the MOCK file without a second SQLite.
+rusqlite = { version = "=0.43.0", features = ["bundled"] }
