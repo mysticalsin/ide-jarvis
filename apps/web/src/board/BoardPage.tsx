@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { cardTone, fleetRoster, laneCount, longestWaitMs } from "./fleet";
+import { cardTone, fleetRoster, laneCount, longestWaitMs, type CardTone } from "./fleet";
 import {
   familyLabel,
   formatBoardLines,
@@ -56,6 +56,13 @@ function ReviewButton({
     </button>
   );
 }
+
+const TONE_LABEL: Record<CardTone, string> = {
+  pass: "Ready",
+  fail: "Blocked",
+  wait: "Needs you",
+  idle: "Idle",
+};
 
 function focusLane(lane: string) {
   document.querySelector(`[data-lane="${lane}"]`)?.scrollIntoView({ inline: "center", block: "nearest" });
@@ -161,8 +168,20 @@ function BoardCard({
       data-selected={selected ? "yes" : "no"}
       onClickCapture={() => onOpen(card.id)}
     >
+      <span className="sr-only" data-tone-label={tone}>
+        {TONE_LABEL[tone]}
+      </span>
       <div className="card-head">
-        <h3 data-title={card.title}>{card.title}</h3>
+        <h3 data-title={card.title}>
+          {card.title}
+          <button
+            type="button"
+            className="card-open"
+            data-open-card={card.id}
+            aria-label={`Open ${card.title}`}
+            onClick={() => onOpen(card.id)}
+          />
+        </h3>
         <span className="wait-badge" data-in-lane={waited} data-wait={waited}>
           {waited}
         </span>
@@ -274,6 +293,7 @@ export function BoardPage({ search }: BoardPageProps) {
   const [factoryError, setFactoryError] = useState<{ id: string; message: string } | null>(null);
 
   const requestId = useRef(0);
+  const ideaInput = useRef<HTMLInputElement>(null);
   const reload = useCallback(async () => {
     const id = ++requestId.current;
     try {
@@ -441,7 +461,16 @@ export function BoardPage({ search }: BoardPageProps) {
   );
 
   useEffect(() => {
+    if (ideaOpen) ideaInput.current?.focus();
+  }, [ideaOpen]);
+
+  useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && ideaOpen) {
+        if (event.target instanceof HTMLElement && event.target.closest(".xterm, [data-inspector]")) return;
+        setIdeaOpen(false);
+        return;
+      }
       if (event.key.toLowerCase() !== "n" || event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.target instanceof HTMLElement && event.target.closest("input, textarea, select")) return;
       event.preventDefault();
@@ -449,7 +478,7 @@ export function BoardPage({ search }: BoardPageProps) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [ideaOpen]);
 
   const nowMs = now ?? Date.now();
   const lines = board ? formatBoardLines(board, nowMs) : "";
@@ -463,7 +492,7 @@ export function BoardPage({ search }: BoardPageProps) {
 
   return (
     <StickyNotesProvider project={project}>
-    <main className="board-page" data-board="">
+    <main id="main" tabIndex={-1} className="board-page" data-board="">
       <header className="topbar" data-topbar="">
         <h1>Board</h1>
         <a href={`/factory?project=${encodeURIComponent(project)}`}>Factory</a>
@@ -480,6 +509,8 @@ export function BoardPage({ search }: BoardPageProps) {
           type="button"
           data-audit-toggle=""
           aria-pressed={auditOpen}
+          aria-expanded={auditOpen}
+          aria-controls={auditOpen ? "audit-panel" : undefined}
           onClick={() => setAuditOpen((open) => !open)}
         >
           Audit
@@ -487,7 +518,13 @@ export function BoardPage({ search }: BoardPageProps) {
         <a data-export-board="" href={`/v1/projects/${encodeURIComponent(project)}/board/export`}>
           Export JSON
         </a>
-        <p className="stream" data-stream={stream} data-stream-count={streamCount} data-agents={agents.length}>
+        <p
+          className="stream"
+          data-stream={stream}
+          data-stream-count={streamCount}
+          data-agents={agents.length}
+          aria-live="polite"
+        >
           {project} · event stream {stream}
         </p>
       </header>
@@ -514,6 +551,7 @@ export function BoardPage({ search }: BoardPageProps) {
           <label>
             New idea
             <input
+              ref={ideaInput}
               data-idea-title=""
               value={ideaTitle}
               onChange={(event) => setIdeaTitle(event.target.value)}
@@ -522,9 +560,13 @@ export function BoardPage({ search }: BoardPageProps) {
           <button type="submit">Capture idea</button>
         </form>
       ) : null}
-      {error && board ? <p className="status banner">{error}</p> : null}
+      {error && board ? (
+        <p className="status banner" role="alert" data-board-alert="">
+          {error}
+        </p>
+      ) : null}
       {commandError ? (
-        <p className="banner banner-fail" data-command-error="">
+        <p className="banner banner-fail" role="alert" data-command-error="" data-board-alert="">
           {commandError}
         </p>
       ) : null}
@@ -555,8 +597,9 @@ export function BoardPage({ search }: BoardPageProps) {
                 data-collapsed={column.cards.length === 0 ? "yes" : "no"}
                 data-empty={column.cards.length === 0 ? "lane" : undefined}
                 title={column.cards.length === 0 ? "No cards" : undefined}
+                aria-labelledby={`lane-heading-${column.lane}`}
               >
-                <h2>
+                <h2 id={`lane-heading-${column.lane}`}>
                   {LANE_LABEL[column.lane] ?? column.lane}
                   <span>{column.cards.length}</span>
                   {longest != null ? (
@@ -589,13 +632,13 @@ export function BoardPage({ search }: BoardPageProps) {
                             >
                               Drop
                             </button>
-                            <input data-spec-ref={card.id} placeholder="openspec/changes/…" />
+                            <input data-spec-ref={card.id} aria-label="Spec reference" placeholder="openspec/changes/…" />
                             <input
                               data-touched-paths={card.id}
                               placeholder="src/a.rs, src/b.rs"
                               aria-label="Touched paths"
                             />
-                            <select data-spec-size={card.id} defaultValue="M">
+                            <select data-spec-size={card.id} aria-label="Size" defaultValue="M">
                               <option>S</option>
                               <option>M</option>
                               <option>L</option>
@@ -672,7 +715,11 @@ export function BoardPage({ search }: BoardPageProps) {
                               });
                             }}
                           >
-                            <input data-factory-status-value={card.id} defaultValue="ready" />
+                            <input
+                              data-factory-status-value={card.id}
+                              aria-label="Factory status"
+                              defaultValue="ready"
+                            />
                             <button type="submit" data-factory-write={card.id}>
                               Update status
                             </button>
@@ -708,7 +755,7 @@ export function BoardPage({ search }: BoardPageProps) {
             })}
           </div>
           {auditOpen ? (
-            <aside className="panel audit" data-audit="open" data-panel="audit">
+            <aside id="audit-panel" className="panel audit" data-audit="open" data-panel="audit">
               <h2>Audit</h2>
               {board.rejected.length === 0 ? <p>No rejected events</p> : null}
               {board.rejected.map((row) => (
@@ -746,7 +793,14 @@ export function BoardPage({ search }: BoardPageProps) {
             cardId={selected}
             project={project}
             streamBase={streamBase}
-            onClose={() => setSelected(null)}
+            onClose={() => {
+              const cardId = selected;
+              setSelected(null);
+              if (!cardId) return;
+              window.requestAnimationFrame(() => {
+                document.querySelector<HTMLElement>(`[data-open-card="${CSS.escape(cardId)}"]`)?.focus();
+              });
+            }}
             intel={selectedCard ? intelOf(selectedCard) : undefined}
           />
         ) : (

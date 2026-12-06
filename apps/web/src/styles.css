@@ -534,11 +534,22 @@ button:disabled {
 }
 
 .card h3 {
+  position: relative;
   margin: 0 0 6px;
   font-size: var(--text-sm);
   font-weight: 600;
   letter-spacing: -0.011em;
   line-height: 1.35;
+}
+
+.card button.card-open {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .meta {
@@ -1471,6 +1482,210 @@ button:disabled {
 
 .card-head h3 {
   margin: 0;
+}
+
+.skip-link {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  z-index: 5;
+  transform: translateY(-150%);
+  padding: 6px 10px;
+  background: var(--panel-2);
+  color: var(--ink);
+  border: 1px solid var(--accent);
+  border-radius: var(--control-radius);
+}
+
+.skip-link:focus {
+  transform: none;
+}
+
+#main:focus {
+  outline: none;
+}
+
+.mock-banner {
+  margin: 0;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--wait);
+  color: var(--wait);
+  background: var(--panel);
+  font-size: var(--text-xs);
+}
+
+.room-page,
+.studio-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.room-body,
+.studio-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 12px;
+  overflow: auto;
+}
+
+.room-tools,
+.studio-tools,
+.studio-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.room-tools label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.room-tools input {
+  min-height: 28px;
+  padding: 4px 8px;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+}
+
+.room-tools button,
+.version-group button,
+.studio-actions button {
+  min-height: 28px;
+  padding: 4px 8px;
+  color: var(--ink);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+}
+
+.session-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.session-list [role="option"] {
+  display: grid;
+  gap: 2px;
+  min-height: 44px;
+  padding: 8px;
+  color: var(--ink);
+  text-align: left;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--pane-radius);
+  cursor: pointer;
+}
+
+.session-list [role="option"] span {
+  font-size: var(--text-xs);
+}
+
+.session-list [aria-selected="true"] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.session-list [data-state="waiting"] {
+  box-shadow: inset 3px 0 0 var(--wait);
+}
+
+.session-list [data-state="waiting"][aria-selected="true"] {
+  box-shadow: inset 3px 0 0 var(--wait), inset 0 0 0 1px var(--accent);
+}
+
+.session-detail,
+.studio-diff,
+.studio-evals {
+  padding: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--pane-radius);
+}
+
+.session-detail h2,
+.studio-diff h2,
+.studio-evals h2,
+.studio-actions h2,
+.room-body h2 {
+  margin: 0 0 8px;
+  font-size: var(--text-sm);
+}
+
+.session-detail pre,
+.studio-diff pre {
+  margin: 8px 0 0;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+  white-space: pre-wrap;
+}
+
+.session-detail .mock-banner {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 2px 8px;
+  border: 1px solid var(--wait);
+  border-radius: var(--control-radius);
+}
+
+.studio-page table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.studio-page caption {
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  text-align: left;
+}
+
+.studio-page th,
+.studio-page td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+
+.version-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.version-group button[aria-checked="true"] {
+  border-color: var(--accent);
+}
+
+.studio-actions {
+  align-items: center;
+}
+
+.studio-actions p {
+  flex: 1 1 100%;
+  margin: 0;
+  max-width: var(--prose);
+  color: var(--muted);
+  font-size: var(--text-sm);
 }
 
 .wait-badge {

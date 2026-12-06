@@ -21,6 +21,14 @@ interface InspectorBody {
 
 type Tab = "terminal" | "diff" | "timeline";
 
+const TABS: readonly Tab[] = ["terminal", "diff", "timeline"];
+
+function tabLabel(name: Tab): string {
+  if (name === "terminal") return "Terminal";
+  if (name === "diff") return "Diff";
+  return "Timeline";
+}
+
 export function Inspector({
   cardId,
   project,
@@ -77,8 +85,24 @@ export function Inspector({
 
   const workspace = body?.workspace ?? null;
 
+  function selectTab(name: Tab) {
+    setTab(name);
+    document.querySelector<HTMLButtonElement>(`[data-inspector="${CSS.escape(cardId)}"] [data-tab="${name}"]`)?.focus();
+  }
+
   return (
-    <aside className="inspector" data-inspector={cardId} data-panel="inspector">
+    <aside
+      className="inspector"
+      data-inspector={cardId}
+      data-panel="inspector"
+      aria-label={`Inspector ${cardId}`}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        if (event.target instanceof HTMLElement && event.target.closest(".xterm")) return;
+        event.stopPropagation();
+        onClose();
+      }}
+    >
       <header className="panel-header">
         <h2>{cardId}</h2>
         <button type="button" onClick={onClose}>
@@ -86,10 +110,33 @@ export function Inspector({
         </button>
       </header>
       {intel ? <SignalRow cardId={cardId} intel={intel} scope="panel" /> : null}
-      <div className="tabs" role="tablist">
-        {(["terminal", "diff", "timeline"] as const).map((name) => (
-          <button key={name} type="button" data-tab={name} aria-pressed={tab === name} onClick={() => setTab(name)}>
-            {name === "terminal" ? "Terminal" : name === "diff" ? "Diff" : "Timeline"}
+      <div className="tabs" role="tablist" aria-label="Card inspector" aria-orientation="horizontal">
+        {TABS.map((name) => (
+          <button
+            key={name}
+            type="button"
+            id={`inspector-tab-${name}`}
+            role="tab"
+            data-tab={name}
+            aria-selected={tab === name}
+            aria-pressed={tab === name}
+            aria-controls={`inspector-panel-${name}`}
+            tabIndex={tab === name ? 0 : -1}
+            onClick={() => setTab(name)}
+            onKeyDown={(event) => {
+              const index = TABS.indexOf(name);
+              let next = index;
+              if (event.key === "ArrowRight" || event.key === "ArrowDown") next = (index + 1) % TABS.length;
+              else if (event.key === "ArrowLeft" || event.key === "ArrowUp") next = (index - 1 + TABS.length) % TABS.length;
+              else if (event.key === "Home") next = 0;
+              else if (event.key === "End") next = TABS.length - 1;
+              else return;
+              event.preventDefault();
+              const target = TABS[next];
+              if (target) selectTab(target);
+            }}
+          >
+            {tabLabel(name)}
           </button>
         ))}
       </div>
@@ -98,7 +145,12 @@ export function Inspector({
           {workspace.branch || "detached"} · {workspace.path}
         </p>
       ) : null}
-      <div className="panel-body">
+      <div
+        className="panel-body"
+        role="tabpanel"
+        id={`inspector-panel-${tab}`}
+        aria-labelledby={`inspector-tab-${tab}`}
+      >
         {error ? <p className="status">{error}</p> : null}
         {loading && !body ? (
           <p className="muted loading" data-loading="inspector" role="status">
@@ -187,5 +239,13 @@ function LiveTerminal({
     };
   }, [terminalId, streamBase, onError]);
 
-  return <div className="terminal-host" ref={host} data-terminal={terminalId} />;
+  return (
+    <div
+      className="terminal-host"
+      ref={host}
+      data-terminal={terminalId}
+      role="region"
+      aria-label={`Terminal ${terminalId}`}
+    />
+  );
 }

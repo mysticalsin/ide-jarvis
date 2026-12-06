@@ -1,7 +1,8 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { AuditLogPage } from "./audit/AuditLogPage";
 import { BoardPage } from "./board/BoardPage";
 import { AppShell } from "./chrome/Shell";
+import { ControlPage } from "./control/ControlPage";
 import { ControlRoom } from "./control/ControlRoom";
 import { ControlRoomStub } from "./control/ControlRoomStub";
 import { lineCountFromLocation } from "./document";
@@ -10,6 +11,7 @@ import { LessonStudio } from "./lessons/LessonStudio";
 import { RegistryPage } from "./registry/RegistryPage";
 import { SettingsPage } from "./settings/SettingsPage";
 import { HarnessStudio } from "./studio/HarnessStudio";
+import { StudioPage } from "./studio/StudioPage";
 import { universePrepHref } from "./universe/flags";
 import { UniversePage } from "./universe/UniversePage";
 
@@ -25,30 +27,38 @@ type EditorRoute =
   | "monaco"
   | "board"
   | "factory"
-  | "registry"
+  | "control"
+  | "control-mock"
+  | "control-room"
   | "studio"
+  | "studio-mock"
+  | "registry"
   | "lessons"
   | "settings"
   | "universe"
   | "brain"
-  | "control-room"
-  | "control"
   | "audit"
   | "home";
 
-function editorFromLocation(pathname: string, hash: string): EditorRoute {
+function editorFromLocation(pathname: string, hash: string, search: string): EditorRoute {
   const hashed = hash.startsWith("#/") ? hash.slice(1) : "";
   const raw = hashed || pathname;
-  const path = raw.split("?")[0].replace(/\/+$/, "") || "/";
+  const [pathPart, hashQuery] = raw.split("?");
+  const path = (pathPart || "/").replace(/\/+$/, "") || "/";
+  const query = hashQuery ? `?${hashQuery}` : search;
   if (path.endsWith("/control-room")) return "control-room";
-  if (path.endsWith("/control")) return "control";
+  if (path.endsWith("/control")) {
+    return new URLSearchParams(query).get("fixture") === "mock" ? "control-mock" : "control";
+  }
   if (path.endsWith("/board")) return "board";
   if (path.endsWith("/factory")) return "factory";
   if (path.endsWith("/registry")) return "registry";
   if (path.endsWith("/lessons")) return "lessons";
-  if (path.endsWith("/studio")) return "studio";
   if (path.endsWith("/audit")) return "audit";
   if (path.endsWith("/settings")) return "settings";
+  if (path.endsWith("/studio")) {
+    return new URLSearchParams(query).get("fixture") === "mock" ? "studio-mock" : "studio";
+  }
   if (path.endsWith("/codemirror")) return "codemirror";
   if (path.endsWith("/monaco")) return "monaco";
   if (path.endsWith("/universe")) return "universe";
@@ -58,7 +68,7 @@ function editorFromLocation(pathname: string, hash: string): EditorRoute {
 
 function Home({ prepHref }: { prepHref: string | null }) {
   return (
-    <main className="home">
+    <main id="main" tabIndex={-1} className="home">
       <header className="topbar" data-topbar="">
         <h1>Jarvis editor benchmark</h1>
       </header>
@@ -114,13 +124,37 @@ function locationSearch(): string {
   return window.location.hash.slice(queryAt);
 }
 
+const PAGE_TITLE: Record<EditorRoute, string> = {
+  home: "Jarvis editor benchmark",
+  board: "Board",
+  factory: "Factory",
+  control: "Control Room",
+  "control-mock": "Control Room",
+  "control-room": "Control Room",
+  studio: "Harness Studio",
+  "studio-mock": "Harness Studio",
+  registry: "Runtime registry",
+  lessons: "Lessons",
+  settings: "Project settings",
+  audit: "RBAC audit",
+  codemirror: "CodeMirror 6 benchmark",
+  monaco: "Monaco benchmark",
+  universe: "Universe",
+  brain: "Brain",
+};
+
 export function App() {
   const search = locationSearch();
   if (new URLSearchParams(search).get("probe") === "error-boundary") {
     throw new Error("probe: error boundary");
   }
-  const route = editorFromLocation(window.location.pathname, window.location.hash);
+  const route = editorFromLocation(window.location.pathname, window.location.hash, search);
   const lineCount = lineCountFromLocation(search);
+
+  useEffect(() => {
+    if (route === "codemirror" || route === "monaco") return;
+    document.title = PAGE_TITLE[route];
+  }, [route]);
   const project = new URLSearchParams(search).get("project") || "jarvis";
   const universeFlag = import.meta.env.VITE_JARVIS_UNIVERSE;
   const prepHref = universePrepHref(search, universeFlag);
@@ -145,8 +179,10 @@ export function App() {
     return <HarnessStudio search={search} />;
   }
 
+  const shellActive = route === "studio-mock" ? "studio" : route === "control-mock" ? "control" : route;
+
   return (
-    <AppShell active={route} project={project}>
+    <AppShell active={shellActive} project={project}>
       {route === "home" ? (
         <Home prepHref={prepHref} />
       ) : route === "lessons" ? (
@@ -159,6 +195,10 @@ export function App() {
         <AuditLogPage />
       ) : route === "settings" ? (
         <SettingsPage search={window.location.search} />
+      ) : route === "control-mock" ? (
+        <ControlPage search={search} />
+      ) : route === "studio-mock" ? (
+        <StudioPage search={search} />
       ) : (
         <Suspense fallback={<p className="status" data-loading="editor">Loading editor…</p>}>
           {route === "codemirror" ? (

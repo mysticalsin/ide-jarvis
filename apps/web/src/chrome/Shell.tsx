@@ -6,6 +6,7 @@ const WORK = [
   { id: "board", href: "/board", label: "Board" },
   { id: "control", href: "/control", label: "Control Room" },
   { id: "factory", href: "/factory", label: "Factory" },
+  { id: "studio", href: "/studio", label: "Studio" },
   { id: "registry", href: "/registry", label: "Runtime registry" },
   { id: "lessons", href: "/lessons", label: "Lessons" },
   { id: "audit", href: "/audit", label: "RBAC audit" },
@@ -19,7 +20,7 @@ const EDITORS = [
 ] as const;
 
 function modeHref(id: string, href: string, project: string): string {
-  if (id === "board" || id === "control" || id === "factory" || id === "lessons" || id === "settings") {
+  if (id === "board" || id === "control" || id === "factory" || id === "studio" || id === "lessons" || id === "settings") {
     return `${href}?project=${encodeURIComponent(project)}`;
   }
   return href;
@@ -66,6 +67,18 @@ export function AppShell({
 }) {
   return (
     <div className="app-shell" data-app-shell="">
+      <a
+        className="skip-link"
+        href="#main"
+        onClick={(event) => {
+          const target = document.getElementById("main");
+          if (!target) return;
+          event.preventDefault();
+          target.focus();
+        }}
+      >
+        Skip to content
+      </a>
       <nav className="rail" data-rail="" aria-label="Workspace">
         <div className="rail-brand">
           <span className="mark" aria-hidden="true" />

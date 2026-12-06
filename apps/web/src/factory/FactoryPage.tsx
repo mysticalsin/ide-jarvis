@@ -106,6 +106,7 @@ function CanvasPage({ search }: FactoryPageProps) {
             <span>Control Room</span>
             <MockBadge />
           </a>
+          <a href={`/studio?project=${encodeURIComponent(project)}`}>Studio</a>
         </nav>
         <p className="muted" data-project={project}>
           {project}
