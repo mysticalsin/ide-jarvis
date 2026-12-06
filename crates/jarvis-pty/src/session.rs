@@ -1,0 +1,426 @@
+//! Spawn and own PTY sessions.
+
+use std::collections::HashMap;
+use std::ffi::OsString;
+use std::io::{Read, Write};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{mpsc as std_mpsc, Arc, Mutex};
+use std::time::Duration;
+
+use bytes::Bytes;
+use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
+use tokio::sync::mpsc;
+
+use crate::scrollback::Scrollback;
+
+/// Identifier of one running (or finished) terminal.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct SessionId(String);
+
+impl SessionId {
+    pub fn new(id: impl Into<String>) -> Self {
+        Self(id.into())
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Display for SessionId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// Visible size of the terminal, in cells.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Size {
+    pub cols: u16,
+    pub rows: u16,
+}
+
+/// What to run inside a new PTY.
+///
+/// `env` is applied on top of the daemon's environment: each pair overrides
+/// one variable, and the rest (including `PATH`) is inherited so the program
+/// can be found. `cwd` is the child process working directory.
+#[derive(Debug, Clone)]
+pub struct SpawnRequest {
+    pub cwd: PathBuf,
+    pub env: Vec<(OsString, OsString)>,
+    pub program: OsString,
+    pub args: Vec<OsString>,
+    pub size: Size,
+}
+
+/// Failure from spawn, resize, write, or lookup.
+#[derive(Debug, Clone)]
+pub enum PtyError {
+    NotFound(SessionId),
+    Spawn(String),
+    Io(String),
+}
+
+impl std::fmt::Display for PtyError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            PtyError::NotFound(id) => write!(f, "no PTY session {id}"),
+            PtyError::Spawn(message) => write!(f, "spawn PTY: {message}"),
+            PtyError::Io(message) => write!(f, "PTY io: {message}"),
+        }
+    }
+}
+
+impl std::error::Error for PtyError {}
+
+/// Live bytes from one session.
+///
+/// Dropping the stream detaches this subscriber. The session keeps running.
+#[must_use = "read the output stream to receive PTY bytes"]
+pub struct OutputStream {
+    session: Arc<SessionInner>,
+    sub_id: Option<u64>,
+    rx: mpsc::Receiver<Bytes>,
+}
+
+impl OutputStream {
+    /// Next chunk written by the child. `None` once the child has exited and
+    /// every byte it wrote has been published.
+    pub async fn recv(&mut self) -> Option<Bytes> {
+        self.rx.recv().await
+    }
+}
+
+impl Drop for OutputStream {
+    fn drop(&mut self) {
+        if let Some(id) = self.sub_id.take() {
+            self.session.unsubscribe(id);
+        }
+    }
+}
+
+/// Registry of PTY sessions. Clone shares the same sessions.
+#[derive(Clone)]
+pub struct PtyManager {
+    inner: Arc<ManagerInner>,
+}
+
+struct ManagerInner {
+    next_id: AtomicU64,
+    sessions: Mutex<HashMap<String, OwnedSession>>,
+}
+
+struct OwnedSession {
+    /// Dropping this tells the reaper to stop the child.
+    _stop: std_mpsc::Sender<()>,
+    inner: Arc<SessionInner>,
+}
+
+pub(crate) struct SessionInner {
+    writer: Mutex<Box<dyn Write + Send>>,
+    master: Mutex<Box<dyn MasterPty + Send>>,
+    live: Mutex<Live>,
+    next_sub: AtomicU64,
+}
+
+struct Live {
+    scrollback: Scrollback,
+    subs: Vec<Sub>,
+    running: bool,
+}
+
+struct Sub {
+    id: u64,
+    tx: mpsc::Sender<Bytes>,
+}
+
+pub(crate) struct Attached {
+    pub(crate) replay: Bytes,
+    pub(crate) rx: mpsc::Receiver<Bytes>,
+    pub(crate) sub_id: Option<u64>,
+    pub(crate) session: Arc<SessionInner>,
+}
+
+/// Bounded so a slow client cannot queue the whole stream in the daemon.
+const SUBSCRIBER_CHUNKS: usize = 8;
+const READ_SIZE: usize = 64 * 1024;
+
+impl Default for PtyManager {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl PtyManager {
+    pub fn new() -> Self {
+        Self {
+            inner: Arc::new(ManagerInner {
+                next_id: AtomicU64::new(1),
+                sessions: Mutex::new(HashMap::new()),
+            }),
+        }
+    }
+
+    /// Open a PTY and start `program` in `cwd` with `env` applied.
+    /// The returned id is the key for resize, write, and the output stream.
+    pub fn spawn(&self, req: SpawnRequest) -> Result<SessionId, PtyError> {
+        if req.program.is_empty() {
+            return Err(PtyError::Spawn("program is empty".into()));
+        }
+        if req.cwd.as_os_str().is_empty() {
+            return Err(PtyError::Spawn("cwd is empty".into()));
+        }
+        if req.size.cols == 0 || req.size.rows == 0 {
+            return Err(PtyError::Spawn("cols and rows must be non-zero".into()));
+        }
+
+        let mut cmd = CommandBuilder::new(&req.program);
+        for arg in &req.args {
+            cmd.arg(arg);
+        }
+        cmd.cwd(&req.cwd);
+        for (key, value) in &req.env {
+            cmd.env(key, value);
+        }
+
+        let pty = native_pty_system();
+        let pair = pty
+            .openpty(PtySize {
+                rows: req.size.rows,
+                cols: req.size.cols,
+                pixel_width: 0,
+                pixel_height: 0,
+            })
+            .map_err(spawn_err)?;
+        let reader = pair.master.try_clone_reader().map_err(spawn_err)?;
+        let writer = pair.master.take_writer().map_err(spawn_err)?;
+        let mut child = pair.slave.spawn_command(cmd).map_err(spawn_err)?;
+        // The child has its own slave descriptors. Drop the parent's copy.
+        drop(pair.slave);
+
+        let id_num = self.inner.next_id.fetch_add(1, Ordering::Relaxed);
+        let id = SessionId(id_num.to_string());
+        let (stop_tx, stop_rx) = std_mpsc::channel();
+        let inner = Arc::new(SessionInner {
+            writer: Mutex::new(writer),
+            master: Mutex::new(pair.master),
+            live: Mutex::new(Live {
+                scrollback: Scrollback::new(),
+                subs: Vec::new(),
+                running: true,
+            }),
+            next_sub: AtomicU64::new(1),
+        });
+
+        let reader_session = Arc::clone(&inner);
+        if let Err(err) = std::thread::Builder::new()
+            .name(format!("jarvis-pty-read-{}", id.as_str()))
+            .spawn(move || read_loop(reader, reader_session))
+        {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(PtyError::Io(err.to_string()));
+        }
+
+        let mut killer = child.clone_killer();
+        if let Err(err) = std::thread::Builder::new()
+            .name(format!("jarvis-pty-reap-{}", id.as_str()))
+            .spawn(move || supervise(child, stop_rx))
+        {
+            let _ = killer.kill();
+            return Err(PtyError::Io(err.to_string()));
+        }
+
+        self.inner.sessions.lock().expect("sessions").insert(
+            id.0.clone(),
+            OwnedSession {
+                _stop: stop_tx,
+                inner,
+            },
+        );
+        Ok(id)
+    }
+
+    pub fn resize(&self, id: &SessionId, size: Size) -> Result<(), PtyError> {
+        if size.cols == 0 || size.rows == 0 {
+            return Err(PtyError::Spawn("cols and rows must be non-zero".into()));
+        }
+        self.session(id)?.resize(size)
+    }
+
+    pub fn write(&self, id: &SessionId, data: &[u8]) -> Result<(), PtyError> {
+        self.session(id)?.write_all(data)
+    }
+
+    /// Live output for `id`. Bytes written before this call stay in scrollback
+    /// and are delivered on WebSocket attach, not on this stream.
+    pub fn output_stream(&self, id: &SessionId) -> Result<OutputStream, PtyError> {
+        let session = self.session(id)?;
+        let attached = session.attach(false);
+        Ok(OutputStream {
+            session,
+            sub_id: attached.sub_id,
+            rx: attached.rx,
+        })
+    }
+
+    /// `true` until the reader has seen EOF from the PTY.
+    pub fn is_running(&self, id: &SessionId) -> Result<bool, PtyError> {
+        Ok(self.session(id)?.is_running())
+    }
+
+    pub(crate) fn attach(&self, id: &str) -> Result<Attached, PtyError> {
+        let session = self.session(&SessionId::new(id))?;
+        Ok(session.attach(true))
+    }
+
+    fn session(&self, id: &SessionId) -> Result<Arc<SessionInner>, PtyError> {
+        self.inner
+            .sessions
+            .lock()
+            .expect("sessions")
+            .get(id.as_str())
+            .map(|owned| Arc::clone(&owned.inner))
+            .ok_or_else(|| PtyError::NotFound(id.clone()))
+    }
+}
+
+impl SessionInner {
+    pub(crate) fn resize(&self, size: Size) -> Result<(), PtyError> {
+        self.master
+            .lock()
+            .expect("master")
+            .resize(PtySize {
+                rows: size.rows,
+                cols: size.cols,
+                pixel_width: 0,
+                pixel_height: 0,
+            })
+            .map_err(spawn_err)
+    }
+
+    pub(crate) fn write_all(&self, data: &[u8]) -> Result<(), PtyError> {
+        let mut writer = self.writer.lock().expect("writer");
+        writer.write_all(data).map_err(io_err)?;
+        writer.flush().map_err(io_err)?;
+        Ok(())
+    }
+
+    fn is_running(&self) -> bool {
+        self.live.lock().expect("live").running
+    }
+
+    fn attach(self: &Arc<Self>, with_replay: bool) -> Attached {
+        let mut live = self.live.lock().expect("live");
+        let replay = if with_replay {
+            live.scrollback.snapshot()
+        } else {
+            Bytes::new()
+        };
+        let (tx, rx) = mpsc::channel(SUBSCRIBER_CHUNKS);
+        let sub_id = if live.running {
+            let id = self.next_sub.fetch_add(1, Ordering::Relaxed);
+            live.subs.push(Sub { id, tx });
+            Some(id)
+        } else {
+            drop(tx);
+            None
+        };
+        drop(live);
+        Attached {
+            replay,
+            rx,
+            sub_id,
+            session: Arc::clone(self),
+        }
+    }
+
+    pub(crate) fn unsubscribe(&self, id: u64) {
+        self.live
+            .lock()
+            .expect("live")
+            .subs
+            .retain(|sub| sub.id != id);
+    }
+
+    fn publish(&self, chunk: Bytes) {
+        let senders = {
+            let mut live = self.live.lock().expect("live");
+            live.scrollback.push(Bytes::clone(&chunk));
+            live.subs
+                .iter()
+                .map(|sub| sub.tx.clone())
+                .collect::<Vec<_>>()
+        };
+        let Some((last, rest)) = senders.split_last() else {
+            return;
+        };
+        let mut failed = false;
+        for tx in rest {
+            if tx.blocking_send(Bytes::clone(&chunk)).is_err() {
+                failed = true;
+            }
+        }
+        if last.blocking_send(chunk).is_err() {
+            failed = true;
+        }
+        if failed {
+            self.drop_closed();
+        }
+    }
+
+    fn drop_closed(&self) {
+        self.live
+            .lock()
+            .expect("live")
+            .subs
+            .retain(|sub| !sub.tx.is_closed());
+    }
+
+    fn mark_eof(&self) {
+        let mut live = self.live.lock().expect("live");
+        live.running = false;
+        live.subs.clear();
+    }
+}
+
+fn read_loop(mut reader: Box<dyn Read + Send>, session: Arc<SessionInner>) {
+    let mut buf = vec![0u8; READ_SIZE];
+    loop {
+        match reader.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => session.publish(Bytes::copy_from_slice(&buf[..n])),
+            Err(err) if err.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => break,
+        }
+    }
+    session.mark_eof();
+}
+
+fn supervise(mut child: Box<dyn Child + Send + Sync>, stop: std_mpsc::Receiver<()>) {
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => return,
+            Ok(None) => {}
+            Err(_) => return,
+        }
+        match stop.recv_timeout(Duration::from_millis(50)) {
+            Ok(()) | Err(std_mpsc::RecvTimeoutError::Disconnected) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return;
+            }
+            Err(std_mpsc::RecvTimeoutError::Timeout) => continue,
+        }
+    }
+}
+
+fn spawn_err(err: impl ToString) -> PtyError {
+    PtyError::Spawn(err.to_string())
+}
+
+fn io_err(err: impl ToString) -> PtyError {
+    PtyError::Io(err.to_string())
+}

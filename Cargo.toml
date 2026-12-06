@@ -4,6 +4,7 @@ members = [
     "crates/jarvis-events",
     "crates/jarvis-board",
     "crates/jarvis-store",
+    "crates/jarvis-pty",
     "crates/jarvisctl",
     "crates/jarvis-workspace",
 ]
