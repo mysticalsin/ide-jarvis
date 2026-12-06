@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { cardTone, fleetRoster, laneCount, longestWaitMs } from "./fleet";
 import {
   familyLabel,
   formatBoardLines,
@@ -49,6 +50,145 @@ function ReviewButton({
     >
       Request review
     </button>
+  );
+}
+
+function focusLane(lane: string) {
+  document.querySelector(`[data-lane="${lane}"]`)?.scrollIntoView({ inline: "center", block: "nearest" });
+}
+
+function FleetStrip({
+  board,
+  agents,
+  nowMs,
+}: {
+  board: BoardResponse;
+  agents: RegisteredAgent[];
+  nowMs: number;
+}) {
+  const needs = laneCount(board, "needs_you");
+  const working = laneCount(board, "working");
+  const review = laneCount(board, "review");
+  const ready = laneCount(board, "ready_to_merge");
+  const needsCards = board.lanes.find((column) => column.lane === "needs_you")?.cards ?? [];
+  const longest = longestWaitMs(needsCards, nowMs);
+  const roster = fleetRoster(board, agents);
+  const active = [
+    ["needs_you", needs, "Needs you"],
+    ["working", working, "Working"],
+    ["review", review, "In review"],
+    ["ready_to_merge", ready, "Ready to merge"],
+  ] as const;
+
+  return (
+    <div className="fleet" data-fleet="">
+      {active.map(([lane, count, label]) => {
+        const wait = lane === "needs_you" && longest != null ? ` · ${formatMs(longest)}` : "";
+        return (
+          <button
+            key={lane}
+            type="button"
+            className={lane === "needs_you" && count > 0 ? "pill pill-wait" : "pill"}
+            data-fleet-lane={lane}
+            data-fleet-needs={lane === "needs_you" ? needs : undefined}
+            data-fleet-working={lane === "working" ? working : undefined}
+            data-fleet-longest={lane === "needs_you" ? (longest == null ? "" : formatMs(longest)) : undefined}
+            onClick={() => focusLane(lane)}
+          >
+            {label} {count}
+            {wait}
+          </button>
+        );
+      })}
+      <p className="roster" data-fleet-agents={roster.map((agent) => agent.id).join(",")}>
+        {roster.length === 0 ? "No agents" : null}
+        {roster.map((agent) => (
+          <span key={agent.id} data-fleet-agent={agent.id} data-fleet-family={agent.family} data-fleet-state={agent.lane}>
+            {agent.id}
+            <span>{agent.family === "—" ? "" : ` ${agent.family}`}</span>
+          </span>
+        ))}
+      </p>
+    </div>
+  );
+}
+
+function BoardCard({
+  card,
+  lane,
+  nowMs,
+  streamed,
+  onOpen,
+  children,
+}: {
+  card: Card;
+  lane: string;
+  nowMs: number;
+  streamed: string | undefined;
+  onOpen: (cardId: string) => void;
+  children?: ReactNode;
+}) {
+  const etaLane = lane === "working" || lane === "review" || lane === "qa";
+  const eta = card.eta
+    ? `p50 ${formatMs(card.eta.p50_ms)} p80 ${formatMs(card.eta.p80_ms)}`
+    : "not enough history";
+  const etaTitle = !etaLane
+    ? undefined
+    : card.eta
+      ? `${card.eta.samples} samples. Waiting-on-you time is excluded.`
+      : "not enough history. Waiting-on-you time is excluded.";
+  const message = lastMessage(card, streamed);
+  const waited = formatMs(inLaneMs(card, nowMs));
+  const tone = cardTone(lane, card);
+  const family = familyLabel(card.author_family);
+  const metaParts = [card.agent_id, family === "—" ? null : family, card.branch].filter(
+    (part): part is string => Boolean(part),
+  );
+  return (
+    <article className="card" data-card-id={card.id} data-tone={tone} onClickCapture={() => onOpen(card.id)}>
+      <div className="card-head">
+        <h3 data-title={card.title}>{card.title}</h3>
+        <span className="wait-badge" data-in-lane={waited} data-wait={waited}>
+          {waited}
+        </span>
+      </div>
+      {lane === "needs_you" ? (
+        <p className="ask" data-needs-request="" data-last-message={message}>
+          <span className="ask-label">Waiting</span>
+          {message}
+        </p>
+      ) : message === "—" ? (
+        <span className="sr-only" data-last-message={message}>
+          {message}
+        </span>
+      ) : (
+        <p className="last" data-last-message={message}>
+          {message}
+        </p>
+      )}
+      <p
+        className="meta"
+        data-meta=""
+        data-agent={card.agent_id ?? ""}
+        data-family={family}
+        data-branch={card.branch ?? ""}
+      >
+        {metaParts.join(" · ")}
+      </p>
+      {card.blocked ? <p data-blocked={card.blocked}>{card.blocked}</p> : null}
+      <div className="chips">
+        <span
+          data-gate-failures={card.gate_failures}
+          className={card.gate_failures > 0 ? "chip chip-fail" : "sr-only"}
+        >
+          {card.gate_failures > 0 ? `${card.gate_failures} gate failures` : card.gate_failures}
+        </span>
+        <span data-eta={eta} title={etaTitle} className={etaLane ? "chip" : "sr-only"}>
+          {eta}
+        </span>
+      </div>
+      {children}
+    </article>
   );
 }
 
@@ -264,20 +404,18 @@ export function BoardPage({ search }: BoardPageProps) {
       <header className="board-bar">
         <a href="/">Jarvis</a>
         <h1>Board</h1>
-        <p data-factory-status={board?.factory_status ?? "factory not connected"}>
+        <p className="factory" data-factory-status={board?.factory_status ?? "factory not connected"}>
           {board?.factory_status ?? "factory not connected"}
         </p>
         <button type="button" data-audit-toggle="" onClick={() => setAuditOpen((open) => !open)}>
           Audit
         </button>
-        <p
-          className="muted"
-          data-stream={stream}
-          data-stream-count={streamCount}
-          data-agents={agents.length}
-        >
-          {project} · event stream {stream}
+        <p className="stream" data-stream={stream} data-stream-count={streamCount} data-agents={agents.length}>
+          {project} · {stream === "open" ? "live" : stream}
         </p>
+        <span className="hint">
+          <kbd>n</kbd> idea
+        </span>
       </header>
       {error ? <p className="status">{error}</p> : null}
       {commandError ? <p data-command-error="">{commandError}</p> : null}
@@ -313,52 +451,39 @@ export function BoardPage({ search }: BoardPageProps) {
       ) : null}
       {board ? (
         <>
+        <div className={selected ? "board-body has-inspector" : "board-body"}>
+          <div className="board-main">
+          <FleetStrip board={board} agents={agents} nowMs={nowMs} />
           <div className="lanes">
-            {board.lanes.map((column) => (
+            {board.lanes.map((column) => {
+              const longest = column.lane === "needs_you" ? longestWaitMs(column.cards, nowMs) : null;
+              return (
               <section
                 key={column.lane}
                 className={column.lane === "needs_you" ? "lane lane-needs" : "lane"}
                 data-lane={column.lane}
+                data-collapsed={column.cards.length === 0 ? "yes" : "no"}
               >
                 <h2>
-                  {LANE_LABEL[column.lane] ?? column.lane}
+                  <span>{LANE_LABEL[column.lane] ?? column.lane}</span>
                   <span>{column.cards.length}</span>
+                  {longest != null ? (
+                    <span className="lane-wait" data-longest-wait={formatMs(longest)}>
+                      longest {formatMs(longest)}
+                    </span>
+                  ) : null}
                 </h2>
+                <div className="lane-cards">
                 {column.cards.map((card) => {
-                  const etaLane =
-                    column.lane === "working" || column.lane === "review" || column.lane === "qa";
-                  const eta = card.eta
-                    ? `p50 ${formatMs(card.eta.p50_ms)} p80 ${formatMs(card.eta.p80_ms)}`
-                    : "not enough history";
-                  const etaTitle = !etaLane
-                    ? undefined
-                    : card.eta
-                      ? `${card.eta.samples} samples. Waiting-on-you time is excluded.`
-                      : "not enough history. Waiting-on-you time is excluded.";
                   return (
-                    <article
+                    <BoardCard
                       key={card.id}
-                      className="card"
-                      data-card-id={card.id}
-                      onClick={() => setSelected(card.id)}
+                      card={card}
+                      lane={column.lane}
+                      nowMs={nowMs}
+                      streamed={streamed[card.id]}
+                      onOpen={setSelected}
                     >
-                      <h3 data-title={card.title}>{card.title}</h3>
-                      <p data-agent={card.agent_id ?? ""}>Agent {card.agent_id ?? "—"}</p>
-                      <p data-family={familyLabel(card.author_family)}>
-                        Family {familyLabel(card.author_family)}
-                      </p>
-                      <p data-branch={card.branch ?? ""}>Branch {card.branch ?? "—"}</p>
-                      <p data-in-lane={formatMs(inLaneMs(card, nowMs))}>
-                        Time in lane {formatMs(inLaneMs(card, nowMs))}
-                      </p>
-                      <p data-last-message={lastMessage(card, streamed[card.id])}>
-                        Last message {lastMessage(card, streamed[card.id])}
-                      </p>
-                      <p data-gate-failures={card.gate_failures}>Gate failures {card.gate_failures}</p>
-                      <p data-eta={eta} title={etaTitle}>
-                        ETA {eta}
-                      </p>
-                      {card.blocked ? <p data-blocked={card.blocked}>{card.blocked}</p> : null}
                       {column.lane === "review" ? (
                         <ReviewButton
                           card={card}
@@ -473,12 +598,24 @@ export function BoardPage({ search }: BoardPageProps) {
                           </button>
                         ) : null}
                       </div>
-                    </article>
+                    </BoardCard>
                   );
                 })}
+                </div>
               </section>
-            ))}
+              );
+            })}
           </div>
+          </div>
+          {selected ? (
+            <Inspector
+              cardId={selected}
+              project={project}
+              streamBase={streamBase}
+              onClose={() => setSelected(null)}
+            />
+          ) : null}
+        </div>
           {auditOpen ? (
             <aside className="audit" data-audit="open">
               <h2>Audit</h2>
@@ -495,17 +632,12 @@ export function BoardPage({ search }: BoardPageProps) {
               ))}
             </aside>
           ) : null}
-          {selected ? (
-            <Inspector
-              cardId={selected}
-              project={project}
-              streamBase={streamBase}
-              onClose={() => setSelected(null)}
-            />
-          ) : null}
-          <pre className="board-lines" data-board-lines="">
-            {lines}
-          </pre>
+          <details className="projection">
+            <summary>Projection</summary>
+            <pre className="board-lines" data-board-lines="">
+              {lines}
+            </pre>
+          </details>
         </>
       ) : null}
     </main>
