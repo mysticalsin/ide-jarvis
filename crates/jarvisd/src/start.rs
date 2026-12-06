@@ -169,7 +169,10 @@ async fn start_card(UrlPath(card_id): UrlPath<String>, Json(body): Json<StartBod
         size: Size { cols: 80, rows: 24 },
         owner: SessionOwner::Agent,
     }) {
-        Ok(id) => id,
+        Ok(id) => {
+            crate::sessions::remember(&card_id, id.as_str());
+            id
+        }
         Err(err) => {
             return json_status(
                 StatusCode::INTERNAL_SERVER_ERROR,

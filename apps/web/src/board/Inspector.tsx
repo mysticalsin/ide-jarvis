@@ -1,0 +1,156 @@
+import { useEffect, useRef, useState } from "react";
+import { Terminal } from "@xterm/xterm";
+import "@xterm/xterm/css/xterm.css";
+
+interface InspectorEvent {
+  id: string;
+  ts_ms: number;
+  seq: number;
+  kind: { type: string };
+}
+
+interface InspectorBody {
+  card_id: string;
+  terminal_id: string | null;
+  workspace: { path: string; branch: string; base_commit: string } | null;
+  events: InspectorEvent[];
+}
+
+type Tab = "terminal" | "diff" | "timeline";
+
+export function Inspector({
+  cardId,
+  project,
+  streamBase,
+  onClose,
+}: {
+  cardId: string;
+  project: string;
+  streamBase: string | null;
+  onClose: () => void;
+}) {
+  const [tab, setTab] = useState<Tab>("terminal");
+  const [body, setBody] = useState<InspectorBody | null>(null);
+  const [diff, setDiff] = useState<string>("");
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const response = await fetch(
+        `/v1/cards/${encodeURIComponent(cardId)}/inspector?project_id=${encodeURIComponent(project)}&t=${Date.now()}`,
+        { cache: "no-store" },
+      );
+      const payload = (await response.json()) as InspectorBody;
+      if (!cancelled) setBody(payload);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [cardId, project]);
+
+  useEffect(() => {
+    if (tab !== "diff" || !body?.workspace) return;
+    let cancelled = false;
+    const load = async () => {
+      const response = await fetch(
+        `/v1/cards/${encodeURIComponent(cardId)}/diff?project_id=${encodeURIComponent(project)}&t=${Date.now()}`,
+        { cache: "no-store" },
+      );
+      const payload = (await response.json()) as { diff?: string; error?: string };
+      if (!cancelled) setDiff(payload.diff ?? payload.error ?? "");
+    };
+    void load();
+    const timer = window.setInterval(() => void load(), 400);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [tab, body?.workspace, cardId, project]);
+
+  const workspace = body?.workspace ?? null;
+
+  return (
+    <aside className="inspector" data-inspector={cardId}>
+      <header>
+        <h2>{cardId}</h2>
+        <button type="button" onClick={onClose}>
+          Close
+        </button>
+      </header>
+      <div className="tabs">
+        {(["terminal", "diff", "timeline"] as const).map((name) => (
+          <button key={name} type="button" data-tab={name} aria-pressed={tab === name} onClick={() => setTab(name)}>
+            {name === "terminal" ? "Terminal" : name === "diff" ? "Diff" : "Timeline"}
+          </button>
+        ))}
+      </div>
+      {error ? <p className="status">{error}</p> : null}
+      {tab === "terminal" ? (
+        workspace && body?.terminal_id ? (
+          <LiveTerminal terminalId={body.terminal_id} streamBase={streamBase} onError={setError} />
+        ) : (
+          <p data-empty="terminal">no workspace yet</p>
+        )
+      ) : null}
+      {tab === "diff" ? (
+        workspace ? (
+          <pre data-diff="">{diff}</pre>
+        ) : (
+          <p data-empty="diff">no workspace yet</p>
+        )
+      ) : null}
+      {tab === "timeline" ? (
+        <ol data-timeline="">
+          {(body?.events ?? []).map((event) => (
+            <li key={event.id}>
+              {event.ts_ms} {event.kind.type}
+            </li>
+          ))}
+        </ol>
+      ) : null}
+    </aside>
+  );
+}
+
+function LiveTerminal({
+  terminalId,
+  streamBase,
+  onError,
+}: {
+  terminalId: string;
+  streamBase: string | null;
+  onError: (message: string) => void;
+}) {
+  const host = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const node = host.current;
+    if (!node) return;
+    const term = new Terminal({
+      fontSize: 13,
+      theme: { background: "#050508", foreground: "#e6ebf0" },
+    });
+    term.open(node);
+    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    const base = streamBase
+      ? streamBase.replace(/\/$/, "")
+      : `${protocol}//${window.location.host}`;
+    const socket = new WebSocket(`${base}/v1/terminals/${encodeURIComponent(terminalId)}/attach`);
+    socket.binaryType = "arraybuffer";
+    socket.onmessage = (message) => {
+      if (message.data instanceof ArrayBuffer) term.write(new Uint8Array(message.data));
+    };
+    socket.onerror = () => onError("terminal attach failed");
+    const subscription = term.onData((data) => {
+      if (socket.readyState === WebSocket.OPEN) socket.send(data);
+    });
+    return () => {
+      subscription.dispose();
+      socket.close();
+      term.dispose();
+    };
+  }, [terminalId, streamBase, onError]);
+
+  return <div className="terminal-host" ref={host} data-terminal={terminalId} />;
+}

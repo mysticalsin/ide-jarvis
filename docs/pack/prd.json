@@ -233,8 +233,8 @@
         "Verify in the browser: type in the inspector terminal and see it echo; diff updates after the agent writes a file"
       ],
       "priority": 16,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified by Composer (composer-2.5) at b7aa85e645f5f30f639f0cf5c50a6e2e82ad50f5"
     },
     {
       "id": "US-017",

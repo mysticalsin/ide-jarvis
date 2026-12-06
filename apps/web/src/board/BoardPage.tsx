@@ -8,6 +8,7 @@ import {
   lastMessage,
   reasonLabel,
 } from "./format";
+import { Inspector } from "./Inspector";
 import type { BoardResponse, Card } from "./types";
 
 interface RegisteredAgent {
@@ -70,6 +71,7 @@ export function BoardPage({ search }: BoardPageProps) {
   const [streamed, setStreamed] = useState<Record<string, string>>({});
   const [agents, setAgents] = useState<RegisteredAgent[]>([]);
   const [auditOpen, setAuditOpen] = useState(false);
+  const [selected, setSelected] = useState<string | null>(null);
 
   const requestId = useRef(0);
   const reload = useCallback(async () => {
@@ -214,7 +216,12 @@ export function BoardPage({ search }: BoardPageProps) {
                       ? `${card.eta.samples} samples. Waiting-on-you time is excluded.`
                       : "not enough history. Waiting-on-you time is excluded.";
                   return (
-                    <article key={card.id} className="card" data-card-id={card.id}>
+                    <article
+                      key={card.id}
+                      className="card"
+                      data-card-id={card.id}
+                      onClick={() => setSelected(card.id)}
+                    >
                       <h3 data-title={card.title}>{card.title}</h3>
                       <p data-agent={card.agent_id ?? ""}>Agent {card.agent_id ?? "—"}</p>
                       <p data-family={familyLabel(card.author_family)}>
@@ -259,6 +266,14 @@ export function BoardPage({ search }: BoardPageProps) {
                 </p>
               ))}
             </aside>
+          ) : null}
+          {selected ? (
+            <Inspector
+              cardId={selected}
+              project={project}
+              streamBase={streamBase}
+              onClose={() => setSelected(null)}
+            />
           ) : null}
           <pre className="board-lines" data-board-lines="">
             {lines}
