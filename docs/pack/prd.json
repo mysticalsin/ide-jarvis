@@ -344,8 +344,8 @@
         "Typecheck passes"
       ],
       "priority": 24,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified by Composer (composer-2.5) at 3c0efa16119a51a344569b69360d83c25cded997"
     },
     {
       "id": "US-025",
