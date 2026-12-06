@@ -1,10 +1,12 @@
 //! `jarvisd` — localhost Jarvis daemon.
 //!
 //! Binds `127.0.0.1:7341` unless `--port` is set. `GET /v1/health` returns
-//! the crate version. If the port is already taken, the process exits 2 and
-//! prints `port <port> in use`.
+//! the crate version. The event log lives under `--data-dir` (a per-process
+//! temp directory when the flag is omitted). If the port is already taken,
+//! the process exits 2 and prints `port <port> in use`.
 
 use std::io::ErrorKind;
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use tokio::net::TcpListener;
@@ -26,9 +28,11 @@ struct Failure {
 }
 
 async fn run() -> Result<(), Failure> {
-    let port =
-        parse_port(std::env::args().skip(1)).map_err(|message| Failure { code: 2, message })?;
-    let addr = jarvisd::listen_addr(port);
+    let args =
+        parse_args(std::env::args().skip(1)).map_err(|message| Failure { code: 2, message })?;
+    let data_dir = args.data_dir.unwrap_or_else(default_data_dir);
+    jarvisd::init(data_dir).map_err(|message| Failure { code: 1, message })?;
+    let addr = jarvisd::listen_addr(args.port);
     let listener = match TcpListener::bind(addr).await {
         Ok(listener) => listener,
         Err(err) if err.kind() == ErrorKind::AddrInUse => {
@@ -54,13 +58,20 @@ async fn run() -> Result<(), Failure> {
         })
 }
 
+struct Args {
+    port: Option<u16>,
+    data_dir: Option<PathBuf>,
+}
+
 /// `None` means the default port. `--port <n>` and `--port=<n>` override it.
-fn parse_port<I, S>(args: I) -> Result<Option<u16>, String>
+/// `--data-dir <path>` selects the event log directory.
+fn parse_args<I, S>(args: I) -> Result<Args, String>
 where
     I: IntoIterator<Item = S>,
     S: AsRef<str>,
 {
-    let mut chosen: Option<u16> = None;
+    let mut port: Option<u16> = None;
+    let mut data_dir: Option<PathBuf> = None;
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         let arg = arg.as_ref();
@@ -68,14 +79,32 @@ where
             let Some(value) = args.next() else {
                 return Err("missing value for --port".to_owned());
             };
-            chosen = Some(parse_port_value(value.as_ref())?);
+            port = Some(parse_port_value(value.as_ref())?);
         } else if let Some(value) = arg.strip_prefix("--port=") {
-            chosen = Some(parse_port_value(value)?);
+            port = Some(parse_port_value(value)?);
+        } else if arg == "--data-dir" {
+            let Some(value) = args.next() else {
+                return Err("missing value for --data-dir".to_owned());
+            };
+            data_dir = Some(parse_data_dir(value.as_ref())?);
+        } else if let Some(value) = arg.strip_prefix("--data-dir=") {
+            data_dir = Some(parse_data_dir(value)?);
         } else {
             return Err(format!("unknown argument: {arg}"));
         }
     }
-    Ok(chosen)
+    Ok(Args { port, data_dir })
+}
+
+fn parse_data_dir(value: &str) -> Result<PathBuf, String> {
+    if value.is_empty() {
+        return Err("missing value for --data-dir".to_owned());
+    }
+    Ok(PathBuf::from(value))
+}
+
+fn default_data_dir() -> PathBuf {
+    std::env::temp_dir().join(format!("jarvisd-{}", std::process::id()))
 }
 
 fn parse_port_value(value: &str) -> Result<u16, String> {

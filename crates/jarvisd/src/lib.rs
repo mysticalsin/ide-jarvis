@@ -5,6 +5,7 @@
 
 use std::net::{Ipv4Addr, SocketAddr};
 
+mod board_route;
 mod events;
 
 use axum::body::Body;
@@ -12,6 +13,8 @@ use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::Response;
 use axum::routing::get;
 use axum::Router;
+
+pub use board_route::init;
 
 /// Default TCP port when `--port` is omitted.
 pub const DEFAULT_PORT: u16 = 7341;
@@ -21,11 +24,12 @@ pub fn listen_addr(port: Option<u16>) -> SocketAddr {
     SocketAddr::from((Ipv4Addr::LOCALHOST, port.unwrap_or(DEFAULT_PORT)))
 }
 
-/// Routes served by the daemon: health, plus the event API.
+/// Routes served by the daemon: health, the event API, and the board projection.
 pub fn router() -> Router {
     Router::new()
         .route("/v1/health", get(health))
         .merge(events::router())
+        .merge(board_route::router())
 }
 
 async fn health() -> Response {

@@ -14,6 +14,7 @@ publish = false
 axum = { version = "=0.8.9", features = ["ws"] }
 tokio = { version = "=1.54.1", features = ["macros", "net", "rt-multi-thread", "sync"] }
 futures-util = "=0.3.34"
+serde.workspace = true
 serde_json.workspace = true
 jarvis-events = { path = "../jarvis-events" }
 jarvis-board = { path = "../jarvis-board" }
@@ -26,5 +27,6 @@ tokio = { version = "=1.54.1", features = ["macros", "net", "rt-multi-thread", "
 tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["connect"] }
 futures-util = "=0.3.34"
 jarvis-events = { path = "../jarvis-events" }
+jarvis-board = { path = "../jarvis-board" }
 jarvis-store = { path = "../jarvis-store" }
 serde_json.workspace = true
