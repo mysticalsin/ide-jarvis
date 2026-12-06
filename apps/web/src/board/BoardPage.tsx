@@ -10,6 +10,7 @@ import {
   lastMessage,
   reasonLabel,
 } from "./format";
+import { EmptyState } from "../empty/EmptyState";
 import { Inspector } from "./Inspector";
 import { LessonHook } from "../lessons/LessonHook";
 import { FactoryMergePanel, MergePanel, SignalRow } from "./MergeIntel";
@@ -469,6 +470,7 @@ export function BoardPage({ search }: BoardPageProps) {
         <a href={`/factory?project=${encodeURIComponent(project)}`}>Factory</a>
         <a href="/control-room">Control Room</a>
         <LessonHook project={project} />
+        <a href={`/studio?project=${encodeURIComponent(project)}`}>Studio</a>
         <p className="status-pill" data-factory-status={factoryLabel}>
           {factoryLabel}
         </p>
@@ -539,10 +541,17 @@ export function BoardPage({ search }: BoardPageProps) {
               tickets={board.factory_tickets ?? []}
               cards={cards}
             />
-            {board.lanes.every((column) => column.cards.length === 0) ? (
-              <p className="empty-banner" data-empty="board">
-                No cards yet. Press N to capture an idea.
-              </p>
+            {cards.length === 0 ? (
+              <EmptyState
+                surface="board"
+                title="No cards"
+                detail="The board is a projection of the event log. Capture an idea to open the first card."
+                action={
+                  <button type="button" data-empty-action="idea" onClick={() => setIdeaOpen(true)}>
+                    New idea
+                  </button>
+                }
+              />
             ) : null}
             <div className="lanes">
             {board.lanes.map((column) => {
@@ -553,7 +562,6 @@ export function BoardPage({ search }: BoardPageProps) {
                 className={column.lane === "needs_you" ? "lane lane-needs" : "lane"}
                 data-lane={column.lane}
                 data-collapsed={column.cards.length === 0 ? "yes" : "no"}
-                data-empty={column.cards.length === 0 ? "lane" : undefined}
                 title={column.cards.length === 0 ? "No cards" : undefined}
               >
                 <h2>
@@ -565,6 +573,11 @@ export function BoardPage({ search }: BoardPageProps) {
                     </em>
                   ) : null}
                 </h2>
+                {column.cards.length === 0 ? (
+                  <p className="lane-empty" data-empty="lane" data-lane-empty={column.lane}>
+                    No cards
+                  </p>
+                ) : null}
                 <div className="lane-cards">
                 {column.cards.map((card) => (
                     <BoardCard

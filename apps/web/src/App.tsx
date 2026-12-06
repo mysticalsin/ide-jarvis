@@ -42,11 +42,11 @@ function editorFromLocation(pathname: string, hash: string): EditorRoute {
   const path = raw.split("?")[0].replace(/\/+$/, "") || "/";
   if (path.endsWith("/control-room")) return "control-room";
   if (path.endsWith("/control")) return "control";
+  if (path.endsWith("/studio")) return "studio";
   if (path.endsWith("/board")) return "board";
   if (path.endsWith("/factory")) return "factory";
   if (path.endsWith("/registry")) return "registry";
   if (path.endsWith("/lessons")) return "lessons";
-  if (path.endsWith("/studio")) return "studio";
   if (path.endsWith("/audit")) return "audit";
   if (path.endsWith("/settings")) return "settings";
   if (path.endsWith("/codemirror")) return "codemirror";

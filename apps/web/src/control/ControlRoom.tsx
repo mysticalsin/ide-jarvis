@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ControlRoomPage } from "./ControlRoomPage";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
+import { EmptyState } from "../empty/EmptyState";
 
 interface TerminalSession {
   id: string;
@@ -33,6 +34,8 @@ export function ControlRoom({ search }: { search: string }) {
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<ScrollHit[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [searched, setSearched] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -47,9 +50,13 @@ export function ControlRoom({ search }: { search: string }) {
         if (!cancelled) {
           setTerminals(payload.terminals ?? []);
           setError(null);
+          setLoaded(true);
         }
       } catch {
-        if (!cancelled) setError("terminal list failed");
+        if (!cancelled) {
+          setError("terminal list failed");
+          setLoaded(true);
+        }
       }
     };
     void load();
@@ -90,6 +97,7 @@ export function ControlRoom({ search }: { search: string }) {
     const needle = query.trim();
     if (!selected || needle === "") {
       setHits([]);
+      setSearched("");
       return;
     }
     let cancelled = false;
@@ -101,7 +109,10 @@ export function ControlRoom({ search }: { search: string }) {
         );
         if (!response.ok) return;
         const payload = (await response.json()) as { hits?: ScrollHit[] };
-        if (!cancelled) setHits(payload.hits ?? []);
+        if (!cancelled) {
+          setHits(payload.hits ?? []);
+          setSearched(needle);
+        }
       })();
     }, 120);
     return () => {
@@ -116,6 +127,7 @@ export function ControlRoom({ search }: { search: string }) {
         <a href="/">Jarvis</a>
         <h1>Control Room</h1>
         <a href="/board">Board</a>
+        <a href="/studio">Studio</a>
         <p className="muted" data-terminal-count={terminals.length}>
           {terminals.length} terminals
         </p>
@@ -123,6 +135,13 @@ export function ControlRoom({ search }: { search: string }) {
       {error ? <p className="status">{error}</p> : null}
       <div className="control-layout">
         <nav className="terminal-rail" data-terminal-rail aria-label="Terminals">
+          {loaded && !error && terminals.length === 0 ? (
+            <EmptyState
+              surface="rail"
+              title="No sessions"
+              detail="Open a card terminal and the session is listed here."
+            />
+          ) : null}
           {terminals.map((session) => (
             <button
               key={session.id}
@@ -138,7 +157,13 @@ export function ControlRoom({ search }: { search: string }) {
           ))}
         </nav>
         <section className="terminal-wall" data-terminal-wall>
-          {terminals.length === 0 ? <p data-empty="wall">no terminals</p> : null}
+          {loaded && !error && terminals.length === 0 ? (
+            <EmptyState
+              surface="wall"
+              title="No terminals"
+              detail="The wall lists daemon PTY sessions. None are open."
+            />
+          ) : null}
           {terminals.map((session) => (
             <article
               key={session.id}
@@ -193,7 +218,11 @@ export function ControlRoom({ search }: { search: string }) {
               </div>
             </dl>
           ) : (
-            <p data-empty="process">Select a terminal</p>
+            <EmptyState
+              surface="session"
+              title="Select a terminal"
+              detail="The inspector reads pid, cwd, program, and running state from the selected session."
+            />
           )}
           <label className="scrollback-search">
             Scrollback
@@ -205,6 +234,13 @@ export function ControlRoom({ search }: { search: string }) {
               onChange={(event) => setQuery(event.target.value)}
             />
           </label>
+          {selected && searched === query.trim() && query.trim() !== "" && hits.length === 0 ? (
+            <EmptyState
+              surface="scrollback"
+              title="No matching lines"
+              detail="The search reads the retained scrollback for this session."
+            />
+          ) : null}
           <ol data-scrollback-hits>
             {hits.map((hit) => (
               <li key={`${hit.line}:${hit.text}`} data-scrollback-hit={hit.line}>

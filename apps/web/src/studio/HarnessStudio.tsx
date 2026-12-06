@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { EmptyState } from "../empty/EmptyState";
 
 interface LoopBudgets {
   max_iterations: number;
@@ -192,26 +193,46 @@ export function HarnessStudio({ search }: { search: string }) {
   }
 
   const detail = snapshot.versions.find((item) => item.file.version === diff?.to) ?? snapshot.versions.at(-1);
+  const emptyLog =
+    snapshot.versions.length === 0 &&
+    !snapshot.eval_set.frozen &&
+    snapshot.eval_set.cases.length === 0 &&
+    snapshot.replay == null &&
+    snapshot.rollout == null;
+  const status = emptyLog ? "empty harness log" : "connected";
 
   return (
     <main className="studio-page" data-surface="harness-studio" data-ready="yes">
       <header className="board-bar">
         <h1>Harness Studio</h1>
         <p className="muted">Project {project}. Projection of the harness log.</p>
+        <p className="status-pill" data-studio-status={status}>
+          {status}
+        </p>
       </header>
       {error ? <p data-error="yes">{error}</p> : null}
       <p data-production>{snapshot.production ?? "none"}</p>
       <section>
         <h2>Versions</h2>
-        <ul>
-          {snapshot.versions.map((item) => (
-            <li key={item.file.version} data-version={item.file.version}>
-              {item.path}
-              {snapshot.production === item.file.version ? " production" : ""}
-            </li>
-          ))}
-        </ul>
-        {detail ? <VersionDetail file={detail.file} /> : <p>No harness versions yet.</p>}
+        {snapshot.versions.length === 0 ? (
+          <EmptyState
+            surface="versions"
+            title="No harness versions"
+            detail="The harness log has no version records."
+          />
+        ) : (
+          <>
+            <ul>
+              {snapshot.versions.map((item) => (
+                <li key={item.file.version} data-version={item.file.version}>
+                  {item.path}
+                  {snapshot.production === item.file.version ? " production" : ""}
+                </li>
+              ))}
+            </ul>
+            {detail ? <VersionDetail file={detail.file} /> : null}
+          </>
+        )}
       </section>
       <section>
         <h2>
@@ -242,19 +263,29 @@ export function HarnessStudio({ search }: { search: string }) {
       </section>
       <section>
         <h2>Frozen evaluation set</h2>
-        <p data-agents-can-edit={snapshot.eval_set.agents_can_edit ? "yes" : "no"}>
-          {snapshot.eval_set.frozen
-            ? "Frozen evaluation set. Agents cannot edit."
-            : "No frozen evaluation set."}
-        </p>
-        <ul>
-          {snapshot.eval_set.cases.map((item) => (
-            <li key={item.id} data-eval-case={item.id}>
-              {item.title}
-              {item.mandatory ? " mandatory" : ""}: {item.input}
-            </li>
-          ))}
-        </ul>
+        {snapshot.eval_set.frozen || snapshot.eval_set.cases.length > 0 ? (
+          <>
+            <p data-agents-can-edit={snapshot.eval_set.agents_can_edit ? "yes" : "no"}>
+              {snapshot.eval_set.frozen
+                ? "Frozen evaluation set. Agents cannot edit."
+                : "No frozen evaluation set."}
+            </p>
+            <ul>
+              {snapshot.eval_set.cases.map((item) => (
+                <li key={item.id} data-eval-case={item.id}>
+                  {item.title}
+                  {item.mandatory ? " mandatory" : ""}: {item.input}
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <EmptyState
+            surface="evals"
+            title="No evaluation set"
+            detail="The harness log has no frozen evaluation set."
+          />
+        )}
         <p data-regression-offers>{snapshot.offers.length}</p>
       </section>
       <section>
@@ -274,18 +305,22 @@ export function HarnessStudio({ search }: { search: string }) {
             </p>
           </div>
         ) : (
-          <p data-replay-model-calls>none</p>
+          <EmptyState surface="replay" title="No replay" detail="The harness log has no replay." />
         )}
       </section>
       <section>
         <h2>Gray rollout</h2>
-        <p data-rollout-share>{snapshot.rollout ? snapshot.rollout.share_percent : "not started"}</p>
         {snapshot.rollout ? (
-          <p>
-            {snapshot.rollout.share_percent}% of new cards use {snapshot.rollout.candidate}. The rest
-            stay on {snapshot.rollout.baseline}.
-          </p>
-        ) : null}
+          <>
+            <p data-rollout-share>{snapshot.rollout.share_percent}</p>
+            <p>
+              {snapshot.rollout.share_percent}% of new cards use {snapshot.rollout.candidate}. The rest
+              stay on {snapshot.rollout.baseline}.
+            </p>
+          </>
+        ) : (
+          <EmptyState surface="rollout" title="No rollout" detail="The harness log has no rollout." />
+        )}
         <p>
           <strong data-mock="live-fleet">{snapshot.mock_live_fleet_metrics}</strong> No live fleet is
           connected, so live pass rate, cost, tokens, and duration are not shown.

@@ -883,7 +883,17 @@ button:disabled {
 
   .lanes {
     flex: none;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
     min-height: 24rem;
+  }
+
+  .board-page,
+  .workspace-body,
+  .board-canvas {
+    min-width: 0;
+    max-width: 100%;
   }
 
   .inspector {
@@ -1423,6 +1433,14 @@ button:disabled {
   display: none;
 }
 
+.lane-empty {
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
 .lane[data-collapsed="yes"] h2 {
   flex: 1;
   writing-mode: vertical-rl;
@@ -1885,6 +1903,49 @@ html[data-theme="light"] .idea-form button:hover {
 .terminal-rail button[data-waiting="true"],
 .terminal-tile[data-waiting="true"] {
   box-shadow: inset 3px 0 0 var(--wait);
+}
+
+.empty-state {
+  margin: 8px;
+  padding: 12px 14px;
+  max-width: 65ch;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--pane-radius);
+}
+
+.empty-state h2 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.empty-state p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.empty-state button {
+  margin-top: 10px;
+}
+
+.empty-mock {
+  margin: 0 0 6px;
+  color: var(--wait);
+  font-family: var(--mono);
+  font-size: var(--text-2xs);
+  letter-spacing: 0.04em;
+}
+
+.terminal-wall > .empty-state,
+.terminal-rail > .empty-state,
+.process-inspector > .empty-state {
+  margin: 8px;
+}
+
+.terminal-wall > .empty-state {
+  grid-column: 1 / -1;
 }
 
 .terminal-wall {
@@ -2401,8 +2462,11 @@ html[data-theme="light"] .idea-form button:hover {
 }
 
 .studio-page {
+  min-width: 0;
+  max-width: 100%;
   min-height: 100%;
   padding: 12px 14px 24px;
+  overflow-wrap: anywhere;
 }
 
 .studio-page section {
