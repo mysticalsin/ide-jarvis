@@ -9,6 +9,7 @@ members = [
     "crates/jarvis-workspace",
     "crates/jarvis-agents",
     "crates/jarvisd",
+    "apps/desktop/src-tauri",
 ]
 
 [workspace.package]
