@@ -10,6 +10,7 @@ import { LessonStudio } from "./lessons/LessonStudio";
 import { RegistryPage } from "./registry/RegistryPage";
 import { SettingsPage } from "./settings/SettingsPage";
 import { HarnessStudio } from "./studio/HarnessStudio";
+import { StudioPage } from "./studio/StudioPage";
 import { universePrepHref } from "./universe/flags";
 import { UniversePage } from "./universe/UniversePage";
 
@@ -142,7 +143,12 @@ export function App() {
   }
 
   if (route === "studio") {
-    return <HarnessStudio search={search} />;
+    return (
+      <AppShell active="studio" project={project}>
+        <HarnessStudio search={search} />
+        <StudioPage />
+      </AppShell>
+    );
   }
 
   return (

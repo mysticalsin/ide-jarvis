@@ -39,6 +39,7 @@ jarvis-memory = { path = "../jarvis-memory" }
 # jarvis-control is the in-workspace Control Room scaffold (UNLICENSED).
 # No third-party crates were added for SSH, processes, ports, or scrollback.
 jarvis-control = { path = "../jarvis-control" }
+jarvis-studio = { path = "../jarvis-studio" }
 jsonschema = { version = "=0.64.1", default-features = false }
 
 # tokio-tungstenite 0.30.0 MIT, same pin as jarvis-pty tests. Checked 2026-12-06.
@@ -52,4 +53,9 @@ jarvis-store = { path = "../jarvis-store" }
 jarvis-gateway = { path = "../jarvis-gateway" }
 jarvis-memory = { path = "../jarvis-memory" }
 jarvis-secrets = { path = "../jarvis-secrets" }
+jarvis-studio = { path = "../jarvis-studio" }
 serde_json.workspace = true
+# tower 0.5.3 MIT and http-body-util 0.1.5 MIT are already locked by axum.
+# Checked 2026-12-06. Direct dev-dependencies so the studio route test can read the body.
+tower = { version = "=0.5.3", features = ["util"] }
+http-body-util = "=0.1.5"

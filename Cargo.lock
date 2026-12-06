@@ -1921,6 +1921,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "jarvis-studio"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "jarvis-voice"
 version = "0.1.0"
 dependencies = [
@@ -1962,6 +1970,7 @@ dependencies = [
  "axum",
  "futures-util",
  "hex",
+ "http-body-util",
  "jarvis-agents",
  "jarvis-board",
  "jarvis-control",
@@ -1975,6 +1984,7 @@ dependencies = [
  "jarvis-rbac",
  "jarvis-secrets",
  "jarvis-store",
+ "jarvis-studio",
  "jarvis-workflow",
  "jarvis-workspace",
  "jsonschema",
@@ -1984,6 +1994,7 @@ dependencies = [
  "sha2",
  "tokio",
  "tokio-tungstenite 0.30.0",
+ "tower",
 ]
 
 [[package]]

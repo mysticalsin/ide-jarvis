@@ -1,0 +1,12 @@
+[package]
+name = "jarvis-studio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Harness Studio live-metric labels. Values are MOCK fixtures, not measurements."
+publish = false
+
+# serde 1 with derive, already pinned on the workspace. Checked 2026-12-06.
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true

@@ -13,6 +13,7 @@ members = [
     "crates/jarvis-gateway",
     "crates/jarvis-plugins",
     "crates/jarvis-memory",
+    "crates/jarvis-studio",
     "crates/jarvis-rbac",
     "crates/jarvis-secrets",
     "crates/jarvis-voice",
