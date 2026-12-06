@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { MockBadge } from "./MockBadge";
 import { ThemeSwitch } from "../theme/ThemeSwitch";
+import { CostHud } from "../cost/CostHud";
 
 const WORK = [
   { id: "board", href: "/board", label: "Board" },
@@ -79,6 +80,7 @@ export function AppShell({
         <ModeList modes={WORK} active={active} project={project} />
         <p className="rail-label">Editors</p>
         <ModeList modes={EDITORS} active={active} project={project} />
+        <CostHud project={project} />
       </nav>
       <div className="workspace">{children}</div>
     </div>

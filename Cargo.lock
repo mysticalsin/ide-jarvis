@@ -1819,6 +1819,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "jarvis-cost"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "jarvis-desktop"
 version = "0.1.0"
 dependencies = [
@@ -1965,6 +1973,7 @@ dependencies = [
  "jarvis-agents",
  "jarvis-board",
  "jarvis-control",
+ "jarvis-cost",
  "jarvis-events",
  "jarvis-gateway",
  "jarvis-harness",

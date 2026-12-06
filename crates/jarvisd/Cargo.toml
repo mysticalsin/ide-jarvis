@@ -39,10 +39,12 @@ jarvis-memory = { path = "../jarvis-memory" }
 # jarvis-control is the in-workspace Control Room scaffold (UNLICENSED).
 # No third-party crates were added for SSH, processes, ports, or scrollback.
 jarvis-control = { path = "../jarvis-control" }
+jarvis-cost = { path = "../jarvis-cost" }
 jsonschema = { version = "=0.64.1", default-features = false }
 
 # tokio-tungstenite 0.30.0 MIT, same pin as jarvis-pty tests. Checked 2026-12-06.
 [dev-dependencies]
+jarvis-cost = { path = "../jarvis-cost" }
 tokio = { version = "=1.54.1", features = ["macros", "net", "rt-multi-thread", "sync", "time", "io-util"] }
 tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["connect"] }
 futures-util = "=0.3.34"

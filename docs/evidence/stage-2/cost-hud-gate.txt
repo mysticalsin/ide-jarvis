@@ -1,0 +1,43 @@
+FR-13.3 cost and token HUD stub. Branch jarvis/stage2-cost-hud.
+Rebased onto jarvis/stage-1 tip 8ee17b4371fbbb66a416bd766e27bb8220c1ca0f (#134, Linux Tauri desktop shell).
+The earlier gate against 685d385456f1fb9e2516227043678e3bcf0c18e5 is void.
+ac6993cfd15509efd8421a7441a243f5e52385ba (#54) was the tip when this rebase started. The #54 rebase kept check-audit-log.mjs and the RBAC audit route, and added check-cost-hud.mjs and the cost route. #134 then rebased with no conflicts.
+This file records command results. It is not a cross-family review verdict.
+US-011, US-014, and US-023 stay passes false. prd.json was not marked passing.
+
+cargo fmt --check
+exit 0
+
+cargo clippy --all-targets -- -D warnings
+The first run exited 101 because resource path binaries/jarvisd-x86_64-unknown-linux-gnu does not exist.
+That path is gitignored. CI copies target/debug/jarvisd there before clippy.
+After that copy, exit 0.
+
+cargo test
+exit 0
+includes fr_13_3_empty_ledger_is_mock_and_unmeasured
+includes fr_13_3_sums_tokens_and_cost_per_call_card_agent_project_and_day
+includes fr_13_3_refuses_a_line_that_is_not_labeled_mock
+includes fr_13_3_refuses_a_duplicate_call
+includes fr_13_3_get_cost_on_an_empty_project_is_mock_and_unmeasured
+includes fr_13_3_get_cost_projects_mock_usage_lines
+includes fr_13_3_get_cost_refuses_a_ledger_that_is_not_mock
+
+scripts/check-no-t3-branding.sh
+exit 0
+No upstream editor branding in distributed surfaces.
+
+apps/web: pnpm typecheck
+exit 0
+
+apps/web: pnpm test
+exit 0
+includes check-cost-hud.mjs:
+checked: empty cost HUD is MOCK, unmeasured, and not measured on every scope
+checked: stored MOCK usage is shown per call, card, agent, project, and day
+checked: a ledger that is not MOCK is refused and its price stays off the HUD
+
+Browser check used headless Chromium at 1280x800 on /board.
+The empty HUD shows MOCK and "not measured" for call, card, agent, project, and day.
+A stored line (3 input, 1 output, 7 micros) renders as "MOCK · … · 4 tokens · 7 micros" and measured stays false.
+A line labeled live is refused. 999 micros is not shown.

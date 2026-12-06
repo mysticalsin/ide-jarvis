@@ -19,6 +19,7 @@ members = [
     "crates/jarvis-qa",
     "crates/jarvis-control",
     "crates/jarvis-workflow",
+    "crates/jarvis-cost",
     "crates/jarvisd",
     "apps/desktop/src-tauri",
 ]
