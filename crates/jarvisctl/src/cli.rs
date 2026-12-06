@@ -8,7 +8,10 @@
 pub const USAGE_TOP: &str = "usage: jarvisctl <command> [options]";
 
 /// Usage line for `board`.
-pub const USAGE_BOARD: &str = "usage: jarvisctl board <events.jsonl> [--now <ms>] [--json]";
+///
+/// The prefix through `[--json]` is the line `board` help has always printed.
+/// Snapshot flags extend it.
+pub const USAGE_BOARD: &str = "usage: jarvisctl board <events.jsonl> [--now <ms>] [--json] [--snapshot] [--project <id>] [--out <file>]";
 
 /// Usage line for `replay`.
 pub const USAGE_REPLAY: &str = "usage: jarvisctl replay <events.jsonl> [--now <ms>] [--json]";
@@ -48,6 +51,12 @@ pub struct Run {
     pub now_ms: Option<i64>,
     /// Pretty-print JSON instead of the text projection.
     pub json: bool,
+    /// Pretty-print the stable snapshot JSON. `board` only. Mutually exclusive with `json`.
+    pub snapshot: bool,
+    /// Project id written on a snapshot. `None` uses the first event's project id.
+    pub project_id: Option<String>,
+    /// Write the snapshot bytes to this path as well as stdout. Requires `snapshot`.
+    pub out_path: Option<String>,
 }
 
 /// The two projections of one log.
@@ -127,7 +136,12 @@ Options:
                   Default: the latest ts_ms in the log. `--now=<ms>` is
                   the same flag. The last --now wins. Zero and negative
                   values are valid clocks.
-  --json          Pretty-print the board as JSON
+  --json          Pretty-print the internal board as JSON
+  --snapshot      Pretty-print the stable snapshot JSON
+                  (`jarvis.board.snapshot/v1`). Not with --json.
+  --project <id>  Project id on the snapshot. Default: the first event.
+  --out <file>    Also write the snapshot bytes to this file. Requires
+                  --snapshot. The file matches stdout.
   -h, --help      Show this help
 
 Exit codes:
@@ -236,6 +250,9 @@ fn parse_run(action: Action, args: &[String]) -> Result<Invocation, String> {
     let mut log_path: Option<String> = None;
     let mut now_ms: Option<i64> = None;
     let mut json = false;
+    let mut snapshot = false;
+    let mut project_id: Option<String> = None;
+    let mut out_path: Option<String> = None;
     let mut ended = false;
     let mut iter = args.iter().peekable();
     while let Some(arg) = iter.next() {
@@ -247,18 +264,15 @@ fn parse_run(action: Action, args: &[String]) -> Result<Invocation, String> {
             json = true;
             continue;
         }
+        if !ended && arg == "--snapshot" {
+            if action != Action::Board {
+                return Err(usage_error(&format!("unknown argument: {arg}"), usage));
+            }
+            snapshot = true;
+            continue;
+        }
         if !ended && (arg == "--now" || arg.starts_with("--now=")) {
-            let value = if let Some(inline) = arg.strip_prefix("--now=") {
-                if inline.is_empty() {
-                    return Err(usage_error("missing value for --now", usage));
-                }
-                inline.to_owned()
-            } else {
-                match iter.next() {
-                    Some(next) if !next.is_empty() => next.clone(),
-                    _ => return Err(usage_error("missing value for --now", usage)),
-                }
-            };
+            let value = flag_value("--now", arg, &mut iter, usage)?;
             match value.parse::<i64>() {
                 Ok(ms) => now_ms = Some(ms),
                 Err(_) => {
@@ -270,6 +284,20 @@ fn parse_run(action: Action, args: &[String]) -> Result<Invocation, String> {
             }
             continue;
         }
+        if !ended && (arg == "--project" || arg.starts_with("--project=")) {
+            if action != Action::Board {
+                return Err(usage_error(&format!("unknown argument: {arg}"), usage));
+            }
+            project_id = Some(flag_value("--project", arg, &mut iter, usage)?);
+            continue;
+        }
+        if !ended && (arg == "--out" || arg.starts_with("--out=")) {
+            if action != Action::Board {
+                return Err(usage_error(&format!("unknown argument: {arg}"), usage));
+            }
+            out_path = Some(flag_value("--out", arg, &mut iter, usage)?);
+            continue;
+        }
         if !ended && arg.starts_with('-') {
             return Err(usage_error(&format!("unknown argument: {arg}"), usage));
         }
@@ -277,6 +305,12 @@ fn parse_run(action: Action, args: &[String]) -> Result<Invocation, String> {
             return Err(usage_error(&format!("unexpected argument: {arg}"), usage));
         }
         log_path = Some(arg.clone());
+    }
+    if json && snapshot {
+        return Err(usage_error("pass only one of --json or --snapshot", usage));
+    }
+    if out_path.is_some() && !snapshot {
+        return Err(usage_error("--out writes a --snapshot file", usage));
     }
 
     let Some(log_path) = log_path else {
@@ -294,7 +328,27 @@ fn parse_run(action: Action, args: &[String]) -> Result<Invocation, String> {
         log_path,
         now_ms,
         json,
+        snapshot,
+        project_id,
+        out_path,
     }))
+}
+
+fn flag_value<'a, I>(name: &str, arg: &str, iter: &mut I, usage: &str) -> Result<String, String>
+where
+    I: Iterator<Item = &'a String>,
+{
+    let inline = format!("{name}=");
+    if let Some(value) = arg.strip_prefix(&inline) {
+        if value.is_empty() {
+            return Err(usage_error(&format!("missing value for {name}"), usage));
+        }
+        return Ok(value.to_owned());
+    }
+    match iter.next() {
+        Some(next) if !next.is_empty() => Ok(next.clone()),
+        _ => Err(usage_error(&format!("missing value for {name}"), usage)),
+    }
 }
 
 fn usage_error(problem: &str, usage: &str) -> String {

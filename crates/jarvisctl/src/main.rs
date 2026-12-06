@@ -1,8 +1,9 @@
 //! `jarvisctl` replays an append-only event log.
 //!
-//! `board` prints the 12-lane projection. `replay` prints one line per event
-//! and then that same board. `help` and `version` exit 0. Usage mistakes
-//! exit 2. A log that cannot be read or parsed exits 1.
+//! `board` prints the 12-lane projection. `board --snapshot` prints the stable
+//! snapshot JSON of that projection. `replay` prints one line per event and
+//! then that same board. `help` and `version` exit 0. Usage mistakes exit 2.
+//! A log that cannot be read or parsed exits 1.
 //!
 //! `evidence stage2` checks the Stage 2 evidence pack. A well-formed pack may
 //! record FAIL. The command does not change a verdict.

@@ -13,6 +13,7 @@ import {
 import { Inspector } from "./Inspector";
 import { LessonHook } from "../lessons/LessonHook";
 import { FactoryMergePanel, MergePanel, SignalRow } from "./MergeIntel";
+import { downloadJson, isLiveSnapshot, mockBoardSnapshot } from "./snapshot";
 import { StickyNotesLayer, StickyNotesProvider, StickyNotesToggle } from "./StickyNotes";
 import type { BoardResponse, Card } from "./types";
 
@@ -257,7 +258,7 @@ function query(search: string): {
   return { project, now: Number.isFinite(now) ? now : null, stream, repo, base };
 }
 
-export function BoardPage({ search }: BoardPageProps) {
+function LiveBoardPage({ search }: BoardPageProps) {
   const { project, now, stream: streamBase, repo, base } = query(search);
   const [board, setBoard] = useState<BoardResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -440,6 +441,29 @@ export function BoardPage({ search }: BoardPageProps) {
     [base, project, repo],
   );
 
+  const exportSnapshot = useCallback(async () => {
+    setError(null);
+    const nowQuery = now == null ? "" : `?now=${now}`;
+    try {
+      const response = await fetch(
+        `/v1/projects/${encodeURIComponent(project)}/board/snapshot${nowQuery}`,
+        { cache: "no-store" },
+      );
+      if (!response.ok) {
+        setError(`snapshot request failed: ${response.status}`);
+        return;
+      }
+      const body: unknown = await response.json();
+      if (!isLiveSnapshot(body)) {
+        setError("snapshot is not an event-log export");
+        return;
+      }
+      downloadJson("board-snapshot.json", body);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "snapshot request failed");
+    }
+  }, [now, project]);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() !== "n" || event.metaKey || event.ctrlKey || event.altKey) return;
@@ -487,6 +511,9 @@ export function BoardPage({ search }: BoardPageProps) {
         <a data-export-board="" href={`/v1/projects/${encodeURIComponent(project)}/board/export`}>
           Export JSON
         </a>
+        <button type="button" data-export-snapshot="live" onClick={() => void exportSnapshot()}>
+          Export snapshot
+        </button>
         <p className="stream" data-stream={stream} data-stream-count={streamCount} data-agents={agents.length}>
           {project} · event stream {stream}
         </p>
@@ -758,4 +785,31 @@ export function BoardPage({ search }: BoardPageProps) {
     </main>
     </StickyNotesProvider>
   );
+}
+
+function MockBoardSnapshot() {
+  return (
+    <main className="board-page" data-board-fixture="MOCK">
+      <header className="topbar" data-topbar="">
+        <h1>Board</h1>
+        <p className="banner" data-banner="stub">
+          MOCK fixture · not a live board
+        </p>
+        <button
+          type="button"
+          data-export-snapshot="MOCK"
+          onClick={() => downloadJson("board-snapshot-MOCK.json", mockBoardSnapshot())}
+        >
+          MOCK export snapshot
+        </button>
+      </header>
+    </main>
+  );
+}
+
+export function BoardPage({ search }: BoardPageProps) {
+  if (new URLSearchParams(search).get("fixture") === "mock") {
+    return <MockBoardSnapshot />;
+  }
+  return <LiveBoardPage search={search} />;
 }

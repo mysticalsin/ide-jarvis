@@ -21,6 +21,19 @@ pub fn run(invocation: &Run) -> Result<String, String> {
         .now_ms
         .unwrap_or_else(|| events.iter().map(|event| event.ts_ms).max().unwrap_or(0));
     let (board, steps) = project(&events);
+    if invocation.snapshot {
+        let project_id = invocation.project_id.clone().unwrap_or_else(|| {
+            events
+                .first()
+                .map(|event| event.corr.project_id.clone())
+                .unwrap_or_default()
+        });
+        let text = jarvis_board::snapshot_json(&board.export_snapshot(&project_id, now));
+        if let Some(path) = &invocation.out_path {
+            fs::write(path, &text).map_err(|err| format!("cannot write {path}: {err}"))?;
+        }
+        return Ok(text);
+    }
     let text = match invocation.action {
         Action::Board if invocation.json => json_board(&board),
         Action::Board => render_board(&board, now),

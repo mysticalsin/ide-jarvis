@@ -224,6 +224,43 @@ fn given_the_sample_log_examples_events_jsonl_imported_when_the_board_is_request
     assert_eq!(rejected[0]["reason"], "SameFamilyReview");
 }
 
+/// `GET /v1/projects/{id}/board/snapshot` returns the event-log snapshot: schema
+/// `jarvis.board.snapshot/v1`, `pty-pool` in Needs you, and one `SameFamilyReview`.
+#[test]
+fn get_v1_projects_id_board_snapshot_returns_the_same_json_as_the_board_projection() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/events.jsonl");
+    let text =
+        fs::read_to_string(&path).unwrap_or_else(|err| panic!("read {}: {err}", path.display()));
+    let events = jarvis_events::parse_jsonl(&text).expect("sample log parses");
+    let now = events.iter().map(|event| event.ts_ms).max().unwrap_or(0);
+    let mut projected = Board::default();
+    projected.apply_all(&events);
+    let expected =
+        serde_json::to_value(projected.export_snapshot("jarvis", now)).expect("snapshot json");
+
+    let dir = TempDir::new("snapshot");
+    let mut daemon = Daemon::spawn(dir.path());
+    daemon.ready();
+    daemon.post_import("jarvis", &text);
+    let got = daemon.snapshot("jarvis", now);
+    assert_eq!(got, expected);
+    assert_eq!(got["schema"], "jarvis.board.snapshot/v1");
+    assert_eq!(got["source"], "event-log");
+    assert!(got.get("label").is_none());
+    let needs = got["lanes"]
+        .as_array()
+        .expect("lanes")
+        .iter()
+        .find(|lane| lane["lane"] == "needs_you")
+        .expect("needs you");
+    assert!(needs["cards"]
+        .as_array()
+        .expect("cards")
+        .iter()
+        .any(|card| card["id"] == "pty-pool"));
+    assert_eq!(got["rejected"][0]["reason"], "SameFamilyReview");
+}
+
 fn scenario(project_id: &str) -> Vec<Envelope> {
     let mut feed = Feed::new(project_id);
     for index in 0..5 {
@@ -662,6 +699,21 @@ impl Daemon {
             let (stdout, stderr) = self.output();
             panic!("GET {path} failed ({err})\nstdout:\n{stdout}\nstderr:\n{stderr}");
         })
+    }
+
+    fn snapshot(&mut self, project_id: &str, now_ms: i64) -> Value {
+        let path = format!("/v1/projects/{project_id}/board/snapshot?now={now_ms}");
+        let (status, headers, raw) = http(self.port, "GET", &path, None).unwrap_or_else(|err| {
+            self.kill_and_reap();
+            let (stdout, stderr) = self.output();
+            panic!("snapshot failed ({err})\nstdout:\n{stdout}\nstderr:\n{stderr}");
+        });
+        assert_eq!(status, 200, "headers:\n{headers}\nbody:\n{raw}");
+        assert!(
+            headers.to_ascii_lowercase().contains("application/json"),
+            "{headers}"
+        );
+        serde_json::from_str(&raw).unwrap_or_else(|err| panic!("snapshot json ({err}): {raw}"))
     }
 
     fn sigkill(&mut self) {

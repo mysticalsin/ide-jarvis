@@ -8,10 +8,12 @@ pub mod bridge;
 pub mod canvas;
 pub mod factory;
 pub mod merge_intel;
+pub mod snapshot;
 
 pub use merge_intel::{
     format_intel_line, normalize_paths, parse_touched_paths, Evidence, MergeIntel, OVERLAP_WARN_AT,
 };
+pub use snapshot::{snapshot_json, BoardSnapshot, SNAPSHOT_SCHEMA, SNAPSHOT_SOURCE};
 
 #[cfg(test)]
 mod acceptance;

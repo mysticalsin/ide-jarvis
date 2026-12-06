@@ -3,8 +3,9 @@
 //! `GET /v1/projects/{id}/board` serves lanes in [`jarvis_board::Lane::ALL`]
 //! order (the same order as [`jarvis_board::Board::lanes`]) with each card's
 //! ETA. `GET /v1/projects/{id}/board/export` returns that same document as a
-//! JSON file download. `POST /v1/projects/{id}/import` appends a JSONL body to
-//! the event log.
+//! JSON file download. `GET /v1/projects/{id}/board/snapshot` serves the stable
+//! snapshot of the same projection. `POST /v1/projects/{id}/import` appends a
+//! JSONL body to the event log.
 //! The in-memory board is never saved on its own: every startup and every
 //! import rebuilds it by calling [`jarvis_store::EventStore::read`] for each
 //! card id.
@@ -14,7 +15,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::header::{CONTENT_DISPOSITION, CONTENT_TYPE};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
@@ -50,6 +51,7 @@ pub fn router() -> axum::Router {
     axum::Router::new()
         .route("/v1/projects/{id}/board", get(get_board))
         .route("/v1/projects/{id}/board/export", get(export_board))
+        .route("/v1/projects/{id}/board/snapshot", get(get_snapshot))
         .route("/v1/projects/{id}/factory", get(get_factory))
         .route("/v1/projects/{id}/import", post(import_log))
         .route("/v1/projects/{id}/commands", post(post_command))
@@ -579,6 +581,25 @@ fn export_filename(project_id: &str) -> String {
     } else {
         format!("board-{safe}.json")
     }
+}
+
+#[derive(Deserialize)]
+struct SnapshotQuery {
+    now: Option<i64>,
+}
+
+/// Snapshot of the board already rebuilt from the event log. This route does
+/// not append events. `now` fixes the clock so two reads can match.
+async fn get_snapshot(
+    State(app): State<Arc<App>>,
+    Path(project_id): Path<String>,
+    Query(query): Query<SnapshotQuery>,
+) -> Json<jarvis_board::BoardSnapshot> {
+    let guard = app.lock();
+    let empty = Board::default();
+    let board = guard.boards.get(&project_id).unwrap_or(&empty);
+    let now_ms = query.now.unwrap_or_else(now_ms);
+    Json(board.export_snapshot(&project_id, now_ms))
 }
 
 /// The factory canvas is the same board the event log already projected.
