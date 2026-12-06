@@ -1430,6 +1430,54 @@ button:disabled {
   justify-content: flex-end;
 }
 
+.lane[data-drop-hint] {
+  flex-basis: 232px;
+  overflow: auto;
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.lane[data-drop-hint="refuse"] {
+  outline-color: var(--fail);
+}
+
+.lane[data-drop-hint="spec"] {
+  outline-color: var(--wait);
+}
+
+.lane[data-drop-hint] h2 {
+  writing-mode: horizontal-tb;
+  transform: none;
+  justify-content: space-between;
+}
+
+.drag-handle {
+  position: absolute;
+  top: 0;
+  right: 4.75rem;
+  z-index: 2;
+  cursor: grab;
+  scroll-margin-top: 44px;
+}
+
+.drag-handle:active {
+  cursor: grabbing;
+}
+
+.card[data-dragging="yes"] {
+  opacity: 0.72;
+}
+
+.drag-preview {
+  margin: 8px;
+  padding: 8px;
+  border: 1px dashed var(--muted);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--text-2xs);
+  letter-spacing: 0.08em;
+}
+
 .lane-wait {
   margin-left: 8px;
   color: var(--wait);
@@ -1463,6 +1511,7 @@ button:disabled {
 }
 
 .card-head {
+  position: relative;
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -1471,6 +1520,10 @@ button:disabled {
 
 .card-head h3 {
   margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .wait-badge {

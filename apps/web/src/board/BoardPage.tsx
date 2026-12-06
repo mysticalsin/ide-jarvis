@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type DragEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from "react";
 import { cardTone, fleetRoster, laneCount, longestWaitMs } from "./fleet";
 import {
   familyLabel,
@@ -12,9 +21,21 @@ import {
 } from "./format";
 import { Inspector } from "./Inspector";
 import { LessonHook } from "../lessons/LessonHook";
+import { dropHint, laneDrag, laneDragNotice, motionCardMs, proposeLane } from "./laneDrag";
 import { FactoryMergePanel, MergePanel, SignalRow } from "./MergeIntel";
 import { StickyNotesLayer, StickyNotesProvider, StickyNotesToggle } from "./StickyNotes";
 import type { BoardResponse, Card } from "./types";
+
+interface DragPayload {
+  cardId: string;
+  fromLane: string;
+}
+
+interface LaneProposal {
+  cardId: string;
+  fromLane: string;
+  lane: string;
+}
 
 interface RegisteredAgent {
   id: string;
@@ -126,7 +147,12 @@ function BoardCard({
   nowMs,
   streamed,
   selected,
+  dragging,
+  proposed,
   onOpen,
+  onDragStart,
+  onDragEnd,
+  onKeyDown,
   children,
 }: {
   card: Card;
@@ -134,7 +160,12 @@ function BoardCard({
   nowMs: number;
   streamed: string | undefined;
   selected: boolean;
+  dragging: boolean;
+  proposed: string | null;
   onOpen: (cardId: string) => void;
+  onDragStart: (event: DragEvent<HTMLButtonElement>) => void;
+  onDragEnd: () => void;
+  onKeyDown: (event: ReactKeyboardEvent<HTMLButtonElement>) => void;
   children?: ReactNode;
 }) {
   const etaLane = lane === "working" || lane === "review" || lane === "qa";
@@ -159,10 +190,32 @@ function BoardCard({
       data-card-id={card.id}
       data-tone={tone}
       data-selected={selected ? "yes" : "no"}
-      onClickCapture={() => onOpen(card.id)}
+      data-dragging={dragging ? "yes" : "no"}
+      onClickCapture={(event) => {
+        const target = event.target;
+        if (target instanceof Element && target.closest("[data-drag-handle]")) return;
+        onOpen(card.id);
+      }}
     >
       <div className="card-head">
         <h3 data-title={card.title}>{card.title}</h3>
+        <button
+          type="button"
+          className="drag-handle"
+          draggable
+          data-drag-handle={card.id}
+          data-from-lane={lane}
+          aria-label={`Move ${card.title}`}
+          onClick={(event) => event.stopPropagation()}
+          onDragStart={onDragStart}
+          onDragEnd={onDragEnd}
+          onKeyDown={onKeyDown}
+        >
+          Move
+          {proposed ? (
+            <span data-proposed-lane={proposed}> {LANE_LABEL[proposed] ?? proposed}</span>
+          ) : null}
+        </button>
         <span className="wait-badge" data-in-lane={waited} data-wait={waited}>
           {waited}
         </span>
@@ -272,8 +325,16 @@ export function BoardPage({ search }: BoardPageProps) {
   const [ideaTitle, setIdeaTitle] = useState("");
   const [commandError, setCommandError] = useState<string | null>(null);
   const [factoryError, setFactoryError] = useState<{ id: string; message: string } | null>(null);
+  const [dragging, setDragging] = useState<DragPayload | null>(null);
+  const [hoverLane, setHoverLane] = useState<string | null>(null);
+  const [proposal, setProposal] = useState<LaneProposal | null>(null);
+  const [dragNotice, setDragNotice] = useState<{ cardId: string; outcome: string; message: string } | null>(
+    null,
+  );
 
   const requestId = useRef(0);
+  const dragRef = useRef<DragPayload | null>(null);
+  const positions = useRef(new Map<string, DOMRect>());
   const reload = useCallback(async () => {
     const id = ++requestId.current;
     try {
@@ -306,6 +367,37 @@ export function BoardPage({ search }: BoardPageProps) {
       .querySelector(`[data-card-id="${CSS.escape(selected)}"]`)
       ?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [selected]);
+
+  useLayoutEffect(() => {
+    const duration = motionCardMs(
+      getComputedStyle(document.documentElement).getPropertyValue("--motion-card"),
+    );
+    const nodes = document.querySelectorAll<HTMLElement>(".lanes [data-card-id]");
+    nodes.forEach((node) => {
+      const id = node.dataset.cardId;
+      if (!id) return;
+      const next = node.getBoundingClientRect();
+      const prev = positions.current.get(id);
+      const moved =
+        prev != null && (Math.abs(prev.left - next.left) > 1 || Math.abs(prev.top - next.top) > 1);
+      if (moved && prev) {
+        node.dataset.lastMoveMs = String(Math.round(duration));
+        if (duration > 0) {
+          node.animate(
+            [
+              { transform: `translate(${prev.left - next.left}px, ${prev.top - next.top}px)` },
+              { transform: "translate(0px, 0px)" },
+            ],
+            { duration, easing: "ease-out" },
+          );
+          node.dataset.lastMoveAnim = "yes";
+        } else {
+          delete node.dataset.lastMoveAnim;
+        }
+      }
+      positions.current.set(id, next);
+    });
+  }, [board]);
 
   useEffect(() => {
     let cancelled = false;
@@ -414,6 +506,39 @@ export function BoardPage({ search }: BoardPageProps) {
       return true;
     },
     [project, reload],
+  );
+
+  const clearDrag = useCallback(() => {
+    dragRef.current = null;
+    setDragging(null);
+    setHoverLane(null);
+  }, []);
+
+  const applyLaneDrop = useCallback(
+    async (cardId: string, fromLane: string, toLane: string) => {
+      const decision = laneDrag(fromLane, toLane);
+      if (decision.outcome === "stay") return;
+      if (decision.outcome === "command") {
+        setDragNotice(null);
+        setProposal(null);
+        await sendCommand(
+          decision.action === "drop"
+            ? { action: "drop", card_id: cardId, reason: "dropped" }
+            : { action: "ready", card_id: cardId },
+        );
+        return;
+      }
+      const message = laneDragNotice(decision);
+      setProposal(null);
+      setDragNotice({ cardId, outcome: decision.outcome, message: message ?? "" });
+      if (decision.outcome === "needs_spec") {
+        setSelected(cardId);
+        queueMicrotask(() => {
+          document.querySelector<HTMLInputElement>(`[data-spec-ref="${CSS.escape(cardId)}"]`)?.focus();
+        });
+      }
+    },
+    [sendCommand],
   );
 
   const startClaude = useCallback(
@@ -528,6 +653,14 @@ export function BoardPage({ search }: BoardPageProps) {
           {commandError}
         </p>
       ) : null}
+      {dragNotice ? (
+        <p className="banner banner-fail" data-drag-refused={dragNotice.cardId} data-drag-outcome={dragNotice.outcome}>
+          {dragNotice.message}
+        </p>
+      ) : null}
+      <p className="sr-only" aria-live="polite" data-drag-live="">
+        {proposal ? `${proposal.cardId} ${LANE_LABEL[proposal.lane] ?? proposal.lane}` : (dragNotice?.message ?? "")}
+      </p>
       <div className="workspace-body">
         <div className="board-canvas" data-board-canvas="" aria-busy={!board && !error}>
           {board ? (
@@ -547,6 +680,17 @@ export function BoardPage({ search }: BoardPageProps) {
             <div className="lanes">
             {board.lanes.map((column) => {
               const longest = column.lane === "needs_you" ? longestWaitMs(column.cards, nowMs) : null;
+              const hinted =
+                dragging && hoverLane === column.lane
+                  ? (dropHint(laneDrag(dragging.fromLane, column.lane)) ?? undefined)
+                  : !dragging && proposal?.lane === column.lane
+                    ? (dropHint(laneDrag(proposal.fromLane, column.lane)) ?? undefined)
+                    : undefined;
+              const allowDrop = (event: DragEvent<HTMLElement>) => {
+                if (!dragRef.current && !event.dataTransfer.types.includes("application/x-jarvis-card")) return;
+                event.preventDefault();
+                setHoverLane(column.lane);
+              };
               return (
               <section
                 key={column.lane}
@@ -555,6 +699,19 @@ export function BoardPage({ search }: BoardPageProps) {
                 data-collapsed={column.cards.length === 0 ? "yes" : "no"}
                 data-empty={column.cards.length === 0 ? "lane" : undefined}
                 title={column.cards.length === 0 ? "No cards" : undefined}
+                data-drop-hint={hinted}
+                onDragEnter={allowDrop}
+                onDragOver={allowDrop}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  const cardId =
+                    event.dataTransfer.getData("application/x-jarvis-card") || dragRef.current?.cardId;
+                  const fromLane =
+                    event.dataTransfer.getData("application/x-jarvis-lane") || dragRef.current?.fromLane;
+                  clearDrag();
+                  if (!cardId || !fromLane) return;
+                  void applyLaneDrop(cardId, fromLane, column.lane);
+                }}
               >
                 <h2>
                   {LANE_LABEL[column.lane] ?? column.lane}
@@ -565,6 +722,11 @@ export function BoardPage({ search }: BoardPageProps) {
                     </em>
                   ) : null}
                 </h2>
+                {hinted ? (
+                  <p className="drag-preview" data-drag-preview="MOCK">
+                    MOCK
+                  </p>
+                ) : null}
                 <div className="lane-cards">
                 {column.cards.map((card) => (
                     <BoardCard
@@ -574,7 +736,47 @@ export function BoardPage({ search }: BoardPageProps) {
                       nowMs={nowMs}
                       streamed={streamed[card.id]}
                       selected={selected === card.id}
+                      dragging={dragging?.cardId === card.id}
+                      proposed={proposal?.cardId === card.id ? proposal.lane : null}
                       onOpen={setSelected}
+                      onDragStart={(event) => {
+                        const payload = { cardId: card.id, fromLane: column.lane };
+                        dragRef.current = payload;
+                        event.dataTransfer.setData("application/x-jarvis-card", card.id);
+                        event.dataTransfer.setData("application/x-jarvis-lane", column.lane);
+                        event.dataTransfer.effectAllowed = "move";
+                        setDragging(payload);
+                      }}
+                      onDragEnd={clearDrag}
+                      onKeyDown={(event) => {
+                        if (
+                          event.key !== "ArrowRight" &&
+                          event.key !== "ArrowLeft" &&
+                          event.key !== "Enter" &&
+                          event.key !== "Escape"
+                        ) {
+                          return;
+                        }
+                        event.preventDefault();
+                        event.stopPropagation();
+                        if (event.key === "Escape") {
+                          setProposal((current) => (current?.cardId === card.id ? null : current));
+                          return;
+                        }
+                        if (event.key === "Enter") {
+                          const chosen = proposal?.cardId === card.id ? proposal.lane : null;
+                          if (!chosen) return;
+                          void applyLaneDrop(card.id, column.lane, chosen);
+                          return;
+                        }
+                        const next = proposeLane(
+                          board.lanes.map((item) => item.lane),
+                          column.lane,
+                          proposal?.cardId === card.id ? proposal.lane : null,
+                          event.key === "ArrowRight" ? 1 : -1,
+                        );
+                        setProposal({ cardId: card.id, fromLane: column.lane, lane: next });
+                      }}
                     >
                       <div className="card-actions" onClick={(event) => event.stopPropagation()}>
                         {column.lane === "review" ? (
