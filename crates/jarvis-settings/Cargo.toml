@@ -1,0 +1,16 @@
+[package]
+name = "jarvis-settings"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Stage 2 settings projection. Mock controls are not saved and do not write events."
+publish = false
+
+# No new crates.io crates. serde and serde_json are the workspace pins.
+# jarvis-voice and jarvis-workspace contribute ids this page is allowed to show.
+# Checked 2026-12-06.
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+jarvis-voice = { path = "../jarvis-voice" }
+jarvis-workspace = { path = "../jarvis-workspace" }

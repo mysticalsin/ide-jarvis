@@ -1763,6 +1763,31 @@ html[data-theme="light"] .idea-form button:hover {
   background: var(--panel-2);
 }
 
+.settings-page {
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+}
+
+.settings-row select {
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  padding: 4px 8px;
+}
+
+.mock-label {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--wait);
+  border: 1px solid var(--wait);
+  border-radius: var(--radius-control);
+  padding: 2px 6px;
+}
+
 .settings-row h3 {
   margin: 0;
   font-size: 14px;

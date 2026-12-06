@@ -55,7 +55,7 @@ async fn get_enterprise() -> Response {
     json_status(StatusCode::OK, status_body(flags, migration_version()))
 }
 
-fn migration_version() -> Option<i64> {
+pub(crate) fn migration_version() -> Option<i64> {
     let directory = DIRECTORY.get()?;
     let guard = directory.lock().unwrap_or_else(|err| err.into_inner());
     guard.user_version().ok()

@@ -28,6 +28,7 @@ mod registry;
 mod review;
 mod secrets;
 mod sessions;
+mod settings;
 mod sidecar;
 mod start;
 mod workflow;
@@ -60,7 +61,7 @@ pub fn listen_addr(port: Option<u16>) -> SocketAddr {
     SocketAddr::from((Ipv4Addr::LOCALHOST, port.unwrap_or(DEFAULT_PORT)))
 }
 
-/// Routes served by the daemon: health, events, the enterprise audit read, the board, card start, terminals, lessons, mobile pairing, the plugin registry, the hired-agent registry, the model gateway, and the secrets-vault flag.
+/// Routes served by the daemon: health, events, the enterprise audit read, the board, card start, terminals, lessons, mobile pairing, settings, the plugin registry, the hired-agent registry, the model gateway, and the secrets-vault flag.
 pub fn router() -> Router {
     Router::new()
         .route("/v1/health", get(health))
@@ -82,6 +83,7 @@ pub fn router() -> Router {
         .merge(gateway::router())
         .merge(harness::router())
         .merge(lessons::router())
+        .merge(settings::router())
         .merge(jarvis_pty::router(start::pty_manager()))
         .layer(middleware::from_fn(allow_desktop_webview))
 }

@@ -192,6 +192,7 @@ export function RegistryPage() {
         </div>
         <div className="registry-actions">
           <ThemeSwitch />
+          <a href="/settings">Settings</a>
           <a href="/">Home</a>
         </div>
       </header>

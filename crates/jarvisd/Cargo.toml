@@ -39,6 +39,8 @@ jarvis-memory = { path = "../jarvis-memory" }
 # jarvis-control is the in-workspace Control Room scaffold (UNLICENSED).
 # No third-party crates were added for SSH, processes, ports, or scrollback.
 jarvis-control = { path = "../jarvis-control" }
+jarvis-settings = { path = "../jarvis-settings" }
+jarvis-voice = { path = "../jarvis-voice" }
 jsonschema = { version = "=0.64.1", default-features = false }
 
 # tokio-tungstenite 0.30.0 MIT, same pin as jarvis-pty tests. Checked 2026-12-06.
@@ -52,4 +54,6 @@ jarvis-store = { path = "../jarvis-store" }
 jarvis-gateway = { path = "../jarvis-gateway" }
 jarvis-memory = { path = "../jarvis-memory" }
 jarvis-secrets = { path = "../jarvis-secrets" }
+jarvis-settings = { path = "../jarvis-settings" }
+jarvis-voice = { path = "../jarvis-voice" }
 serde_json.workspace = true

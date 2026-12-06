@@ -116,6 +116,7 @@ export function ControlRoom({ search }: { search: string }) {
         <a href="/">Jarvis</a>
         <h1>Control Room</h1>
         <a href="/board">Board</a>
+        <a href="/settings">Settings</a>
         <p className="muted" data-terminal-count={terminals.length}>
           {terminals.length} terminals
         </p>

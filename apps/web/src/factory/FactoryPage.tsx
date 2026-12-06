@@ -99,6 +99,7 @@ function CanvasPage({ search }: FactoryPageProps) {
         <ThemeSwitch />
         <nav className="factory-nav" aria-label="Modes">
           <a href="/board">Board</a>
+          <a href="/settings">Settings</a>
           <a href={`/factory?project=${encodeURIComponent(project)}`} aria-current="page">
             Factory
           </a>

@@ -9,6 +9,7 @@ const WORK = [
   { id: "registry", href: "/registry", label: "Runtime registry" },
   { id: "lessons", href: "/lessons", label: "Lessons" },
   { id: "audit", href: "/audit", label: "RBAC audit" },
+  { id: "settings", href: "/settings", label: "Settings" },
 ] as const;
 
 const EDITORS = [
