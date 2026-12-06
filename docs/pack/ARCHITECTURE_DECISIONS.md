@@ -98,6 +98,14 @@ Adapters never write to the event log directly; `jarvisd` maps `AdapterEvent` to
 
 **Revisit if** a factory call shows up as a measured bottleneck; then port that one function with fast-anything.
 
+## ADR-014: Multi-org and RBAC stay behind a flag
+
+**Decision.** `jarvis-rbac` holds the enterprise data-model stub (PRD section 11, FR-18.1, FR-18.2, FR-18.5). The first migration creates those tables and every one of them carries `org_id`. The event log stays in `jarvis-store`; this crate does not open a second log. Enforcement is off unless `JARVIS_ENTERPRISE_RBAC=1`. With the flag unset, the release is the single org `local`: a request for any other org is not found, and role checks are not applied. Agents cannot be granted a human's full permission set, and they cannot hold org, membership, grant, merge, deploy, secret, or plugin permissions. SSO, Postgres, audit export, and load tests remain in epic E9.
+
+**Why.** PRD decision 4 puts multi-tenancy in the data model from the first migration and keeps the first release single-org. Stage 1 event routes keep their existing token check. The stub does not add an HTTP actor that the client can name.
+
+**Revisit if** Stage 7 is opened, or a second org has to be served before that flag is on.
+
 ## ADR-013: Universe and Brain views on WebGL
 
 **Decision.** three.js with instanced rendering in the web client; force layout in a Web Worker; Rust-to-WASM only for the layout solver and only if profiling demands it. Views are projections of the event log.
@@ -109,7 +117,8 @@ Adapters never write to the event log directly; `jarvisd` maps `AdapterEvent` to
 ```
 jarvis/
   crates/            jarvis-events, jarvis-board, jarvis-store, jarvis-pty, jarvis-workspace,
-                     jarvis-git, jarvis-gates, jarvis-agents, jarvis-voice, jarvisd, jarvisctl
+                     jarvis-git, jarvis-gates, jarvis-agents, jarvis-rbac, jarvis-voice,
+                     jarvisd, jarvisctl
   apps/web/          React client (from T4), Board, Factory, Control Room modes
   apps/desktop/      Tauri 2 shell
   sidecars/t4/       pinned T4 server

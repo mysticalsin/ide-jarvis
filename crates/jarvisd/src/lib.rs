@@ -7,6 +7,7 @@ use std::net::{Ipv4Addr, SocketAddr};
 
 mod board_route;
 mod ensure;
+mod enterprise;
 mod events;
 mod factory;
 mod gates;
@@ -42,6 +43,7 @@ pub fn router() -> Router {
     Router::new()
         .route("/v1/health", get(health))
         .merge(events::router())
+        .merge(enterprise::router())
         .merge(board_route::router())
         .merge(mobile::router())
         .merge(start::router())

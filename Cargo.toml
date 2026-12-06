@@ -8,6 +8,7 @@ members = [
     "crates/jarvisctl",
     "crates/jarvis-workspace",
     "crates/jarvis-agents",
+    "crates/jarvis-rbac",
     "crates/jarvis-voice",
     "crates/jarvisd",
     "apps/desktop/src-tauri",
