@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { ShortcutHelp } from "../chrome/ShortcutHelp";
+import { modeHref, moveBoardCursor, type NavAction } from "../chrome/shortcuts";
+import { useShortcutNav } from "../chrome/useShortcutNav";
 import { cardTone, fleetRoster, laneCount, longestWaitMs } from "./fleet";
 import {
   familyLabel,
@@ -126,6 +129,7 @@ function BoardCard({
   nowMs,
   streamed,
   selected,
+  cursor,
   onOpen,
   children,
 }: {
@@ -134,6 +138,7 @@ function BoardCard({
   nowMs: number;
   streamed: string | undefined;
   selected: boolean;
+  cursor: boolean;
   onOpen: (cardId: string) => void;
   children?: ReactNode;
 }) {
@@ -155,10 +160,11 @@ function BoardCard({
   );
   return (
     <article
-      className={selected ? "card card-selected" : "card"}
+      className={["card", selected ? "card-selected" : "", cursor ? "card-cursor" : ""].filter(Boolean).join(" ")}
       data-card-id={card.id}
       data-tone={tone}
       data-selected={selected ? "yes" : "no"}
+      data-cursor={cursor ? "yes" : "no"}
       onClickCapture={() => onOpen(card.id)}
     >
       <div className="card-head">
@@ -268,6 +274,9 @@ export function BoardPage({ search }: BoardPageProps) {
   const agents = board ? registered : [];
   const [auditOpen, setAuditOpen] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+  const [cursorId, setCursorId] = useState<string | null>(null);
+  const [focusLaneId, setFocusLaneId] = useState<string | null>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [ideaOpen, setIdeaOpen] = useState(false);
   const [ideaTitle, setIdeaTitle] = useState("");
   const [commandError, setCommandError] = useState<string | null>(null);
@@ -301,11 +310,12 @@ export function BoardPage({ search }: BoardPageProps) {
   }, [reload]);
 
   useEffect(() => {
-    if (!selected) return;
+    const cardId = cursorId ?? selected;
+    if (!cardId) return;
     document
-      .querySelector(`[data-card-id="${CSS.escape(selected)}"]`)
+      .querySelector(`[data-card-id="${CSS.escape(cardId)}"]`)
       ?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [selected]);
+  }, [cursorId, selected]);
 
   useEffect(() => {
     let cancelled = false;
@@ -440,16 +450,42 @@ export function BoardPage({ search }: BoardPageProps) {
     [base, project, repo],
   );
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== "n" || event.metaKey || event.ctrlKey || event.altKey) return;
-      if (event.target instanceof HTMLElement && event.target.closest("input, textarea, select")) return;
-      event.preventDefault();
+  const lanes = board?.lanes.map((column) => ({ lane: column.lane, cardIds: column.cards.map((card) => card.id) })) ?? [];
+
+  const onAction = (action: NavAction) => {
+    if (action === "close") {
+      if (ideaOpen) {
+        setIdeaOpen(false);
+        return;
+      }
+      setSelected(null);
+      return;
+    }
+    if (action === "new-idea") {
       setIdeaOpen(true);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+      return;
+    }
+    if (action === "go-board" || action === "go-control-room") {
+      window.location.assign(modeHref(action, window.location.search));
+      return;
+    }
+    if (
+      action === "next" ||
+      action === "prev" ||
+      action === "next-lane" ||
+      action === "prev-lane" ||
+      action === "needs-you" ||
+      action === "open"
+    ) {
+      const moved = moveBoardCursor(lanes, cursorId, action);
+      setFocusLaneId(moved.lane);
+      if (moved.lane) focusLane(moved.lane);
+      if (moved.cardId) setCursorId(moved.cardId);
+      if (action === "open" && moved.cardId) setSelected(moved.cardId);
+    }
+  };
+
+  useShortcutNav({ surface: "board", helpOpen, setHelpOpen, onAction });
 
   const nowMs = now ?? Date.now();
   const lines = board ? formatBoardLines(board, nowMs) : "";
@@ -463,7 +499,7 @@ export function BoardPage({ search }: BoardPageProps) {
 
   return (
     <StickyNotesProvider project={project}>
-    <main className="board-page" data-board="">
+    <main className="board-page" data-board="" data-focus-lane={focusLaneId ?? ""}>
       <header className="topbar" data-topbar="">
         <h1>Board</h1>
         <a href={`/factory?project=${encodeURIComponent(project)}`}>Factory</a>
@@ -476,6 +512,9 @@ export function BoardPage({ search }: BoardPageProps) {
           New idea
         </button>
         <StickyNotesToggle />
+        <button type="button" data-shortcut-open="" title="Keyboard shortcuts (?)" onClick={() => setHelpOpen(true)}>
+          Shortcuts
+        </button>
         <button
           type="button"
           data-audit-toggle=""
@@ -574,7 +613,11 @@ export function BoardPage({ search }: BoardPageProps) {
                       nowMs={nowMs}
                       streamed={streamed[card.id]}
                       selected={selected === card.id}
-                      onOpen={setSelected}
+                      cursor={cursorId === card.id}
+                      onOpen={(cardId) => {
+                        setCursorId(cardId);
+                        setSelected(cardId);
+                      }}
                     >
                       <div className="card-actions" onClick={(event) => event.stopPropagation()}>
                         {column.lane === "review" ? (
@@ -755,6 +798,7 @@ export function BoardPage({ search }: BoardPageProps) {
           </aside>
         )}
       </div>
+      {helpOpen ? <ShortcutHelp surface="board" onClose={() => setHelpOpen(false)} /> : null}
     </main>
     </StickyNotesProvider>
   );

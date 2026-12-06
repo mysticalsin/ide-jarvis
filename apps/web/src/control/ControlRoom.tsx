@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { ShortcutHelp } from "../chrome/ShortcutHelp";
+import { modeHref, moveTerminalCursor, type NavAction } from "../chrome/shortcuts";
+import { useShortcutNav } from "../chrome/useShortcutNav";
 import { ControlRoomPage } from "./ControlRoomPage";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
@@ -33,6 +36,10 @@ export function ControlRoom({ search }: { search: string }) {
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<ScrollHit[]>([]);
+  const [cursorId, setCursorId] = useState<string | null>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [listState, setListState] = useState<"loading" | "connected" | "not-connected">("loading");
+  const scrollRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -40,16 +47,25 @@ export function ControlRoom({ search }: { search: string }) {
       try {
         const response = await fetch(`/v1/terminals?t=${Date.now()}`, { cache: "no-store" });
         if (!response.ok) {
-          if (!cancelled) setError(`terminal list ${response.status}`);
+          if (!cancelled) {
+            setTerminals([]);
+            setListState("not-connected");
+            setError(`terminal list ${response.status}`);
+          }
           return;
         }
         const payload = (await response.json()) as { terminals?: TerminalSession[] };
         if (!cancelled) {
           setTerminals(payload.terminals ?? []);
+          setListState("connected");
           setError(null);
         }
       } catch {
-        if (!cancelled) setError("terminal list failed");
+        if (!cancelled) {
+          setTerminals([]);
+          setListState("not-connected");
+          setError("terminal list failed");
+        }
       }
     };
     void load();
@@ -110,14 +126,43 @@ export function ControlRoom({ search }: { search: string }) {
     };
   }, [selected, query]);
 
+  const onAction = (action: NavAction) => {
+    if (action === "close") {
+      setSelected(null);
+      return;
+    }
+    if (action === "search") {
+      scrollRef.current?.focus();
+      return;
+    }
+    if (action === "go-board" || action === "go-control-room") {
+      window.location.assign(modeHref(action, window.location.search));
+      return;
+    }
+    if (action === "next" || action === "prev" || action === "next-waiting" || action === "open") {
+      const next = moveTerminalCursor(
+        terminals.map((session) => ({ id: session.id, needsInput: session.needs_input })),
+        cursorId,
+        action,
+      );
+      setCursorId(next);
+      if (action === "open" && next) setSelected(next);
+    }
+  };
+
+  useShortcutNav({ surface: "control-room", helpOpen, setHelpOpen, onAction });
+
   return (
-    <div className="control-room">
+    <div className="control-room" data-control-room="">
       <header className="control-bar">
         <a href="/">Jarvis</a>
         <h1>Control Room</h1>
         <a href="/board">Board</a>
-        <p className="muted" data-terminal-count={terminals.length}>
-          {terminals.length} terminals
+        <button type="button" data-shortcut-open="" onClick={() => setHelpOpen(true)}>
+          Shortcuts
+        </button>
+        <p className="muted" data-terminal-count={terminals.length} data-terminal-list={listState}>
+          {listState === "not-connected" ? "terminal list is not connected" : `${terminals.length} terminals`}
         </p>
       </header>
       {error ? <p className="status">{error}</p> : null}
@@ -128,9 +173,13 @@ export function ControlRoom({ search }: { search: string }) {
               key={session.id}
               type="button"
               data-rail={session.id}
+              data-cursor={cursorId === session.id ? "yes" : "no"}
               data-waiting={session.needs_input ? "true" : "false"}
               aria-pressed={selected === session.id}
-              onClick={() => setSelected(session.id)}
+              onClick={() => {
+                setCursorId(session.id);
+                setSelected(session.id);
+              }}
             >
               <span>{session.card_id || session.id}</span>
               <span className="muted">{session.agent_id || session.owner}</span>
@@ -198,6 +247,7 @@ export function ControlRoom({ search }: { search: string }) {
           <label className="scrollback-search">
             Scrollback
             <input
+              ref={scrollRef}
               data-scrollback-query=""
               aria-label="Search scrollback"
               value={query}
@@ -215,6 +265,7 @@ export function ControlRoom({ search }: { search: string }) {
         </aside>
       </div>
       <ControlRoomPage />
+      {helpOpen ? <ShortcutHelp surface="control-room" onClose={() => setHelpOpen(false)} /> : null}
     </div>
   );
 }

@@ -298,7 +298,8 @@ h1 {
 .topbar a[data-export-board],
 .card button,
 .inspector button,
-.idea-form button {
+.idea-form button,
+.shortcut-dialog button {
   padding: 3px 8px;
   cursor: pointer;
   border: 1px solid var(--line);
@@ -528,7 +529,8 @@ button:disabled {
   background: #10141c;
 }
 
-.card-selected {
+.card-selected,
+.card-cursor {
   background: color-mix(in srgb, var(--accent) 10%, var(--panel));
   box-shadow: inset 2px 0 0 var(--accent);
 }
@@ -1681,6 +1683,183 @@ html[data-theme="light"] .idea-form button:hover {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
+}
+
+.shortcut-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+}
+
+.shortcut-dialog {
+  width: min(42rem, 100%);
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+  padding: 16px 18px 20px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.shortcut-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.shortcut-dialog h2,
+.shortcut-dialog h3 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.shortcut-dialog h3 {
+  margin: 14px 0 6px;
+  color: var(--muted);
+  font-size: var(--text-2xs);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.shortcut-dialog ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shortcut-dialog li {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+  min-height: 1.5rem;
+}
+
+.shortcut-dialog kbd {
+  justify-self: start;
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  background: var(--panel);
+  font-family: var(--mono);
+  font-size: var(--text-2xs);
+  white-space: nowrap;
+}
+
+.shortcut-dialog section[data-shortcut-current="yes"] h3 {
+  color: var(--accent);
+}
+
+.control-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.control-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 18rem;
+  grid-template-rows: auto minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+
+.terminal-filter {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.terminal-filter input {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  background: var(--panel);
+}
+
+.terminal-wall {
+  min-height: 0;
+  overflow: auto;
+}
+
+.terminal-wall p {
+  margin: 0;
+  padding: 12px;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.terminal-row {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  width: 100%;
+  padding: 6px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.terminal-row[data-waiting="yes"] {
+  color: var(--wait);
+}
+
+.terminal-cursor {
+  box-shadow: inset 2px 0 0 var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+}
+
+.control-layout .panel {
+  grid-column: 2;
+  grid-row: 2;
+  padding: 12px;
+  border-left: 1px solid var(--line);
+  background: var(--panel-2);
+}
+
+.control-layout .panel h2 {
+  margin: 0 0 8px;
+  font-size: var(--text-sm);
+}
+
+.control-layout dl {
+  margin: 0;
+}
+
+.control-layout dl div {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr);
+  gap: 8px;
+  min-height: var(--row-height);
+}
+
+.control-layout dt {
+  color: var(--muted);
+  font-size: var(--text-2xs);
+}
+
+.control-layout dd {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: var(--text-xs);
 }
 
 .registry-page {
