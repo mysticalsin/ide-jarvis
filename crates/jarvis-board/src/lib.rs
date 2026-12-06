@@ -9,7 +9,10 @@ pub mod factory;
 #[cfg(test)]
 mod acceptance;
 
-use jarvis_events::{Envelope, EventKind, ModelFamily, TaskSize};
+use jarvis_events::{Envelope, EventKind, ModelFamily, TaskSize, Workspace};
+
+/// Shown on a card when `agent_finished` finds a repo with no `gates.json`.
+pub const NO_GATES_CONFIGURED: &str = "no gates configured";
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap};
 
@@ -110,6 +113,12 @@ pub struct Card {
     pub gate_failures: u32,
     pub lessons: Vec<String>,
     pub history: Vec<LaneVisit>,
+    /// Set when the repo has no `gates.json`. The card stays in its lane.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gates_note: Option<String>,
+    /// Worktree the running agent was started in. Rebuilt from `agent_started`.
+    #[serde(skip)]
+    workspace_path: Option<String>,
     last_seq: u64,
     resume_to: Option<Lane>,
 }
@@ -136,9 +145,16 @@ impl Card {
                 entered_ms: ts,
                 left_ms: None,
             }],
+            gates_note: None,
+            workspace_path: None,
             last_seq: seq,
             resume_to: None,
         }
+    }
+
+    /// Path of the worktree from the latest `agent_started`, when it was one.
+    pub fn workspace_path(&self) -> Option<&str> {
+        self.workspace_path.as_deref()
     }
 
     fn move_to(&mut self, lane: Lane, ts: i64) {
@@ -219,10 +235,22 @@ impl Board {
                 card.move_to(Specced, ts);
             }
             (TaskReady, Specced) => card.move_to(Ready, ts),
-            (AgentStarted { family, branch, .. }, Ready | Working) => {
+            (
+                AgentStarted {
+                    family,
+                    branch,
+                    workspace,
+                },
+                Ready | Working,
+            ) => {
                 card.author_family = Some(family.clone());
                 card.branch = Some(branch.clone());
                 card.agent_id = e.corr.agent_id.clone();
+                card.workspace_path = match workspace {
+                    Workspace::Worktree { path } => Some(path.clone()),
+                    _ => None,
+                };
+                card.gates_note = None;
                 card.move_to(Working, ts);
             }
             (AgentNeedsInput { reason }, l @ (Working | Review | Qa)) => {
@@ -239,8 +267,15 @@ impl Board {
                 card.ci_passed = None;
                 card.move_to(Review, ts);
             }
-            (GateResult { passed, .. }, Working | Review | Qa | ReadyToMerge) => {
-                if !passed {
+            (
+                GateResult {
+                    passed, advisory, ..
+                },
+                Working | Review | Qa | ReadyToMerge,
+            ) => {
+                card.gates_note = None;
+                // Advisory gates record a result and leave the lane alone.
+                if !passed && !advisory {
                     card.gate_failures += 1;
                     card.move_to(Working, ts);
                 }
@@ -283,7 +318,13 @@ impl Board {
                     card.move_to(Learned, ts);
                 }
             }
-            (Blocked { reason }, _) => card.blocked = Some(reason.clone()),
+            (Blocked { reason }, _) => {
+                if reason == NO_GATES_CONFIGURED {
+                    card.gates_note = Some(reason.clone());
+                } else {
+                    card.blocked = Some(reason.clone());
+                }
+            }
             (Unblocked, _) => card.blocked = None,
             (EventKind::Dropped { .. }, _) => card.move_to(Lane::Dropped, ts),
             _ => return Err(illegal(card)),
@@ -583,6 +624,7 @@ mod tests {
                     gate: "tests".into(),
                     passed: false,
                     evidence: "runs/7".into(),
+                    advisory: false,
                 },
             );
         let mut b = Board::default();
@@ -605,6 +647,40 @@ mod tests {
                 Lane::Working
             ]
         );
+    }
+
+    #[test]
+    fn advisory_gate_result_does_not_fail_the_card() {
+        use EventKind::*;
+        let mut f = Feed::new();
+        f.push("c", 0, IdeaCaptured { title: "t".into() })
+            .push(
+                "c",
+                1,
+                SpecApproved {
+                    spec_ref: "s".into(),
+                    size: TaskSize::S,
+                },
+            )
+            .push("c", 2, TaskReady)
+            .push("c", 3, started(ModelFamily::Anthropic))
+            .push("c", 4, AgentFinished)
+            .push(
+                "c",
+                5,
+                GateResult {
+                    gate: "impeccable-detect".into(),
+                    passed: false,
+                    evidence: "runs/5".into(),
+                    advisory: true,
+                },
+            );
+        let mut b = Board::default();
+        b.apply_all(&f.out);
+        assert!(b.rejected.is_empty(), "{:?}", b.rejected);
+        let card = &b.cards["c"];
+        assert_eq!(card.lane, Lane::Review);
+        assert_eq!(card.gate_failures, 0);
     }
 
     #[test]

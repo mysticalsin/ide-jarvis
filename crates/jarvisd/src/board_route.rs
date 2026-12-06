@@ -84,7 +84,8 @@ impl App {
 ///
 /// The provider process does not choose ids or sequence numbers. A rejection
 /// from the board is kept on the projection and the row stays in the log.
-pub(crate) fn append_assigned(mut event: Envelope) -> Result<(), String> {
+/// `Ok(true)` means the board accepted the event.
+pub(crate) fn append_assigned(mut event: Envelope) -> Result<bool, String> {
     let app = APP
         .get()
         .ok_or_else(|| "data directory was not initialized".to_owned())?;
@@ -101,10 +102,14 @@ pub(crate) fn append_assigned(mut event: Envelope) -> Result<(), String> {
     let project_id = event.corr.project_id.clone();
     guard.store.append(&event).map_err(|err| err.to_string())?;
     let board = guard.boards.entry(project_id).or_default();
-    if let Err(rejection) = board.apply(&event) {
-        board.rejected.push((event.id, rejection));
-    }
-    Ok(())
+    let accepted = match board.apply(&event) {
+        Ok(()) => true,
+        Err(rejection) => {
+            board.rejected.push((event.id, rejection));
+            false
+        }
+    };
+    Ok(accepted)
 }
 
 /// Directory passed to [`init`]. Worktrees live under it.
@@ -113,6 +118,19 @@ pub(crate) fn data_dir() -> Result<PathBuf, String> {
         .get()
         .ok_or_else(|| "data directory was not initialized".to_owned())?;
     Ok(app.lock().data_dir.clone())
+}
+
+/// Worktree path recorded by the latest accepted `agent_started` for this card.
+pub(crate) fn card_workspace(project_id: &str, card_id: &str) -> Result<Option<String>, String> {
+    let app = APP
+        .get()
+        .ok_or_else(|| "data directory was not initialized".to_owned())?;
+    let guard = app.lock();
+    Ok(guard
+        .boards
+        .get(project_id)
+        .and_then(|board| board.cards.get(card_id))
+        .and_then(|card| card.workspace_path().map(str::to_owned)))
 }
 
 /// Lane of `card_id` in `project_id`, if that card has been seen.
@@ -290,6 +308,7 @@ fn card_json(card: &Card, estimator: &Estimator) -> CardResponse {
         gate_failures: card.gate_failures,
         lessons: card.lessons.clone(),
         history: card.history.clone(),
+        gates_note: card.gates_note.clone(),
         eta,
     }
 }
@@ -349,6 +368,7 @@ struct CardResponse {
     gate_failures: u32,
     lessons: Vec<String>,
     history: Vec<LaneVisit>,
+    gates_note: Option<String>,
     eta: Option<EtaResponse>,
 }
 

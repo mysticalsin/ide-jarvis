@@ -82,10 +82,15 @@ pub enum EventKind {
     /// The agent says it is done. A claim only: gates decide what happens next.
     AgentFinished,
     /// A deterministic gate ran (lint, typecheck, tests, laws...). Evidence is a pointer.
+    ///
+    /// `advisory` gates still record the exit status. The board does not send
+    /// the card back to Working when an advisory gate fails. Omitted means false.
     GateResult {
         gate: String,
         passed: bool,
         evidence: String,
+        #[serde(default, skip_serializing_if = "is_false")]
+        advisory: bool,
     },
     /// Independent review verdict on an exact head SHA.
     ReviewVerdict {
@@ -142,6 +147,10 @@ pub enum Workspace {
     Container { id: String },
     MicroVm { id: String },
     Remote { host: String },
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 /// JSON Schema for [`Envelope`], generated from the Rust types.

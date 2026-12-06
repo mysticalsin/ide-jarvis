@@ -25,7 +25,7 @@ Source of truth: `scaffold/crates/jarvis-events/src/lib.rs`. This page explains 
 | `agent_needs_input` | `reason` | Adapter permission request, terminal heuristic |
 | `agent_resumed` | none | User answer |
 | `agent_finished` | none | Adapter. A claim only |
-| `gate_result` | `gate`, `passed`, `evidence` | Gate runner |
+| `gate_result` | `gate`, `passed`, `evidence`, optional `advisory` (default false) | Gate runner |
 | `review_verdict` | `family`, `passed`, `head_sha` | Reviewer agent or human |
 | `qa_result` | `passed`, `evidence` | QA factory |
 | `pr_opened` | `number`, `url` | Git service |

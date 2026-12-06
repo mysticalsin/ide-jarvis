@@ -54,20 +54,63 @@ fn command_from_env() -> SidecarCommand {
 }
 
 fn record(event: BridgeEvent) -> Result<(), String> {
-    let envelope = Envelope {
+    let finished = matches!(event.kind, jarvis_events::EventKind::AgentFinished);
+    let org_id = event.org_id.clone();
+    let project_id = event.project_id.clone();
+    let card_id = event.card_id.clone();
+    let agent_id = event.agent_id.clone();
+    let accepted = board_route::append_assigned(envelope_from(&event))?;
+    if finished && accepted {
+        run_finish_gates(&org_id, &project_id, &card_id, agent_id)?;
+    }
+    Ok(())
+}
+
+fn envelope_from(event: &BridgeEvent) -> Envelope {
+    Envelope {
         id: "t4".into(),
         seq: 0,
         ts_ms: now_ms(),
         corr: Correlation {
-            org_id: event.org_id,
-            project_id: event.project_id,
-            card_id: event.card_id,
-            agent_id: event.agent_id,
+            org_id: event.org_id.clone(),
+            project_id: event.project_id.clone(),
+            card_id: event.card_id.clone(),
+            agent_id: event.agent_id.clone(),
             ..Default::default()
         },
-        kind: event.kind,
+        kind: event.kind.clone(),
+    }
+}
+
+/// After an accepted `agent_finished`, run `gates.json` in that card's worktree.
+fn run_finish_gates(
+    org_id: &str,
+    project_id: &str,
+    card_id: &str,
+    agent_id: Option<String>,
+) -> Result<(), String> {
+    let Some(workspace) = board_route::card_workspace(project_id, card_id)? else {
+        return Ok(());
     };
-    board_route::append_assigned(envelope)
+    let data_dir = board_route::data_dir()?;
+    let kinds = crate::gates::run(std::path::Path::new(&workspace), &data_dir, card_id)?;
+    for kind in kinds {
+        let envelope = Envelope {
+            id: "gate".into(),
+            seq: 0,
+            ts_ms: now_ms(),
+            corr: Correlation {
+                org_id: org_id.to_owned(),
+                project_id: project_id.to_owned(),
+                card_id: card_id.to_owned(),
+                agent_id: agent_id.clone(),
+                ..Default::default()
+            },
+            kind,
+        };
+        board_route::append_assigned(envelope)?;
+    }
+    Ok(())
 }
 
 fn now_ms() -> i64 {
