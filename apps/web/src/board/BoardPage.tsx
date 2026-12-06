@@ -451,6 +451,23 @@ export function BoardPage({ search }: BoardPageProps) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  useEffect(() => {
+    const pending = sessionStorage.getItem("jarvis-pending-command");
+    if (pending === "idea.new") setIdeaOpen(true);
+    if (pending === "audit.open") setAuditOpen(true);
+    const onCommand = (event: Event) => {
+      const detail = (event as CustomEvent<{ id?: string }>).detail;
+      if (detail?.id === "idea.new") setIdeaOpen(true);
+      if (detail?.id === "audit.open") setAuditOpen(true);
+    };
+    window.addEventListener("jarvis-command", onCommand);
+    const timer = window.setTimeout(() => sessionStorage.removeItem("jarvis-pending-command"), 0);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("jarvis-command", onCommand);
+    };
+  }, []);
+
   const nowMs = now ?? Date.now();
   const lines = board ? formatBoardLines(board, nowMs) : "";
   const cards = board ? board.lanes.flatMap((column) => column.cards) : [];

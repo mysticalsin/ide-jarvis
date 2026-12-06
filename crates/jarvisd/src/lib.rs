@@ -8,6 +8,7 @@ use std::path::PathBuf;
 
 mod agent_registry;
 mod board_route;
+mod commands;
 mod control;
 mod ensure;
 mod enterprise;
@@ -61,10 +62,11 @@ pub fn listen_addr(port: Option<u16>) -> SocketAddr {
     SocketAddr::from((Ipv4Addr::LOCALHOST, port.unwrap_or(DEFAULT_PORT)))
 }
 
-/// Routes served by the daemon: health, events, the enterprise audit read, the board, card start, terminals, lessons, mobile pairing, the plugin registry, the hired-agent registry, the model gateway, the secrets-vault flag, and project settings.
+/// Routes served by the daemon: health, the command catalog, events, the enterprise audit read, the board, card start, terminals, lessons, mobile pairing, the plugin registry, the hired-agent registry, the model gateway, the secrets-vault flag, and project settings.
 pub fn router() -> Router {
     Router::new()
         .route("/v1/health", get(health))
+        .merge(commands::router())
         .merge(events::router())
         .merge(enterprise::router())
         .merge(secrets::router())

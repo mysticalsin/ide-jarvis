@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { AuditLogPage } from "./audit/AuditLogPage";
 import { BoardPage } from "./board/BoardPage";
 import { AppShell } from "./chrome/Shell";
@@ -7,6 +7,7 @@ import { ControlRoomStub } from "./control/ControlRoomStub";
 import { lineCountFromLocation } from "./document";
 import { FactoryPage } from "./factory/FactoryPage";
 import { LessonStudio } from "./lessons/LessonStudio";
+import { CommandPalette } from "./palette/CommandPalette";
 import { RegistryPage } from "./registry/RegistryPage";
 import { SettingsPage } from "./settings/SettingsPage";
 import { HarnessStudio } from "./studio/HarnessStudio";
@@ -125,49 +126,49 @@ export function App() {
   const universeFlag = import.meta.env.VITE_JARVIS_UNIVERSE;
   const prepHref = universePrepHref(search, universeFlag);
 
+  let page: ReactNode;
   if (route === "universe" || route === "brain") {
-    return <UniversePage search={search} envFlag={universeFlag} initialMode={route} />;
-  }
-
-  if (route === "factory") {
-    return <FactoryPage search={search} />;
-  }
-
-  if (route === "registry") {
-    return <RegistryPage />;
-  }
-
-  if (route === "control-room") {
-    return <ControlRoom search={search} />;
-  }
-
-  if (route === "studio") {
-    return <HarnessStudio search={search} />;
+    page = <UniversePage search={search} envFlag={universeFlag} initialMode={route} />;
+  } else if (route === "factory") {
+    page = <FactoryPage search={search} />;
+  } else if (route === "registry") {
+    page = <RegistryPage />;
+  } else if (route === "control-room") {
+    page = <ControlRoom search={search} />;
+  } else if (route === "studio") {
+    page = <HarnessStudio search={search} />;
+  } else {
+    page = (
+      <AppShell active={route} project={project}>
+        {route === "home" ? (
+          <Home prepHref={prepHref} />
+        ) : route === "lessons" ? (
+          <LessonStudio search={search} />
+        ) : route === "board" ? (
+          <BoardPage search={search} />
+        ) : route === "control" ? (
+          <ControlRoomStub search={search} />
+        ) : route === "audit" ? (
+          <AuditLogPage />
+        ) : route === "settings" ? (
+          <SettingsPage search={window.location.search} />
+        ) : (
+          <Suspense fallback={<p className="status" data-loading="editor">Loading editor…</p>}>
+            {route === "codemirror" ? (
+              <CodeMirrorPane lineCount={lineCount} />
+            ) : (
+              <MonacoPane lineCount={lineCount} />
+            )}
+          </Suspense>
+        )}
+      </AppShell>
+    );
   }
 
   return (
-    <AppShell active={route} project={project}>
-      {route === "home" ? (
-        <Home prepHref={prepHref} />
-      ) : route === "lessons" ? (
-        <LessonStudio search={search} />
-      ) : route === "board" ? (
-        <BoardPage search={search} />
-      ) : route === "control" ? (
-        <ControlRoomStub search={search} />
-      ) : route === "audit" ? (
-        <AuditLogPage />
-      ) : route === "settings" ? (
-        <SettingsPage search={window.location.search} />
-      ) : (
-        <Suspense fallback={<p className="status" data-loading="editor">Loading editor…</p>}>
-          {route === "codemirror" ? (
-            <CodeMirrorPane lineCount={lineCount} />
-          ) : (
-            <MonacoPane lineCount={lineCount} />
-          )}
-        </Suspense>
-      )}
-    </AppShell>
+    <>
+      {page}
+      <CommandPalette project={project} search={search} />
+    </>
   );
 }

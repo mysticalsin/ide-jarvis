@@ -2712,3 +2712,155 @@ html[data-theme="light"] .idea-form button:hover {
     grid-template-columns: 1fr;
   }
 }
+
+.palette-launcher {
+  position: fixed;
+  z-index: 20;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  gap: 8px;
+}
+
+.palette-launcher button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  cursor: pointer;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  background: var(--panel-2);
+  color: var(--ink);
+  font-size: var(--text-xs);
+}
+
+.palette-launcher kbd,
+.palette-row kbd,
+.hotkey-list kbd {
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--text-2xs);
+}
+
+.palette-backdrop {
+  position: fixed;
+  z-index: 40;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12vh 16px 16px;
+  background: rgb(5 5 8 / 72%);
+}
+
+.palette-panel {
+  width: min(32rem, 100%);
+  max-height: min(32rem, 100%);
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  color: var(--ink);
+  box-shadow: inset 0 1px rgb(255 255 255 / 6%);
+}
+
+.palette-panel h2,
+.palette-confirm p,
+.palette-note,
+.palette-result,
+.palette-empty {
+  margin: 0 0 8px;
+  font-size: var(--text-sm);
+}
+
+.palette-note,
+.palette-empty {
+  color: var(--muted);
+}
+
+.palette-query {
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+
+.palette-list,
+.hotkey-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.palette-row,
+.hotkey-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: var(--row-height);
+  padding: 0 8px;
+  border-radius: var(--control-radius);
+  cursor: pointer;
+  font-size: var(--text-sm);
+}
+
+.palette-row[aria-selected="true"] {
+  background: var(--panel);
+  box-shadow: inset 2px 0 var(--accent);
+}
+
+.palette-meta,
+.hotkey-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hotkey-list li {
+  justify-content: flex-start;
+}
+
+.palette-panel [data-mock] {
+  padding: 0 4px;
+  border: 1px solid var(--wait);
+  border-radius: var(--radius);
+  color: var(--wait);
+  font-size: var(--text-2xs);
+  letter-spacing: 0.04em;
+}
+
+.palette-confirm-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.palette-confirm-actions button,
+.palette-panel > button {
+  padding: 4px 8px;
+  cursor: pointer;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  background: var(--panel);
+  color: var(--ink);
+  font-size: var(--text-xs);
+}
+
+.palette-result[data-palette-result="MOCK"] {
+  color: var(--wait);
+}
+
+.palette-result[data-palette-result="error"],
+.palette-result[data-palette-result="need-card"] {
+  color: var(--fail);
+}
