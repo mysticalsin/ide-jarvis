@@ -107,3 +107,16 @@ scripts/smoke-prod.sh
 ```
 
 Stdout from one passing run is `docs/evidence/prod/smoke-prod.txt`.
+
+## Release checksums
+
+`scripts/check-release-checksums.sh` checks a directory of release files against `SHA256SUMS`.
+
+```sh
+scripts/check-release-checksums.sh --write dist/release
+scripts/check-release-checksums.sh dist/release
+```
+
+`--write` rewrites `SHA256SUMS` from the regular files in that directory (SHA-256, two spaces, relative path). The check exits 0 only when every listed file matches and every regular file is listed. Exit 1 means the directory is not intact. Exit 2 means the path is missing or is not a directory. Symlinks, paths that leave the directory, and an empty manifest are rejected. The acceptance script is `scripts/check-release-checksums.test.sh`.
+
+This exit is the checksum check. It is not a Stage 1 gate pass.
