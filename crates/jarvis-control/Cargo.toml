@@ -1,0 +1,13 @@
+[package]
+name = "jarvis-control"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Control Room SSH registry, process inspector, port conflicts, and scrollback retention"
+publish = false
+
+# No third-party crates. Checked 2026-12-06. serde and serde_json come from
+# the workspace pins (serde 1 MIT OR Apache-2.0, serde_json 1 MIT OR Apache-2.0).
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true

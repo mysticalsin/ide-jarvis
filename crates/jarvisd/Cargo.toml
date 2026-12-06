@@ -32,6 +32,9 @@ jarvis-workspace = { path = "../jarvis-workspace" }
 jarvis-pty = { path = "../jarvis-pty" }
 jarvis-plugins = { path = "../jarvis-plugins" }
 jarvis-memory = { path = "../jarvis-memory" }
+# jarvis-control is the in-workspace Control Room scaffold (UNLICENSED).
+# No third-party crates were added for SSH, processes, ports, or scrollback.
+jarvis-control = { path = "../jarvis-control" }
 jsonschema = { version = "=0.64.1", default-features = false }
 
 # tokio-tungstenite 0.30.0 MIT, same pin as jarvis-pty tests. Checked 2026-12-06.

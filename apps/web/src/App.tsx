@@ -29,7 +29,7 @@ type EditorRoute =
 function editorFromLocation(pathname: string, hash: string): EditorRoute {
   const hashed = hash.startsWith("#/") ? hash.slice(1) : "";
   const path = (hashed || pathname).replace(/\/+$/, "") || "/";
-  if (path.endsWith("/control-room")) return "control-room";
+  if (path.endsWith("/control-room") || path.endsWith("/control")) return "control-room";
   if (path.endsWith("/board")) return "board";
   if (path.endsWith("/factory")) return "factory";
   if (path.endsWith("/registry")) return "registry";

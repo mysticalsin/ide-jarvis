@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ControlRoomPage } from "./ControlRoomPage";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 
@@ -213,6 +214,7 @@ export function ControlRoom({ search }: { search: string }) {
           </ol>
         </aside>
       </div>
+      <ControlRoomPage />
     </div>
   );
 }

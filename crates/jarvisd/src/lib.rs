@@ -4,8 +4,10 @@
 //! the binary's `--port` flag passes another port into [`listen_addr`].
 
 use std::net::{Ipv4Addr, SocketAddr};
+use std::path::PathBuf;
 
 mod board_route;
+mod control;
 mod ensure;
 mod enterprise;
 mod events;
@@ -30,10 +32,18 @@ use axum::response::Response;
 use axum::routing::get;
 use axum::{extract::Request, Router};
 
-pub use board_route::init;
 pub use ensure::{default_port, ensure_daemon, DaemonSession};
 pub use qa::{events_from_qa_observations, map_qa_signal};
 pub use sidecar::spawn_t4;
+
+/// Open the event log and the Control Room state under `data_dir`.
+///
+/// Call this before [`router`]. A second call fails; the directories stay as
+/// the first call opened them.
+pub fn init(data_dir: PathBuf) -> Result<(), String> {
+    board_route::init(data_dir.clone())?;
+    control::init(&data_dir)
+}
 
 /// Default TCP port when `--port` is omitted.
 pub const DEFAULT_PORT: u16 = 7341;
@@ -58,6 +68,7 @@ pub fn router() -> Router {
         .merge(factory::router())
         .merge(memory::router())
         .merge(registry::router())
+        .merge(control::router())
         .merge(jarvis_pty::router(start::pty_manager()))
         .layer(middleware::from_fn(allow_desktop_webview))
 }
@@ -83,7 +94,7 @@ fn add_cors(response: &mut Response) {
     );
     headers.insert(
         header::ACCESS_CONTROL_ALLOW_METHODS,
-        HeaderValue::from_static("GET, POST, OPTIONS"),
+        HeaderValue::from_static("GET, POST, DELETE, OPTIONS"),
     );
     headers.insert(
         header::ACCESS_CONTROL_ALLOW_HEADERS,

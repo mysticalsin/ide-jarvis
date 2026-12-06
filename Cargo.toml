@@ -14,6 +14,7 @@ members = [
     "crates/jarvis-rbac",
     "crates/jarvis-voice",
     "crates/jarvis-qa",
+    "crates/jarvis-control",
     "crates/jarvisd",
     "apps/desktop/src-tauri",
 ]
