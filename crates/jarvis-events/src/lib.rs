@@ -61,9 +61,16 @@ pub enum EventKind {
         title: String,
     },
     /// A spec (OpenSpec change or Spec Kit spec) was approved by a human.
+    ///
+    /// `touched_paths` is the spec's file list used for conflict prediction.
+    /// Omitted or empty means the log did not declare paths. Callers must not
+    /// treat that as "no overlap".
     SpecApproved {
         spec_ref: String,
         size: TaskSize,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[schemars(default)]
+        touched_paths: Vec<String>,
     },
     /// Planning finished; the card can be picked up by an agent.
     TaskReady,
@@ -245,6 +252,17 @@ mod tests {
         let parsed: Envelope = serde_json::from_str(sample).expect("contract example parses");
         assert!(matches!(parsed.kind, EventKind::AgentNeedsInput { .. }));
         assert_eq!(parsed.corr.card_id, "pty-pool");
+    }
+
+    /// A spec written before touched paths existed still parses, with an empty list.
+    #[test]
+    fn spec_approved_without_touched_paths_parses_as_an_empty_list() {
+        let sample = r#"{"id":"e2","seq":2,"ts_ms":1,"org_id":"amaris","project_id":"jarvis","card_id":"done-0","kind":{"type":"spec_approved","spec_ref":"openspec/changes/done-0","size":"m"}}"#;
+        let parsed: Envelope = serde_json::from_str(sample).expect("legacy spec parses");
+        match parsed.kind {
+            EventKind::SpecApproved { touched_paths, .. } => assert!(touched_paths.is_empty()),
+            other => panic!("expected spec_approved, got {other:?}"),
+        }
     }
 
     /// Acceptance: Given a JSONL file with one malformed line on line 2, When `parse_jsonl` runs, Then it returns an error starting with "line 2".

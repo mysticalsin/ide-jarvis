@@ -10,6 +10,28 @@ export interface Eta {
   samples: number;
 }
 
+export type Evidence = "recorded" | "failed" | "not_recorded";
+export type ConflictLevel = "unknown" | "clear" | "risk";
+
+export interface PathOverlap {
+  card_id: string;
+  paths: string[];
+}
+
+export interface MergeIntel {
+  conflict: {
+    level: ConflictLevel;
+    overlaps: PathOverlap[];
+  };
+  review: {
+    agent_finished: Evidence;
+    gates: Evidence;
+    cross_family_review: Evidence;
+    qa: Evidence;
+    ci: Evidence;
+  };
+}
+
 export interface Card {
   id: string;
   title: string;
@@ -24,6 +46,7 @@ export interface Card {
   gate_failures: number;
   history: LaneVisit[];
   eta: Eta | null;
+  merge_intel?: MergeIntel;
 }
 
 export interface LaneColumn {

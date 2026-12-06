@@ -1072,6 +1072,7 @@ fn spec(card: &str) -> EventKind {
     EventKind::SpecApproved {
         spec_ref: format!("openspec/{card}"),
         size: TaskSize::S,
+        touched_paths: vec![],
     }
 }
 

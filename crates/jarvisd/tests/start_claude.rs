@@ -206,6 +206,7 @@ fn ready_log(card: &str) -> String {
         EventKind::SpecApproved {
             spec_ref: "openspec/changes/fix-login".into(),
             size: TaskSize::S,
+            touched_paths: vec![],
         },
     )
     .push(card, 3, EventKind::TaskReady);

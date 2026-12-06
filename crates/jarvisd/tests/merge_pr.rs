@@ -285,6 +285,7 @@ fn log_for(card: &str, pr: Option<&str>) -> String {
         EventKind::SpecApproved {
             spec_ref: "openspec/changes/merge".into(),
             size: TaskSize::S,
+            touched_paths: vec![],
         },
         EventKind::TaskReady,
         EventKind::AgentStarted {

@@ -20,13 +20,19 @@
           "type": "object"
         },
         {
-          "description": "A spec (OpenSpec change or Spec Kit spec) was approved by a human.",
+          "description": "A spec (OpenSpec change or Spec Kit spec) was approved by a human.\n\n`touched_paths` is the spec's file list used for conflict prediction.\nOmitted or empty means the log did not declare paths. Callers must not\ntreat that as \"no overlap\".",
           "properties": {
             "size": {
               "$ref": "#/$defs/TaskSize"
             },
             "spec_ref": {
               "type": "string"
+            },
+            "touched_paths": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
             },
             "type": {
               "const": "spec_approved",

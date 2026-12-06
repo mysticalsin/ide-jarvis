@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
+import { SignalRow } from "./MergeIntel";
+import type { MergeIntel } from "./types";
 
 interface InspectorEvent {
   id: string;
@@ -23,11 +25,13 @@ export function Inspector({
   project,
   streamBase,
   onClose,
+  intel,
 }: {
   cardId: string;
   project: string;
   streamBase: string | null;
   onClose: () => void;
+  intel?: MergeIntel;
 }) {
   const [tab, setTab] = useState<Tab>("terminal");
   const [body, setBody] = useState<InspectorBody | null>(null);
@@ -78,6 +82,7 @@ export function Inspector({
           Close
         </button>
       </header>
+      {intel ? <SignalRow cardId={cardId} intel={intel} scope="panel" /> : null}
       <div className="tabs" role="tablist">
         {(["terminal", "diff", "timeline"] as const).map((name) => (
           <button key={name} type="button" data-tab={name} aria-pressed={tab === name} onClick={() => setTab(name)}>

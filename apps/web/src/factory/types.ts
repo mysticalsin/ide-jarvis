@@ -1,3 +1,5 @@
+import type { MergeIntel } from "../board/types";
+
 export interface StageCard {
   id: string;
   title: string;
@@ -9,6 +11,7 @@ export interface StageCard {
   gate_failures: number;
   blocked: string | null;
   needs_input: string | null;
+  merge_intel?: MergeIntel;
 }
 
 export type StageState = "idle" | "running" | "waiting" | "passed" | "failed" | "skipped";

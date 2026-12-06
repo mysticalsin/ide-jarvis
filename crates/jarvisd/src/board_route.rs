@@ -16,7 +16,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::Json;
-use jarvis_board::{Board, Card, Estimator, Lane, LaneVisit, Rejection};
+use jarvis_board::{Board, Card, Estimator, Lane, LaneVisit, MergeIntel, Rejection};
 use jarvis_events::{Correlation, Envelope, EventKind, ModelFamily, TaskSize};
 use jarvis_store::{EventStore, StoreError};
 use serde::{Deserialize, Serialize};
@@ -272,6 +272,9 @@ struct CommandBody {
     repo_path: Option<String>,
     #[serde(default)]
     reason: Option<String>,
+    /// Explicit file list. When empty, paths are read from the spec's `touched-paths` section.
+    #[serde(default)]
+    touched_paths: Vec<String>,
 }
 
 async fn post_command(
@@ -360,10 +363,33 @@ fn command_kind(body: &CommandBody) -> Result<EventKind, String> {
                 Some("l" | "L") => TaskSize::L,
                 _ => return Err("size must be S, M, or L".to_owned()),
             };
-            Ok(EventKind::SpecApproved { spec_ref, size })
+            let declared = if body.touched_paths.is_empty() {
+                paths_from_spec_file(body)
+            } else {
+                body.touched_paths.clone()
+            };
+            let touched_paths = jarvis_board::normalize_paths(&declared);
+            Ok(EventKind::SpecApproved {
+                spec_ref,
+                size,
+                touched_paths,
+            })
         }
         _ => Err("unknown command".to_owned()),
     }
+}
+
+fn paths_from_spec_file(body: &CommandBody) -> Vec<String> {
+    let repo = body.repo_path.as_deref().unwrap_or("");
+    let spec_ref = body.spec_ref.as_deref().unwrap_or("");
+    if spec_on_disk(repo, spec_ref).is_err() {
+        return Vec::new();
+    }
+    let path = std::path::Path::new(repo).join(spec_ref);
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    jarvis_board::parse_touched_paths(&text)
 }
 
 fn spec_on_disk(repo: &str, spec_ref: &str) -> Result<(), ()> {
@@ -486,6 +512,7 @@ fn project_board(project_id: &str, board: Option<&Board>, store: &EventStore) ->
     let board = board.unwrap_or(&empty);
     let now_ms = now_ms();
     let estimator = Estimator::from_board(board);
+    let intel = board.intel();
     let grouped = board.lanes(now_ms);
     let mut lanes = Vec::with_capacity(Lane::ALL.len());
     for lane in Lane::ALL {
@@ -503,7 +530,7 @@ fn project_board(project_id: &str, board: Option<&Board>, store: &EventStore) ->
         }
         let cards = cards
             .into_iter()
-            .map(|card| card_json(card, &estimator))
+            .map(|card| card_json(card, &estimator, intel.get(&card.id)))
             .collect();
         lanes.push(LaneResponse { lane, cards });
     }
@@ -563,7 +590,7 @@ fn event_type_name(event: &Envelope) -> String {
         .unwrap_or_else(|| "unknown".to_owned())
 }
 
-fn card_json(card: &Card, estimator: &Estimator) -> CardResponse {
+fn card_json(card: &Card, estimator: &Estimator, intel: Option<&MergeIntel>) -> CardResponse {
     let eta = estimator.eta(card).map(|eta| EtaResponse {
         p50_ms: eta.p50_ms,
         p80_ms: eta.p80_ms,
@@ -587,6 +614,7 @@ fn card_json(card: &Card, estimator: &Estimator) -> CardResponse {
         history: card.history.clone(),
         gates_note: card.gates_note.clone(),
         eta,
+        merge_intel: intel.cloned().unwrap_or_else(MergeIntel::not_recorded),
     }
 }
 
@@ -693,6 +721,7 @@ struct CardResponse {
     history: Vec<LaneVisit>,
     gates_note: Option<String>,
     eta: Option<EtaResponse>,
+    merge_intel: MergeIntel,
 }
 
 #[derive(Serialize)]
