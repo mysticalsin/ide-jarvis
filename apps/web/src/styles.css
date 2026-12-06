@@ -425,9 +425,11 @@ button:disabled {
   flex: 1 0 auto;
   gap: 6px;
   align-items: stretch;
+  /* Short windows otherwise crush this row and cover Approve spec. The canvas scrolls. */
   min-height: 18rem;
   padding: 8px;
   overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-color: rgb(255 255 255 / 36%) transparent;
   scrollbar-width: thin;
 }
@@ -436,6 +438,7 @@ button:disabled {
   display: flex;
   flex: 0 0 220px;
   flex-direction: column;
+  min-height: 0;
   max-height: 100%;
   overflow: auto;
   background: var(--panel);

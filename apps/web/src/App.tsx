@@ -36,7 +36,8 @@ type EditorRoute =
 
 function editorFromLocation(pathname: string, hash: string): EditorRoute {
   const hashed = hash.startsWith("#/") ? hash.slice(1) : "";
-  const path = (hashed || pathname).replace(/\/+$/, "") || "/";
+  const raw = hashed || pathname;
+  const path = raw.split("?")[0].replace(/\/+$/, "") || "/";
   if (path.endsWith("/control-room")) return "control-room";
   if (path.endsWith("/control")) return "control";
   if (path.endsWith("/board")) return "board";
@@ -99,22 +100,31 @@ function Home({ prepHref }: { prepHref: string | null }) {
   );
 }
 
+/** Search from the real query, or from a hash route the desktop shell uses. */
+function locationSearch(): string {
+  if (window.location.search) return window.location.search;
+  const queryAt = window.location.hash.indexOf("?");
+  if (queryAt === -1) return "";
+  return window.location.hash.slice(queryAt);
+}
+
 export function App() {
-  if (new URLSearchParams(window.location.search).get("probe") === "error-boundary") {
+  const search = locationSearch();
+  if (new URLSearchParams(search).get("probe") === "error-boundary") {
     throw new Error("probe: error boundary");
   }
   const route = editorFromLocation(window.location.pathname, window.location.hash);
-  const lineCount = lineCountFromLocation(window.location.search);
-  const project = new URLSearchParams(window.location.search).get("project") || "jarvis";
+  const lineCount = lineCountFromLocation(search);
+  const project = new URLSearchParams(search).get("project") || "jarvis";
   const universeFlag = import.meta.env.VITE_JARVIS_UNIVERSE;
-  const prepHref = universePrepHref(window.location.search, universeFlag);
+  const prepHref = universePrepHref(search, universeFlag);
 
   if (route === "universe" || route === "brain") {
-    return <UniversePage search={window.location.search} envFlag={universeFlag} initialMode={route} />;
+    return <UniversePage search={search} envFlag={universeFlag} initialMode={route} />;
   }
 
   if (route === "factory") {
-    return <FactoryPage search={window.location.search} />;
+    return <FactoryPage search={search} />;
   }
 
   if (route === "registry") {
@@ -122,11 +132,11 @@ export function App() {
   }
 
   if (route === "control-room") {
-    return <ControlRoom search={window.location.search} />;
+    return <ControlRoom search={search} />;
   }
 
   if (route === "studio") {
-    return <HarnessStudio search={window.location.search} />;
+    return <HarnessStudio search={search} />;
   }
 
   return (
@@ -134,11 +144,11 @@ export function App() {
       {route === "home" ? (
         <Home prepHref={prepHref} />
       ) : route === "lessons" ? (
-        <LessonStudio search={window.location.search} />
+        <LessonStudio search={search} />
       ) : route === "board" ? (
-        <BoardPage search={window.location.search} />
+        <BoardPage search={search} />
       ) : route === "control" ? (
-        <ControlRoomStub search={window.location.search} />
+        <ControlRoomStub search={search} />
       ) : route === "audit" ? (
         <AuditLogPage />
       ) : (
