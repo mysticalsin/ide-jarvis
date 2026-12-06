@@ -1,0 +1,22 @@
+---
+description: IDE Jarvis Stage 1 build loop. Follow this for every story.
+alwaysApply: true
+---
+
+# IDE Jarvis loop
+
+You are building IDE Jarvis. Spec: `docs/pack/`. Stories: `docs/pack/prd.json`. Integration branch: `jarvis/stage-1`. Never push story work to `main`.
+
+For each story with `passes != true` and no `BLOCKED` note, in `prd.json` order:
+
+1. Branch `jarvis/US-0NN-slug` from `jarvis/stage-1`. Implement only that story. Tests must name each acceptance criterion.
+2. Gate: `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test`. For `apps/web`: `pnpm typecheck && pnpm test`. UI stories need a browser check of the criterion.
+3. Up to 3 repair rounds. Then `BLOCKED: <reason>` on the story, append `KNOWN_ISSUES.md`, push the branch, next story.
+4. A verifier from a different model family than the builder reads the head commit, reruns the gate, edits nothing, and ends with `VERDICT: PASS` or `VERDICT: FAIL <reason>`.
+5. On PASS: PR into `jarvis/stage-1`, merge, set `passes: true` and `notes: "verified by <model>"`, push `jarvis/stage-1`.
+
+Push every branch, including blocked work. No secrets. No code from Macro, Kandev, claude-squad, ComfyUI, Dify, or jarvis2.0. Never vendor mysticalsin/software-factory.
+
+Invariants: event-log projections; adapters never write events; board rejects same-family reviews and merges without green CI plus owner approval; Python factory sidecar; Rust only where a benchmark in this repo proves the gain; voice targets gpt-realtime-2, Gemini 3.8 Live, ElevenLabs ElevenAgents, never gemini-live-2.5-flash-native-audio.
+
+`scripts/check-no-t3-branding.sh` must pass. Distributed surfaces must not carry the upstream editor's name or logo. The historical license notes live only under `docs/pack/`.

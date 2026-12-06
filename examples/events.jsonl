@@ -1,0 +1,98 @@
+{"id": "e1", "seq": 1, "ts_ms": 0, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-0", "agent_id": "devon", "kind": {"type": "idea_captured", "title": "done-0"}}
+{"id": "e2", "seq": 2, "ts_ms": 1, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-0", "agent_id": "devon", "kind": {"type": "spec_approved", "spec_ref": "openspec/changes/done-0", "size": "m"}}
+{"id": "e3", "seq": 3, "ts_ms": 2, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-0", "agent_id": "devon", "kind": {"type": "task_ready"}}
+{"id": "e4", "seq": 4, "ts_ms": 3, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-0", "agent_id": "devon", "kind": {"type": "agent_started", "family": "anthropic", "workspace": {"kind": "worktree", "path": "/wt/x"}, "branch": "jarvis/x"}}
+{"id": "e5", "seq": 5, "ts_ms": 1200003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-0", "agent_id": "devon", "kind": {"type": "agent_finished"}}
+{"id": "e6", "seq": 6, "ts_ms": 1680003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-0", "agent_id": "vera", "kind": {"type": "review_verdict", "family": "open_ai", "passed": true, "head_sha": "a1"}}
+{"id": "e7", "seq": 7, "ts_ms": 2400003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-0", "agent_id": "qa", "kind": {"type": "qa_result", "passed": true, "evidence": "qa/done-0"}}
+{"id": "e8", "seq": 8, "ts_ms": 2460003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-0", "agent_id": "devon", "kind": {"type": "ci_result", "passed": true}}
+{"id": "e9", "seq": 9, "ts_ms": 3000003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-0", "agent_id": "tony", "kind": {"type": "merge_approved", "by": "tony"}}
+{"id": "e10", "seq": 10, "ts_ms": 3060003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-0", "agent_id": "devon", "kind": {"type": "merged", "sha": "f00"}}
+{"id": "e11", "seq": 11, "ts_ms": 3600003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-0", "agent_id": "devon", "kind": {"type": "deployed", "env": "prod"}}
+{"id": "e12", "seq": 12, "ts_ms": 3660003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-0", "agent_id": "devon", "kind": {"type": "lesson_captured", "lesson_id": "L-0"}}
+{"id": "e13", "seq": 13, "ts_ms": 6000000, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-1", "agent_id": "devon", "kind": {"type": "idea_captured", "title": "done-1"}}
+{"id": "e14", "seq": 14, "ts_ms": 6000001, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-1", "agent_id": "devon", "kind": {"type": "spec_approved", "spec_ref": "openspec/changes/done-1", "size": "m"}}
+{"id": "e15", "seq": 15, "ts_ms": 6000002, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-1", "agent_id": "devon", "kind": {"type": "task_ready"}}
+{"id": "e16", "seq": 16, "ts_ms": 6000003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-1", "agent_id": "devon", "kind": {"type": "agent_started", "family": "anthropic", "workspace": {"kind": "worktree", "path": "/wt/x"}, "branch": "jarvis/x"}}
+{"id": "e17", "seq": 17, "ts_ms": 7500003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-1", "agent_id": "devon", "kind": {"type": "agent_finished"}}
+{"id": "e18", "seq": 18, "ts_ms": 7980003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-1", "agent_id": "vera", "kind": {"type": "review_verdict", "family": "open_ai", "passed": true, "head_sha": "a1"}}
+{"id": "e19", "seq": 19, "ts_ms": 8700003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-1", "agent_id": "qa", "kind": {"type": "qa_result", "passed": true, "evidence": "qa/done-1"}}
+{"id": "e20", "seq": 20, "ts_ms": 8760003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-1", "agent_id": "devon", "kind": {"type": "ci_result", "passed": true}}
+{"id": "e21", "seq": 21, "ts_ms": 9300003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-1", "agent_id": "tony", "kind": {"type": "merge_approved", "by": "tony"}}
+{"id": "e22", "seq": 22, "ts_ms": 9360003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-1", "agent_id": "devon", "kind": {"type": "merged", "sha": "f00"}}
+{"id": "e23", "seq": 23, "ts_ms": 9900003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-1", "agent_id": "devon", "kind": {"type": "deployed", "env": "prod"}}
+{"id": "e24", "seq": 24, "ts_ms": 9960003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-1", "agent_id": "devon", "kind": {"type": "lesson_captured", "lesson_id": "L-1"}}
+{"id": "e25", "seq": 25, "ts_ms": 12000000, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-2", "agent_id": "devon", "kind": {"type": "idea_captured", "title": "done-2"}}
+{"id": "e26", "seq": 26, "ts_ms": 12000001, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-2", "agent_id": "devon", "kind": {"type": "spec_approved", "spec_ref": "openspec/changes/done-2", "size": "m"}}
+{"id": "e27", "seq": 27, "ts_ms": 12000002, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-2", "agent_id": "devon", "kind": {"type": "task_ready"}}
+{"id": "e28", "seq": 28, "ts_ms": 12000003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-2", "agent_id": "devon", "kind": {"type": "agent_started", "family": "anthropic", "workspace": {"kind": "worktree", "path": "/wt/x"}, "branch": "jarvis/x"}}
+{"id": "e29", "seq": 29, "ts_ms": 13800003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-2", "agent_id": "devon", "kind": {"type": "agent_finished"}}
+{"id": "e30", "seq": 30, "ts_ms": 14280003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-2", "agent_id": "vera", "kind": {"type": "review_verdict", "family": "open_ai", "passed": true, "head_sha": "a1"}}
+{"id": "e31", "seq": 31, "ts_ms": 15000003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-2", "agent_id": "qa", "kind": {"type": "qa_result", "passed": true, "evidence": "qa/done-2"}}
+{"id": "e32", "seq": 32, "ts_ms": 15060003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-2", "agent_id": "devon", "kind": {"type": "ci_result", "passed": true}}
+{"id": "e33", "seq": 33, "ts_ms": 15600003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-2", "agent_id": "tony", "kind": {"type": "merge_approved", "by": "tony"}}
+{"id": "e34", "seq": 34, "ts_ms": 15660003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-2", "agent_id": "devon", "kind": {"type": "merged", "sha": "f00"}}
+{"id": "e35", "seq": 35, "ts_ms": 16200003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-2", "agent_id": "devon", "kind": {"type": "deployed", "env": "prod"}}
+{"id": "e36", "seq": 36, "ts_ms": 16260003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-2", "agent_id": "devon", "kind": {"type": "lesson_captured", "lesson_id": "L-2"}}
+{"id": "e37", "seq": 37, "ts_ms": 18000000, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-3", "agent_id": "devon", "kind": {"type": "idea_captured", "title": "done-3"}}
+{"id": "e38", "seq": 38, "ts_ms": 18000001, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-3", "agent_id": "devon", "kind": {"type": "spec_approved", "spec_ref": "openspec/changes/done-3", "size": "m"}}
+{"id": "e39", "seq": 39, "ts_ms": 18000002, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-3", "agent_id": "devon", "kind": {"type": "task_ready"}}
+{"id": "e40", "seq": 40, "ts_ms": 18000003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-3", "agent_id": "devon", "kind": {"type": "agent_started", "family": "anthropic", "workspace": {"kind": "worktree", "path": "/wt/x"}, "branch": "jarvis/x"}}
+{"id": "e41", "seq": 41, "ts_ms": 20100003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-3", "agent_id": "devon", "kind": {"type": "agent_finished"}}
+{"id": "e42", "seq": 42, "ts_ms": 20580003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-3", "agent_id": "vera", "kind": {"type": "review_verdict", "family": "open_ai", "passed": true, "head_sha": "a1"}}
+{"id": "e43", "seq": 43, "ts_ms": 21300003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-3", "agent_id": "qa", "kind": {"type": "qa_result", "passed": true, "evidence": "qa/done-3"}}
+{"id": "e44", "seq": 44, "ts_ms": 21360003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-3", "agent_id": "devon", "kind": {"type": "ci_result", "passed": true}}
+{"id": "e45", "seq": 45, "ts_ms": 21900003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-3", "agent_id": "tony", "kind": {"type": "merge_approved", "by": "tony"}}
+{"id": "e46", "seq": 46, "ts_ms": 21960003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-3", "agent_id": "devon", "kind": {"type": "merged", "sha": "f00"}}
+{"id": "e47", "seq": 47, "ts_ms": 22500003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-3", "agent_id": "devon", "kind": {"type": "deployed", "env": "prod"}}
+{"id": "e48", "seq": 48, "ts_ms": 22560003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-3", "agent_id": "devon", "kind": {"type": "lesson_captured", "lesson_id": "L-3"}}
+{"id": "e49", "seq": 49, "ts_ms": 24000000, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-4", "agent_id": "devon", "kind": {"type": "idea_captured", "title": "done-4"}}
+{"id": "e50", "seq": 50, "ts_ms": 24000001, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-4", "agent_id": "devon", "kind": {"type": "spec_approved", "spec_ref": "openspec/changes/done-4", "size": "m"}}
+{"id": "e51", "seq": 51, "ts_ms": 24000002, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-4", "agent_id": "devon", "kind": {"type": "task_ready"}}
+{"id": "e52", "seq": 52, "ts_ms": 24000003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-4", "agent_id": "devon", "kind": {"type": "agent_started", "family": "anthropic", "workspace": {"kind": "worktree", "path": "/wt/x"}, "branch": "jarvis/x"}}
+{"id": "e53", "seq": 53, "ts_ms": 26400003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-4", "agent_id": "devon", "kind": {"type": "agent_finished"}}
+{"id": "e54", "seq": 54, "ts_ms": 26880003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-4", "agent_id": "vera", "kind": {"type": "review_verdict", "family": "open_ai", "passed": true, "head_sha": "a1"}}
+{"id": "e55", "seq": 55, "ts_ms": 27600003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-4", "agent_id": "qa", "kind": {"type": "qa_result", "passed": true, "evidence": "qa/done-4"}}
+{"id": "e56", "seq": 56, "ts_ms": 27660003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-4", "agent_id": "devon", "kind": {"type": "ci_result", "passed": true}}
+{"id": "e57", "seq": 57, "ts_ms": 28200003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-4", "agent_id": "tony", "kind": {"type": "merge_approved", "by": "tony"}}
+{"id": "e58", "seq": 58, "ts_ms": 28260003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-4", "agent_id": "devon", "kind": {"type": "merged", "sha": "f00"}}
+{"id": "e59", "seq": 59, "ts_ms": 28800003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-4", "agent_id": "devon", "kind": {"type": "deployed", "env": "prod"}}
+{"id": "e60", "seq": 60, "ts_ms": 28860003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-4", "agent_id": "devon", "kind": {"type": "lesson_captured", "lesson_id": "L-4"}}
+{"id": "e61", "seq": 61, "ts_ms": 30000000, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-5", "agent_id": "devon", "kind": {"type": "idea_captured", "title": "done-5"}}
+{"id": "e62", "seq": 62, "ts_ms": 30000001, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-5", "agent_id": "devon", "kind": {"type": "spec_approved", "spec_ref": "openspec/changes/done-5", "size": "m"}}
+{"id": "e63", "seq": 63, "ts_ms": 30000002, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-5", "agent_id": "devon", "kind": {"type": "task_ready"}}
+{"id": "e64", "seq": 64, "ts_ms": 30000003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-5", "agent_id": "devon", "kind": {"type": "agent_started", "family": "anthropic", "workspace": {"kind": "worktree", "path": "/wt/x"}, "branch": "jarvis/x"}}
+{"id": "e65", "seq": 65, "ts_ms": 32700003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-5", "agent_id": "devon", "kind": {"type": "agent_finished"}}
+{"id": "e66", "seq": 66, "ts_ms": 33180003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-5", "agent_id": "vera", "kind": {"type": "review_verdict", "family": "open_ai", "passed": true, "head_sha": "a1"}}
+{"id": "e67", "seq": 67, "ts_ms": 33900003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-5", "agent_id": "qa", "kind": {"type": "qa_result", "passed": true, "evidence": "qa/done-5"}}
+{"id": "e68", "seq": 68, "ts_ms": 33960003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-5", "agent_id": "devon", "kind": {"type": "ci_result", "passed": true}}
+{"id": "e69", "seq": 69, "ts_ms": 34500003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-5", "agent_id": "tony", "kind": {"type": "merge_approved", "by": "tony"}}
+{"id": "e70", "seq": 70, "ts_ms": 34560003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-5", "agent_id": "devon", "kind": {"type": "merged", "sha": "f00"}}
+{"id": "e71", "seq": 71, "ts_ms": 35100003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-5", "agent_id": "devon", "kind": {"type": "deployed", "env": "prod"}}
+{"id": "e72", "seq": 72, "ts_ms": 35160003, "org_id": "amaris", "project_id": "jarvis", "card_id": "done-5", "agent_id": "devon", "kind": {"type": "lesson_captured", "lesson_id": "L-5"}}
+{"id": "e73", "seq": 73, "ts_ms": 60000000, "org_id": "amaris", "project_id": "jarvis", "card_id": "idea-voice", "agent_id": "tony", "kind": {"type": "idea_captured", "title": "Voice: approve merges by voice"}}
+{"id": "e74", "seq": 74, "ts_ms": 60000000, "org_id": "amaris", "project_id": "jarvis", "card_id": "spec-board", "agent_id": "tony", "kind": {"type": "idea_captured", "title": "Board swimlanes per project"}}
+{"id": "e75", "seq": 75, "ts_ms": 60000001, "org_id": "amaris", "project_id": "jarvis", "card_id": "spec-board", "agent_id": "tony", "kind": {"type": "spec_approved", "spec_ref": "openspec/changes/board", "size": "m"}}
+{"id": "e76", "seq": 76, "ts_ms": 60000000, "org_id": "amaris", "project_id": "jarvis", "card_id": "auth-fix", "agent_id": "devon", "kind": {"type": "idea_captured", "title": "Fix session refresh"}}
+{"id": "e77", "seq": 77, "ts_ms": 60000001, "org_id": "amaris", "project_id": "jarvis", "card_id": "auth-fix", "agent_id": "devon", "kind": {"type": "spec_approved", "spec_ref": "openspec/changes/auth-fix", "size": "m"}}
+{"id": "e78", "seq": 78, "ts_ms": 60000002, "org_id": "amaris", "project_id": "jarvis", "card_id": "auth-fix", "agent_id": "devon", "kind": {"type": "task_ready"}}
+{"id": "e79", "seq": 79, "ts_ms": 60000003, "org_id": "amaris", "project_id": "jarvis", "card_id": "auth-fix", "agent_id": "devon", "kind": {"type": "agent_started", "family": "anthropic", "workspace": {"kind": "worktree", "path": "/wt/x"}, "branch": "jarvis/x"}}
+{"id": "e80", "seq": 80, "ts_ms": 60300000, "org_id": "amaris", "project_id": "jarvis", "card_id": "pty-pool", "agent_id": "devon-2", "kind": {"type": "idea_captured", "title": "PTY pool"}}
+{"id": "e81", "seq": 81, "ts_ms": 60300001, "org_id": "amaris", "project_id": "jarvis", "card_id": "pty-pool", "agent_id": "devon-2", "kind": {"type": "spec_approved", "spec_ref": "openspec/changes/pty-pool", "size": "m"}}
+{"id": "e82", "seq": 82, "ts_ms": 60300002, "org_id": "amaris", "project_id": "jarvis", "card_id": "pty-pool", "agent_id": "devon-2", "kind": {"type": "task_ready"}}
+{"id": "e83", "seq": 83, "ts_ms": 60300003, "org_id": "amaris", "project_id": "jarvis", "card_id": "pty-pool", "agent_id": "devon-2", "kind": {"type": "agent_started", "family": "anthropic", "workspace": {"kind": "worktree", "path": "/wt/x"}, "branch": "jarvis/x"}}
+{"id": "e84", "seq": 84, "ts_ms": 60600000, "org_id": "amaris", "project_id": "jarvis", "card_id": "pty-pool", "agent_id": "devon-2", "kind": {"type": "agent_needs_input", "reason": "permission: run docker compose up"}}
+{"id": "e85", "seq": 85, "ts_ms": 60000000, "org_id": "amaris", "project_id": "jarvis", "card_id": "merge-q", "agent_id": "devon-3", "kind": {"type": "idea_captured", "title": "Merge queue"}}
+{"id": "e86", "seq": 86, "ts_ms": 60000001, "org_id": "amaris", "project_id": "jarvis", "card_id": "merge-q", "agent_id": "devon-3", "kind": {"type": "spec_approved", "spec_ref": "openspec/changes/merge-q", "size": "m"}}
+{"id": "e87", "seq": 87, "ts_ms": 60000002, "org_id": "amaris", "project_id": "jarvis", "card_id": "merge-q", "agent_id": "devon-3", "kind": {"type": "task_ready"}}
+{"id": "e88", "seq": 88, "ts_ms": 60000003, "org_id": "amaris", "project_id": "jarvis", "card_id": "merge-q", "agent_id": "devon-3", "kind": {"type": "agent_started", "family": "anthropic", "workspace": {"kind": "worktree", "path": "/wt/x"}, "branch": "jarvis/x"}}
+{"id": "e89", "seq": 89, "ts_ms": 61800000, "org_id": "amaris", "project_id": "jarvis", "card_id": "merge-q", "agent_id": "devon-3", "kind": {"type": "agent_finished"}}
+{"id": "e90", "seq": 90, "ts_ms": 61860000, "org_id": "amaris", "project_id": "jarvis", "card_id": "merge-q", "agent_id": "devon-3", "kind": {"type": "review_verdict", "family": "anthropic", "passed": true, "head_sha": "b2"}}
+{"id": "e91", "seq": 91, "ts_ms": 60000000, "org_id": "amaris", "project_id": "jarvis", "card_id": "qa-route", "agent_id": "codex-1", "kind": {"type": "idea_captured", "title": "QA failure routing"}}
+{"id": "e92", "seq": 92, "ts_ms": 60000001, "org_id": "amaris", "project_id": "jarvis", "card_id": "qa-route", "agent_id": "codex-1", "kind": {"type": "spec_approved", "spec_ref": "openspec/changes/qa-route", "size": "m"}}
+{"id": "e93", "seq": 93, "ts_ms": 60000002, "org_id": "amaris", "project_id": "jarvis", "card_id": "qa-route", "agent_id": "codex-1", "kind": {"type": "task_ready"}}
+{"id": "e94", "seq": 94, "ts_ms": 60000003, "org_id": "amaris", "project_id": "jarvis", "card_id": "qa-route", "agent_id": "codex-1", "kind": {"type": "agent_started", "family": "open_ai", "workspace": {"kind": "worktree", "path": "/wt/x"}, "branch": "jarvis/x"}}
+{"id": "e95", "seq": 95, "ts_ms": 61500000, "org_id": "amaris", "project_id": "jarvis", "card_id": "qa-route", "agent_id": "codex-1", "kind": {"type": "agent_finished"}}
+{"id": "e96", "seq": 96, "ts_ms": 61980000, "org_id": "amaris", "project_id": "jarvis", "card_id": "qa-route", "agent_id": "vera", "kind": {"type": "review_verdict", "family": "anthropic", "passed": true, "head_sha": "c3"}}
+{"id": "e97", "seq": 97, "ts_ms": 62040000, "org_id": "amaris", "project_id": "jarvis", "card_id": "qa-route", "agent_id": "qa", "kind": {"type": "qa_result", "passed": true, "evidence": "qa/qa-route"}}
+{"id": "e98", "seq": 98, "ts_ms": 62100000, "org_id": "amaris", "project_id": "jarvis", "card_id": "qa-route", "agent_id": "ci", "kind": {"type": "ci_result", "passed": true}}

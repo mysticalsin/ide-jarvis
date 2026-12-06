@@ -1,0 +1,310 @@
+{
+  "generated": "2026-12-06",
+  "method": "git clone --depth 1 of the default branch through the session proxy; GitHub API was unavailable, so stars and issue counts are not recorded",
+  "repos": [
+    {
+      "repo": "BloopAI/vibe-kanban",
+      "url": "https://github.com/BloopAI/vibe-kanban.git",
+      "branch": "main",
+      "commit": "09576b3e6589abe3ee11d090fc1abd506bc39272",
+      "commit_date": "2026-12-05",
+      "files": 2243
+    },
+    {
+      "repo": "Comfy-Org/ComfyUI",
+      "url": "https://github.com/Comfy-Org/ComfyUI.git",
+      "branch": "master",
+      "commit": "745583b982d7be22710d1d5fd38bbd1c535a1d7c",
+      "commit_date": "2026-12-05",
+      "files": 1380
+    },
+    {
+      "repo": "CopilotKit/OpenBot",
+      "url": "https://github.com/CopilotKit/OpenBot.git",
+      "branch": "main",
+      "commit": "7f1cdb883bb3931f28e477e809bdee0ff062a3de",
+      "commit_date": "2026-12-06",
+      "files": 7890
+    },
+    {
+      "repo": "EL4CTEO/fast-anything",
+      "url": "https://github.com/EL4CTEO/fast-anything.git",
+      "branch": "main",
+      "commit": "029942b822119bdbcb8a7762c59d257aec026a51",
+      "commit_date": "2026-12-04",
+      "files": 161
+    },
+    {
+      "repo": "Fission-AI/OpenSpec",
+      "url": "https://github.com/Fission-AI/OpenSpec.git",
+      "branch": "main",
+      "commit": "7413e4142d8e1639f03dd718f654b771cc2b874d",
+      "commit_date": "2026-12-03",
+      "files": 1436
+    },
+    {
+      "repo": "Jakeschincariol/replica-skill",
+      "url": "https://github.com/Jakeschincariol/replica-skill.git",
+      "branch": "main",
+      "commit": "77c9436fb3d18c3d58169efb8caf4fe906b0dc51",
+      "commit_date": "2026-10-03",
+      "files": 39
+    },
+    {
+      "repo": "Jwuthri/Tracely-ai",
+      "url": "https://github.com/Jwuthri/Tracely-ai.git",
+      "branch": "master",
+      "commit": "8afc8e57ed3c5d2135d2e37a063d32d751d478a0",
+      "commit_date": "2026-11-20",
+      "files": 1169
+    },
+    {
+      "repo": "OrchestratorInc/agent-orchestrator",
+      "url": "https://github.com/OrchestratorInc/agent-orchestrator.git",
+      "branch": "main",
+      "commit": "a2edd189ba667c141bffcd67a2cb83c9cdef88f2",
+      "commit_date": "2026-12-06",
+      "files": 9677
+    },
+    {
+      "repo": "TencentCloud/TencentDB-Agent-Memory",
+      "url": "https://github.com/TencentCloud/TencentDB-Agent-Memory.git",
+      "branch": "feat/server_team",
+      "commit": "b388ad7da4080b0edf1ea26276b0b3727b0ead49",
+      "commit_date": "2026-12-02",
+      "files": 1304
+    },
+    {
+      "repo": "Tencent/LoopForge",
+      "url": "https://github.com/Tencent/LoopForge.git",
+      "branch": "main",
+      "commit": "65b7794201c7b1e8d885c5791ea53e08a50893d4",
+      "commit_date": "2026-12-05",
+      "files": 4117
+    },
+    {
+      "repo": "agentclientprotocol/agent-client-protocol",
+      "url": "https://github.com/agentclientprotocol/agent-client-protocol.git",
+      "branch": "main",
+      "commit": "69b215b69a45d4fad91a767aefe0cd3cbda7b8bb",
+      "commit_date": "2026-12-04",
+      "files": 313
+    },
+    {
+      "repo": "argmaxinc/WhisperKit",
+      "url": "https://github.com/argmaxinc/WhisperKit.git",
+      "branch": "main",
+      "commit": "9f99b5cb6a907730543823ad271b82532782a899",
+      "commit_date": "2026-10-10",
+      "files": 343
+    },
+    {
+      "repo": "colbymchenry/codegraph",
+      "url": "https://github.com/colbymchenry/codegraph.git",
+      "branch": "main",
+      "commit": "2571b3d11a82e945527ae2138d3f8ffa0cd89267",
+      "commit_date": "2026-12-05",
+      "files": 2243
+    },
+    {
+      "repo": "data-goblin/claude-code-filetree",
+      "url": "https://github.com/data-goblin/claude-code-filetree.git",
+      "branch": "main",
+      "commit": "ed9ef590ccbeda26515eafa2309ab036dc971a7b",
+      "commit_date": "2026-12-01",
+      "files": 138
+    },
+    {
+      "repo": "erkamyaman/rust-anything",
+      "url": "https://github.com/erkamyaman/rust-anything.git",
+      "branch": "main",
+      "commit": "cd835764c9c8959eeb98b708ad5c398a57b69317",
+      "commit_date": "2026-12-06",
+      "files": 3669
+    },
+    {
+      "repo": "generalaction/emdash",
+      "url": "https://github.com/generalaction/emdash.git",
+      "branch": "main",
+      "commit": "60c1cfbda2ec306419ebe0ef1bfc8f8cdf494d2c",
+      "commit_date": "2026-12-06",
+      "files": 5917
+    },
+    {
+      "repo": "github/spec-kit",
+      "url": "https://github.com/github/spec-kit.git",
+      "branch": "main",
+      "commit": "be0c8d65066b576ddf734ea7a58db0b45c0e0b0f",
+      "commit_date": "2026-12-04",
+      "files": 1097
+    },
+    {
+      "repo": "haydenschmitty/floorplan",
+      "url": "https://github.com/haydenschmitty/floorplan.git",
+      "branch": "main",
+      "commit": "94f81b463b7617e06d873ac71323ce71644c8399",
+      "commit_date": "2026-11-16",
+      "files": 297
+    },
+    {
+      "repo": "hexgrad/kokoro",
+      "url": "https://github.com/hexgrad/kokoro.git",
+      "branch": "main",
+      "commit": "dfb907a02bba8152ca444717ca5d78747ccb4bec",
+      "commit_date": "2025-08-06",
+      "files": 108
+    },
+    {
+      "repo": "jchristn/Armada",
+      "url": "https://github.com/jchristn/Armada.git",
+      "branch": "main",
+      "commit": "74dddc30f4b7647c778fe05b50df414380b99ca4",
+      "commit_date": "2026-12-04",
+      "files": 9079
+    },
+    {
+      "repo": "kdlbs/kandev",
+      "url": "https://github.com/kdlbs/kandev.git",
+      "branch": "main",
+      "commit": "4fe0fd6512ca7b9bce2743c16b002c89892b0cf2",
+      "commit_date": "2026-12-05",
+      "files": 35914
+    },
+    {
+      "repo": "langgenius/dify",
+      "url": "https://github.com/langgenius/dify.git",
+      "branch": "main",
+      "commit": "8394eb190b16544e0d6c8b005fd18d7f07a00e71",
+      "commit_date": "2026-12-05",
+      "files": 18863
+    },
+    {
+      "repo": "macro-inc/macro",
+      "url": "https://github.com/macro-inc/macro.git",
+      "branch": "main",
+      "commit": "a43d37a099ae0d46d3ef90c633d058d2a1e5ca78",
+      "commit_date": "2026-12-05",
+      "files": 58121
+    },
+    {
+      "repo": "mysticalsin/OpenSpec",
+      "url": "https://github.com/mysticalsin/OpenSpec.git",
+      "branch": "main",
+      "commit": "7413e4142d8e1639f03dd718f654b771cc2b874d",
+      "commit_date": "2026-12-03",
+      "files": 1436
+    },
+    {
+      "repo": "mysticalsin/codegraph",
+      "url": "https://github.com/mysticalsin/codegraph.git",
+      "branch": "main",
+      "commit": "35cf712d330be1b2547704ddc021472affbaad54",
+      "commit_date": "2026-11-30",
+      "files": 2015
+    },
+    {
+      "repo": "mysticalsin/fast-anything",
+      "url": "https://github.com/mysticalsin/fast-anything.git",
+      "branch": "main",
+      "commit": "c3e3dc5b5530ae158509b1208bafce6bc8d97643",
+      "commit_date": "2026-11-29",
+      "files": 146
+    },
+    {
+      "repo": "mysticalsin/hindsight",
+      "url": "https://github.com/mysticalsin/hindsight.git",
+      "branch": "main",
+      "commit": "059f4e733829a5af33c720482aebd4d65e13e0b0",
+      "commit_date": "2026-11-23",
+      "files": 5464
+    },
+    {
+      "repo": "mysticalsin/jarvis2.0",
+      "url": "https://github.com/mysticalsin/jarvis2.0.git",
+      "branch": "main",
+      "commit": "16e37bd801eb797798e02540665f8b3804b0fe14",
+      "commit_date": "2026-09-07",
+      "files": 181
+    },
+    {
+      "repo": "mysticalsin/rust-anything",
+      "url": "https://github.com/mysticalsin/rust-anything.git",
+      "branch": "main",
+      "commit": "b854acf3185dbcd1c6d1077c95d983da58de7541",
+      "commit_date": "2026-11-30",
+      "files": 3534
+    },
+    {
+      "repo": "mysticalsin/t4code",
+      "url": "https://github.com/mysticalsin/t4code.git",
+      "branch": "main",
+      "commit": "5a34cd02aa344927d0deefd95af58502febafb53",
+      "commit_date": "2026-12-05",
+      "files": 35227
+    },
+    {
+      "repo": "mysticalsin/zds-privacy-router",
+      "url": "https://github.com/mysticalsin/zds-privacy-router.git",
+      "branch": "main",
+      "commit": "4154b052c79302ece71a0e8182ea733de08560d4",
+      "commit_date": "2026-12-05",
+      "files": 124
+    },
+    {
+      "repo": "pingdotgg/t3code",
+      "url": "https://github.com/pingdotgg/t3code.git",
+      "branch": "main",
+      "commit": "67bcb9f534a8b47e70216b15a085c615296f94b3",
+      "commit_date": "2026-12-05",
+      "files": 34862
+    },
+    {
+      "repo": "smtg-ai/claude-squad",
+      "url": "https://github.com/smtg-ai/claude-squad.git",
+      "branch": "main",
+      "commit": "070eb9387cda2be2e64aa1a32ee81be160c457a1",
+      "commit_date": "2026-11-13",
+      "files": 86
+    },
+    {
+      "repo": "stablyai/orca",
+      "url": "https://github.com/stablyai/orca.git",
+      "branch": "main",
+      "commit": "33d6b4a679ccea91763a52b7ab91382637d86507",
+      "commit_date": "2026-12-05",
+      "files": 42072
+    },
+    {
+      "repo": "stravu/crystal",
+      "url": "https://github.com/stravu/crystal.git",
+      "branch": "main",
+      "commit": "1e18e0bc981225f75b5226f82a300fa741970c6f",
+      "commit_date": "2026-02-26",
+      "files": 401
+    },
+    {
+      "repo": "vectorize-io/hindsight",
+      "url": "https://github.com/vectorize-io/hindsight.git",
+      "branch": "main",
+      "commit": "42f863cd55fad35c5cc4dbeeaad2cdf2197a3a24",
+      "commit_date": "2026-12-04",
+      "files": 5654
+    },
+    {
+      "repo": "vllm-project/semantic-router",
+      "url": "https://github.com/vllm-project/semantic-router.git",
+      "branch": "main",
+      "commit": "4db4629442cbd0589406fbf334d97938b49c20bb",
+      "commit_date": "2026-12-06",
+      "files": 13398
+    },
+    {
+      "repo": "mysticalsin/software-factory",
+      "url": "https://github.com/mysticalsin/software-factory",
+      "branch": "main",
+      "commit": "1eb2060511cb4263af8f4560066102d253abc510",
+      "commit_date": "2026-12-01",
+      "files": 1042
+    }
+  ]
+}

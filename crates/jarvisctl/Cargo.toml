@@ -1,0 +1,10 @@
+[package]
+name = "jarvisctl"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+jarvis-events = { path = "../jarvis-events" }
+jarvis-board = { path = "../jarvis-board" }
+serde_json.workspace = true

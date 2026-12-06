@@ -1,0 +1,119 @@
+# Architecture decisions
+
+Each record states the decision, the alternatives, why, and what would make us revisit it.
+
+## ADR-001: Rust core daemon, TypeScript client, Tauri shell
+
+**Decision.** `jarvisd` (Rust, Tokio, Axum) owns everything that is long-lived or performance-sensitive: event log, PTYs, workspaces, git, gate runner, board projection, harness registry. The UI is a React web client derived from T4. The Mac app is Tauri 2 wrapping that client. The phone view uses the same API.
+
+**Alternatives.** (a) All-Rust native UI with GPUI. GPU-fast, Apache-2.0, but pre-1.0 and cannot produce the web app you need. (b) Keep T3 as is (Electron plus TypeScript server). Works today, but Electron overhead is one of the complaints in the pain data, and nothing gets the Rust core. (c) SolidJS client like Macro. Fast, but forfeits T4 and Orca's React code.
+
+**Why.** One backend for web, desktop and phone (your requirement). Rust where it pays: PTY throughput, process supervision, event fan-out, VM control. Tauri 2 is already proven in OpenBot and Macro's desktop builds.
+
+**Revisit if** GPUI ships a stable 1.0 with a web target, or Tauri's webview fails the keystroke budget on large files.
+
+**Confirmed by Tony on 2026-12-06:** keep the design, Rust wherever it pays. RUST_AND_SPEED.md lists each component, its language and the benchmark that must pass before a port replaces the old path.
+
+## ADR-002: T4 provider layer as a sidecar first (strangler pattern)
+
+**Decision.** In Stages 1 and 2, `jarvisd` supervises T4's TypeScript server as a child process and bridges its provider events into Jarvis events. Agent adapters move into Rust one at a time, ACP first, each proven with rust-anything replay before the TypeScript path is switched off.
+
+**Why.** T4 already speaks to Claude Code, Codex, OpenCode, Cursor and ACP, and it tracks upstream T3 with your updater. Rewriting that first would delay the board by months.
+
+**Revisit if** the sidecar is the measured cause of a budget miss, or T3 upstream stops being maintained.
+
+## ADR-003: Event sourcing as the single source of truth
+
+**Decision.** Every subsystem appends `Envelope`s (EVENT_CONTRACT.md) to an append-only log: SQLite locally, Postgres for teams. Board, timeline, canvas state, ETAs and metrics are projections rebuilt from the log.
+
+**Why.** It is the only way to guarantee principle 1 (no state without an event), to replay any card, to recover after a crash and to compute honest ETAs. The board state machine is already written and tested against this contract (`scaffold/crates/jarvis-board`).
+
+**Revisit if** projection rebuild time passes 5 s for a project; then add snapshots, not mutable state.
+
+## ADR-004: The board enforces the factory's laws
+
+**Decision.** Two-family review, CI-green-before-approval and human-approval-before-merge are checks in the board's state machine. Rejected events are stored and shown. The laws stay in `software-factory/laws/` as the source; the board mirrors the ones that are about lane movement.
+
+**Why.** If the laws live only in the harness, a different client or a manual action can skip them. In the board, every path to Merged goes through them.
+
+## ADR-005: Workspace providers behind one trait
+
+**Decision.** `WorkspaceProvider { ensure, stop, reset, destroy, list }`, the same shape as OpenBot's supervisor API. Providers: worktree, container (Docker, optional gVisor `runsc`), Firecracker microVM (Linux host agent), Apple Virtualization (local Mac), SSH host, third-party plugin (Daytona, E2B).
+
+**Why.** Different projects need different isolation. One trait keeps the board, terminals and gates the same whatever runs underneath.
+
+**Firecracker note.** Macro's `firecracker_host_service` is the best design reference found (golden snapshots, hibernation records, crash points, cgroup delegation) but it is AGPL. The Jarvis host agent is written clean-room from FR-7.x by an agent that has not read Macro's source.
+
+## ADR-006: Workflow canvas on React Flow, ComfyUI as a pattern
+
+**Decision.** The factory canvas uses `@xyflow/react` (MIT) with ComfyUI's interaction patterns: node search to add, live per-node progress, queue, groups and subflows, JSON export. Execution is `jarvisd`'s own engine (LoopForge-style Agent, Script and Human-gate nodes), not ComfyUI's Python executor.
+
+**Why.** ComfyUI is GPL-3.0 and built for media model graphs, not agent pipelines. Dify uses React Flow too but its license forbids multi-tenant use and claims its UI design. React Flow gives the same canvas quality with a clean license.
+
+**Revisit if** you want image or video generation nodes; then run ComfyUI unmodified as a sidecar service and call it from a node.
+
+## ADR-007: Memory: Hindsight for memory, CodeGraph for code, one lesson store
+
+**Decision.** Hindsight banks hold long-term memory (per user, project, agent role). CodeGraph holds code structure. Lessons live in Jarvis's own table with the factory's lifecycle and effect measurement. TencentDB Agent Memory is a design reference for the human control panel, not a second engine.
+
+**Why.** Two memory engines would disagree. Lessons need measurement and approval that a generic memory store does not have.
+
+## ADR-008: Model gateway: privacy router, then semantic router
+
+**Decision.** Calls Jarvis controls go zds-privacy-router (scrub) → vllm semantic-router (route by tier policy) → provider. CLI agents on subscriptions are pointed at the same gateway where their CLI allows a base URL override (T4 already does this through `mergeProviderInstanceEnvironment`).
+
+**Why.** Cost control, model choice per stage and client-data protection are three of the top pain themes and a strong enterprise story.
+
+## ADR-009: Voice through a provider trait
+
+**Decision.** `VoiceProvider` with three implementations: Local (WhisperKit Swift sidecar on macOS + Kokoro ONNX in Rust), Cascade (cloud STT + text model + ElevenLabs TTS), Speech-to-speech (OpenAI `gpt-realtime-2`, Gemini 3.8 Live, ElevenLabs ElevenAgents). Voice emits the same commands as the palette.
+
+**Why.** Model names churn fast (Gemini 2.5 Flash native audio retires 2026-12-13). Config picks the model; code does not change.
+
+## ADR-010: Agent runtime contract
+
+Every adapter implements:
+
+```rust
+#[async_trait]
+pub trait AgentAdapter {
+    fn id(&self) -> &str;                 // "claude-code", "codex", "acp:<name>"
+    fn family(&self) -> ModelFamily;
+    async fn start(&self, spec: StartSpec) -> Result<RunHandle>;   // workspace, prompt, harness version, env
+    async fn send(&self, run: &RunHandle, input: UserTurn) -> Result<()>;
+    async fn answer(&self, run: &RunHandle, req: RequestId, answer: Answer) -> Result<()>; // permission or question
+    async fn interrupt(&self, run: &RunHandle) -> Result<()>;
+    async fn stop(&self, run: &RunHandle) -> Result<()>;
+    fn events(&self, run: &RunHandle) -> BoxStream<'static, AdapterEvent>;  // mapped to EventKind by jarvisd
+}
+```
+
+Adapters never write to the event log directly; `jarvisd` maps `AdapterEvent` to `EventKind`, so a buggy adapter cannot forge a review or a merge.
+
+## ADR-012: The factory engine runs as Jarvis's brain, unchanged
+
+**Decision.** The `software-factory` checkout runs as a Python sidecar supervised by `jarvisd`. Jarvis calls its functions (chief, flow, apps, pilot, gates, laws, ledger, lessons, evolve) and imports what it exports (`machines.json`, `gates.json`, `chief.json`, `POLICY`). Ticket writes go only through `apps.roadmap_update` and `sf approve`. Map in FACTORY_INTEGRATION.md.
+
+**Why.** It holds 2,060 passing tests of rules. Rewriting them would fork the truth. The board's lane mapping already reads the factory's machine export, with a drift test.
+
+**Revisit if** a factory call shows up as a measured bottleneck; then port that one function with fast-anything.
+
+## ADR-013: Universe and Brain views on WebGL
+
+**Decision.** three.js with instanced rendering in the web client; force layout in a Web Worker; Rust-to-WASM only for the layout solver and only if profiling demands it. Views are projections of the event log.
+
+**Why.** It runs in the browser and in Tauri, which keeps one client. The GPU does the visual work; the CPU hot spot (layout) is isolated so it can be ported alone.
+
+## ADR-011: Repository layout
+
+```
+jarvis/
+  crates/            jarvis-events, jarvis-board, jarvis-store, jarvis-pty, jarvis-workspace,
+                     jarvis-git, jarvis-gates, jarvis-agents, jarvis-voice, jarvisd, jarvisctl
+  apps/web/          React client (from T4), Board, Factory, Control Room modes
+  apps/desktop/      Tauri 2 shell
+  sidecars/t4/       pinned T4 server
+  sidecars/whisperkit/  Swift STT helper (macOS)
+  schema/            generated JSON Schemas
+  .jarvis/           per-project workflows, harness pins
+```
