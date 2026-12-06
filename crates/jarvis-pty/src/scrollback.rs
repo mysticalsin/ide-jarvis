@@ -1,0 +1,178 @@
+//! Line-capped scrollback.
+//!
+//! Chunks share the caller's [`Bytes`] allocation and old lines are dropped
+//! as soon as the cap is passed. A multi-megabyte stream therefore leaves
+//! only the newest lines resident.
+
+use bytes::Bytes;
+use std::collections::VecDeque;
+
+use crate::SCROLLBACK_LINES;
+
+struct Chunk {
+    data: Bytes,
+    newlines: usize,
+}
+
+pub(crate) struct Scrollback {
+    chunks: VecDeque<Chunk>,
+    lines: usize,
+    partial: Vec<u8>,
+    max_lines: usize,
+}
+
+impl Scrollback {
+    pub(crate) fn new() -> Self {
+        Self::with_limit(SCROLLBACK_LINES)
+    }
+
+    fn with_limit(max_lines: usize) -> Self {
+        Self {
+            chunks: VecDeque::new(),
+            lines: 0,
+            partial: Vec::new(),
+            max_lines,
+        }
+    }
+
+    pub(crate) fn push(&mut self, mut data: Bytes) {
+        while !data.is_empty() {
+            if !self.partial.is_empty() {
+                if let Some(pos) = data.iter().position(|byte| *byte == b'\n') {
+                    self.partial.extend_from_slice(&data[..=pos]);
+                    let line = Bytes::from(std::mem::take(&mut self.partial));
+                    self.push_chunk(line, 1);
+                    data = data.slice(pos + 1..);
+                    continue;
+                }
+                self.partial.extend_from_slice(&data);
+                return;
+            }
+
+            let Some(last) = data.iter().rposition(|byte| *byte == b'\n') else {
+                self.partial.extend_from_slice(&data);
+                return;
+            };
+            let complete = data.slice(..last + 1);
+            let newlines = count_newlines(&complete);
+            let rest = data.slice(last + 1..);
+            self.push_chunk(complete, newlines);
+            if rest.is_empty() {
+                return;
+            }
+            self.partial.extend_from_slice(&rest);
+            return;
+        }
+    }
+
+    fn push_chunk(&mut self, data: Bytes, newlines: usize) {
+        if newlines == 0 || data.is_empty() {
+            return;
+        }
+        self.lines += newlines;
+        self.chunks.push_back(Chunk { data, newlines });
+        self.trim();
+    }
+
+    fn trim(&mut self) {
+        while self.lines > self.max_lines {
+            let before = self.lines;
+            let drop_n = self.lines - self.max_lines;
+            let Some(front_newlines) = self.chunks.front().map(|chunk| chunk.newlines) else {
+                self.lines = 0;
+                break;
+            };
+            if front_newlines <= drop_n {
+                let chunk = self.chunks.pop_front().expect("front chunk");
+                self.lines -= chunk.newlines;
+            } else {
+                let chunk = self.chunks.pop_front().expect("front chunk");
+                let start = split_after_lines(&chunk.data, drop_n);
+                self.chunks.push_front(Chunk {
+                    data: chunk.data.slice(start..),
+                    newlines: chunk.newlines - drop_n,
+                });
+                self.lines -= drop_n;
+            }
+            if self.lines >= before {
+                break;
+            }
+        }
+    }
+
+    pub(crate) fn snapshot(&self) -> Bytes {
+        let mut out = Vec::new();
+        for chunk in &self.chunks {
+            out.extend_from_slice(&chunk.data);
+        }
+        out.extend_from_slice(&self.partial);
+        Bytes::from(out)
+    }
+}
+
+fn count_newlines(data: &[u8]) -> usize {
+    data.iter().filter(|byte| **byte == b'\n').count()
+}
+
+fn split_after_lines(data: &[u8], lines: usize) -> usize {
+    let mut seen = 0usize;
+    for (index, byte) in data.iter().enumerate() {
+        if *byte == b'\n' {
+            seen += 1;
+            if seen == lines {
+                return index + 1;
+            }
+        }
+    }
+    debug_assert_eq!(seen, lines, "chunk newline count did not match its bytes");
+    data.len()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn text_lines(bytes: &[u8]) -> Vec<String> {
+        String::from_utf8_lossy(bytes)
+            .split('\n')
+            .map(|line| line.trim_end_matches('\r').to_string())
+            .filter(|line| !line.is_empty())
+            .collect()
+    }
+
+    #[test]
+    fn keeps_the_last_10000_lines_and_drops_the_rest() {
+        let mut scrollback = Scrollback::with_limit(10_000);
+        let mut pending = Vec::new();
+        let mut pushed = 0usize;
+        for n in 1..=12_000 {
+            let line = format!("{n}\n");
+            pending.extend_from_slice(line.as_bytes());
+            if pending.len() >= 1024 {
+                pushed += pending.len();
+                scrollback.push(Bytes::from(std::mem::take(&mut pending)));
+            }
+        }
+        if !pending.is_empty() {
+            pushed += pending.len();
+            scrollback.push(Bytes::from(pending));
+        }
+
+        let snap = scrollback.snapshot();
+        let lines = text_lines(&snap);
+        assert_eq!(lines.len(), 10_000);
+        assert_eq!(lines[0], "2001");
+        assert_eq!(lines[1], "2002");
+        assert_eq!(lines[9_999], "12000");
+        assert!(snap.len() < pushed);
+    }
+
+    #[test]
+    fn a_line_split_across_pushes_is_one_line() {
+        let mut scrollback = Scrollback::with_limit(10);
+        scrollback.push(Bytes::from_static(b"12"));
+        scrollback.push(Bytes::from_static(b"3\r\n4\r\n"));
+        let lines = text_lines(&scrollback.snapshot());
+        assert_eq!(lines, vec!["123".to_string(), "4".to_string()]);
+    }
+}
