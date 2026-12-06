@@ -12,15 +12,17 @@ export function SignalRow({
 }: {
   cardId: string;
   intel: MergeIntel;
-  scope?: "card" | "panel" | "factory";
+  scope?: "card" | "panel" | "factory" | "queue";
 }) {
   const conflict = intel.conflict.level;
   const marker =
     scope === "factory"
       ? { "data-factory-intel": cardId }
-      : scope === "panel"
-        ? { "data-merge-panel-intel": cardId }
-        : { "data-merge-intel": cardId };
+      : scope === "queue"
+        ? { "data-review-packet": cardId }
+        : scope === "panel"
+          ? { "data-merge-panel-intel": cardId }
+          : { "data-merge-intel": cardId };
   return (
     <div className="signal-row" {...marker}>
       <span className="signal" data-conflict={conflict} data-state={conflict}>
