@@ -7,6 +7,7 @@ use std::net::{Ipv4Addr, SocketAddr};
 
 mod board_route;
 mod events;
+mod gates;
 mod sidecar;
 mod start;
 

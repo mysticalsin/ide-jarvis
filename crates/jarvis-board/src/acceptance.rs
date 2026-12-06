@@ -487,6 +487,7 @@ fn assert_failures_return_to_working() {
             gate: "tests".into(),
             passed: false,
             evidence: "runs/6".into(),
+            advisory: false,
         },
     );
     assert_eq!(gate.lane("gate-fail"), Lane::Working);

@@ -122,8 +122,11 @@
           "type": "object"
         },
         {
-          "description": "A deterministic gate ran (lint, typecheck, tests, laws...). Evidence is a pointer.",
+          "description": "A deterministic gate ran (lint, typecheck, tests, laws...). Evidence is a pointer.\n\n`advisory` gates still record the exit status. The board does not send\nthe card back to Working when an advisory gate fails. Omitted means false.",
           "properties": {
+            "advisory": {
+              "type": "boolean"
+            },
             "evidence": {
               "type": "string"
             },

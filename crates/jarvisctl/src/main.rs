@@ -71,6 +71,9 @@ fn main() -> ExitCode {
             if c.gate_failures > 0 {
                 line += &format!(" | gate failures {}", c.gate_failures);
             }
+            if let Some(note) = &c.gates_note {
+                line += &format!(" | {note}");
+            }
             match est.eta(c) {
                 Some(e) => {
                     line += &format!(
