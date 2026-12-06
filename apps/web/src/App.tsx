@@ -8,6 +8,7 @@ import { lineCountFromLocation } from "./document";
 import { FactoryPage } from "./factory/FactoryPage";
 import { LessonStudio } from "./lessons/LessonStudio";
 import { RegistryPage } from "./registry/RegistryPage";
+import { SettingsPage } from "./settings/SettingsPage";
 import { HarnessStudio } from "./studio/HarnessStudio";
 import { universePrepHref } from "./universe/flags";
 import { UniversePage } from "./universe/UniversePage";
@@ -27,6 +28,7 @@ type EditorRoute =
   | "registry"
   | "studio"
   | "lessons"
+  | "settings"
   | "universe"
   | "brain"
   | "control-room"
@@ -46,6 +48,7 @@ function editorFromLocation(pathname: string, hash: string): EditorRoute {
   if (path.endsWith("/lessons")) return "lessons";
   if (path.endsWith("/studio")) return "studio";
   if (path.endsWith("/audit")) return "audit";
+  if (path.endsWith("/settings")) return "settings";
   if (path.endsWith("/codemirror")) return "codemirror";
   if (path.endsWith("/monaco")) return "monaco";
   if (path.endsWith("/universe")) return "universe";
@@ -82,6 +85,9 @@ function Home({ prepHref }: { prepHref: string | null }) {
           </li>
           <li>
             <a href="/audit">RBAC audit</a>
+          </li>
+          <li>
+            <a href="/settings">Project settings</a>
           </li>
           <li>
             <a href="/codemirror">CodeMirror 6</a>
@@ -151,6 +157,8 @@ export function App() {
         <ControlRoomStub search={search} />
       ) : route === "audit" ? (
         <AuditLogPage />
+      ) : route === "settings" ? (
+        <SettingsPage search={window.location.search} />
       ) : (
         <Suspense fallback={<p className="status" data-loading="editor">Loading editor…</p>}>
           {route === "codemirror" ? (
