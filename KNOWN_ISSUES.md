@@ -76,3 +76,11 @@ Exit 0 covers those HTTP checks. It does not set US-023 to passing. The full out
 `jarvisd` now reads the PTY heuristic channel and appends `agent_needs_input` or `agent_resumed` when the card's lane allows it. A prompt that arrives while the card is still Ready is held and is not stored. Evidence: `docs/evidence/stage-2/needs-input-path.txt`.
 
 The test child is a MOCK shell stand-in. The prompt line is `MOCK Continue? [y/n]`. On 2026-12-06 `claude` and `codex` are not on `PATH`. US-011, US-014, and US-023 stay `passes: false`. This note does not change `docs/pack/prd.json`. Answering a real Claude Code permission prompt from the board was not done.
+
+## US-014 Approve/Deny/Reply stub
+
+`jarvis/stage2-approve-deny-stub` adds a MOCK screen at `/approve-deny`. Approve, Deny, and Reply update local state only. They do not call a sidecar and do not emit `agent_resumed`. An exited MOCK card shows `agent no longer running` and stores no event.
+
+The screen is not a real Claude Code permission prompt. On 2026-12-06 `claude` was still not on `PATH`. The record is `docs/evidence/us-014/BLOCKED.md`.
+
+`docs/pack/prd.json` is not edited by this stub. `passes` for US-014 stays false. This note is not a verifier pass.

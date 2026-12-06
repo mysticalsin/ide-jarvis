@@ -8,6 +8,7 @@ import { lineCountFromLocation } from "./document";
 import { FactoryPage } from "./factory/FactoryPage";
 import { LessonStudio } from "./lessons/LessonStudio";
 import { RegistryPage } from "./registry/RegistryPage";
+import { ApproveDenyStub } from "./needs/ApproveDenyStub";
 import { SettingsPage } from "./settings/SettingsPage";
 import { HarnessStudio } from "./studio/HarnessStudio";
 import { universePrepHref } from "./universe/flags";
@@ -34,6 +35,7 @@ type EditorRoute =
   | "control-room"
   | "control"
   | "audit"
+  | "approve-deny"
   | "home";
 
 function editorFromLocation(pathname: string, hash: string): EditorRoute {
@@ -53,6 +55,7 @@ function editorFromLocation(pathname: string, hash: string): EditorRoute {
   if (path.endsWith("/monaco")) return "monaco";
   if (path.endsWith("/universe")) return "universe";
   if (path.endsWith("/brain")) return "brain";
+  if (path.endsWith("/approve-deny")) return "approve-deny";
   return "home";
 }
 
@@ -88,6 +91,9 @@ function Home({ prepHref }: { prepHref: string | null }) {
           </li>
           <li>
             <a href="/settings">Project settings</a>
+          </li>
+          <li>
+            <a href="/approve-deny">Needs-you answer (MOCK)</a>
           </li>
           <li>
             <a href="/codemirror">CodeMirror 6</a>
@@ -143,6 +149,10 @@ export function App() {
 
   if (route === "studio") {
     return <HarnessStudio search={search} />;
+  }
+
+  if (route === "approve-deny") {
+    return <ApproveDenyStub />;
   }
 
   return (

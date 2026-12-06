@@ -119,7 +119,8 @@ try {
   await waitForOk(`http://127.0.0.1:${apiPort}/v1/health`);
   await waitForOk("http://127.0.0.1:4173/board");
   const browser = await chromium.launch({ headless: true });
-  const page = await browser.newPage();
+  // Default 1280×720 puts Approve spec under the lane and the projection panel on this host.
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1200 } });
   const params = new URLSearchParams({
     project: "jarvis",
     repo,

@@ -193,7 +193,8 @@ const local = await boardSession({
 });
 const browser = await chromium.launch();
 try {
-  const page = await browser.newPage();
+  // Default 1280×720 puts lane actions under the lane and the projection panel on this host.
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1200 } });
   await page.goto(`http://127.0.0.1:4176/board?project=merge&stream=${encodeURIComponent(`ws://127.0.0.1:${local.apiPort}`)}`);
   await page.waitForSelector('[data-lane="ready_to_merge"] [data-card-id="local-green"]');
   if ((await page.locator('[data-approve-merge="local-wait"]').count()) !== 0) {
@@ -246,7 +247,7 @@ if (!pr.merged) {
     body: eventLog("sandbox", { number: REAL_PR, url: pr.html_url }),
   });
   try {
-    const page = await browser.newPage();
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1200 } });
     await page.goto(`http://127.0.0.1:4177/board?project=merge&stream=${encodeURIComponent(`ws://127.0.0.1:${real.apiPort}`)}`);
     await page.waitForSelector('[data-approve-merge="sandbox"]');
     await page.locator('[data-approve-merge="sandbox"]').click();

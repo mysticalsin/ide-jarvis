@@ -196,7 +196,7 @@ try {
   if (!imported.ok) fail(`import failed: ${imported.status} ${await imported.text()}`);
   await waitForOk("http://127.0.0.1:4173/board");
   const browser = await chromium.launch({ headless: true });
-  const page = await browser.newPage();
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1200 } });
   await page.goto(
     `http://127.0.0.1:4173/board?project=jarvis&now=${now}&stream=${encodeURIComponent(`ws://127.0.0.1:${apiPort}`)}`,
   );
