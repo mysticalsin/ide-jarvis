@@ -1,0 +1,10 @@
+[package]
+name = "jarvis-codegraph"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Overlap prediction, file claims, and a conflict assign-back stub over a fixture caller graph"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
