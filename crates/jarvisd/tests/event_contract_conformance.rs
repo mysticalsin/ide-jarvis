@@ -716,6 +716,15 @@ fn catalog() -> Vec<Envelope> {
             state: "wanted".into(),
         },
     ));
+    events.push(envelope("archive-kind", 1, idea("archive-kind")));
+    events.push(envelope(
+        "archive-kind",
+        2,
+        EventKind::CardArchived {
+            reason: "clutter".into(),
+        },
+    ));
+    events.push(envelope("archive-kind", 3, EventKind::CardRestored));
     events.push(envelope("hunk-note", 1, idea("hunk-note")));
     events.push(envelope(
         "hunk-note",

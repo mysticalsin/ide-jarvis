@@ -145,6 +145,12 @@ pub struct Card {
     /// Recorded `gate_result`s. A gate is passed only when one of these says so.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gate_results: Vec<bridge::GateRecord>,
+    /// Hidden from the twelve lanes. The lane itself does not change.
+    #[serde(default)]
+    pub archived: bool,
+    /// Reason from the latest `card_archived`. Cleared on restore.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archive_reason: Option<String>,
     /// Worktree the running agent was started in. Rebuilt from `agent_started`.
     #[serde(skip)]
     workspace_path: Option<String>,
@@ -183,6 +189,8 @@ impl Card {
             factory_machine: None,
             factory_state: None,
             gate_results: Vec::new(),
+            archived: false,
+            archive_reason: None,
             workspace_path: None,
             last_seq: seq,
             resume_to: None,
@@ -277,10 +285,31 @@ impl Board {
             from: c.lane,
             event: name(&e.kind),
         };
+        // Archive is a flag, not a lane. It is legal on Learned and Dropped.
+        // While the flag is set, only restore (handled here) is accepted.
+        if let EventKind::CardArchived { reason } = &e.kind {
+            if card.archived {
+                return Err(illegal(card));
+            }
+            card.archived = true;
+            card.archive_reason = Some(reason.clone());
+            card.last_seq = e.seq;
+            return Ok(());
+        }
+        if matches!(e.kind, EventKind::CardRestored) {
+            if !card.archived {
+                return Err(illegal(card));
+            }
+            card.archived = false;
+            card.archive_reason = None;
+            card.last_seq = e.seq;
+            return Ok(());
+        }
         let ts = e.ts_ms;
         use EventKind::*;
         use Lane::*;
         match (&e.kind, card.lane) {
+            (_, _) if card.archived => return Err(illegal(card)),
             (_, l) if l.is_terminal() => return Err(illegal(card)),
             (
                 SpecApproved {
@@ -430,9 +459,14 @@ impl Board {
 
     /// Cards grouped by lane. "Needs you" is sorted longest wait first, so
     /// the thing that has waited on the human the longest is always on top.
+    /// Archived cards are omitted; they stay on [`Card::lane`] and are listed
+    /// by [`Self::archive`].
     pub fn lanes(&self, now_ms: i64) -> BTreeMap<Lane, Vec<&Card>> {
         let mut out: BTreeMap<Lane, Vec<&Card>> = BTreeMap::new();
         for c in self.cards.values() {
+            if c.archived {
+                continue;
+            }
             out.entry(c.lane).or_default().push(c);
         }
         for (lane, cards) in out.iter_mut() {
@@ -443,6 +477,13 @@ impl Board {
             }
         }
         out
+    }
+
+    /// Archived cards in card id order. The lane on each card is unchanged.
+    pub fn archive(&self) -> Vec<&Card> {
+        let mut cards: Vec<&Card> = self.cards.values().filter(|card| card.archived).collect();
+        cards.sort_by(|left, right| left.id.cmp(&right.id));
+        cards
     }
 }
 

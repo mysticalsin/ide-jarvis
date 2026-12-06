@@ -230,6 +230,12 @@ pub enum EventKind {
     Dropped {
         reason: String,
     },
+    /// Hide the card from the twelve lanes. The lane does not change.
+    CardArchived {
+        reason: String,
+    },
+    /// Put an archived card back on the lane it already has.
+    CardRestored,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
@@ -342,6 +348,8 @@ mod tests {
             "blocked",
             "unblocked",
             "dropped",
+            "card_archived",
+            "card_restored",
         ] {
             assert!(text.contains(required), "schema missing {required}");
         }
@@ -385,6 +393,43 @@ mod tests {
         assert_eq!(again, event);
         assert!(text.contains("\"request_kind\":\"command\""));
         assert!(text.contains("\"workspace_snapshot_id\":\"snap\""));
+    }
+
+    /// `card_archived` and `card_restored` round-trip with the contract type names.
+    #[test]
+    fn card_archived_and_card_restored_round_trip_with_their_type_names() {
+        let archived = Envelope {
+            id: "a1".into(),
+            seq: 2,
+            ts_ms: 20,
+            corr: Correlation {
+                org_id: "amaris".into(),
+                project_id: "jarvis".into(),
+                card_id: "keep".into(),
+                ..Default::default()
+            },
+            kind: EventKind::CardArchived {
+                reason: "clutter".into(),
+            },
+        };
+        let archived_json = serde_json::to_string(&archived).unwrap();
+        assert!(archived_json.contains("\"type\":\"card_archived\""));
+        assert!(archived_json.contains("\"reason\":\"clutter\""));
+        assert_eq!(
+            serde_json::from_str::<Envelope>(&archived_json).unwrap(),
+            archived
+        );
+
+        let restored = Envelope {
+            kind: EventKind::CardRestored,
+            ..archived
+        };
+        let restored_json = serde_json::to_string(&restored).unwrap();
+        assert!(restored_json.contains("\"type\":\"card_restored\""));
+        assert_eq!(
+            serde_json::from_str::<Envelope>(&restored_json).unwrap(),
+            restored
+        );
     }
 
     /// Acceptance: Given a JSONL file with one malformed line on line 2, When `parse_jsonl` runs, Then it returns an error starting with "line 2".

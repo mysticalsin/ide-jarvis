@@ -633,6 +633,36 @@
             "type",
             "reason"
           ]
+        },
+        {
+          "description": "Hide the card from the twelve lanes. The lane does not change.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "card_archived"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "reason"
+          ]
+        },
+        {
+          "description": "Put an archived card back on the lane it already has.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "card_restored"
+            }
+          },
+          "required": [
+            "type"
+          ]
         }
       ]
     },

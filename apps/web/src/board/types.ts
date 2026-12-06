@@ -51,6 +51,8 @@ export interface Card {
   gates?: GateRow[];
   history: LaneVisit[];
   eta: Eta | null;
+  archived?: boolean;
+  archive_reason?: string | null;
   merge_intel?: MergeIntel;
 }
 
@@ -78,6 +80,7 @@ export interface RejectedEvent {
 export interface BoardResponse {
   project_id: string;
   lanes: LaneColumn[];
+  archive?: Card[];
   rejected: RejectedEvent[];
   factory_status?: string;
   factory_tickets?: Array<{ id: string; version: string; status: string }>;

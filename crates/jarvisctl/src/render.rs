@@ -230,8 +230,27 @@ fn render_board(board: &Board, now: i64) -> String {
             push_line(&mut out, &line);
         }
     }
+    let archived = board.archive();
+    if !archived.is_empty() {
+        push_line(&mut out, &format!("Archive ({})", archived.len()));
+        for card in archived {
+            push_line(
+                &mut out,
+                &format!(
+                    "  {:<14} {:<10} lane {} | {}",
+                    card.id,
+                    card.agent_id.as_deref().unwrap_or("-"),
+                    card.lane.label(),
+                    card.archive_reason.as_deref().unwrap_or("")
+                ),
+            );
+        }
+    }
     push_line(&mut out, "\nMerge intelligence");
     for (id, intel) in board.intel() {
+        if board.cards.get(&id).is_some_and(|card| card.archived) {
+            continue;
+        }
         push_line(&mut out, &jarvis_board::format_intel_line(&id, &intel));
     }
     if !board.rejected.is_empty() {

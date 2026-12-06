@@ -127,6 +127,7 @@ function BoardCard({
   streamed,
   selected,
   onOpen,
+  toolbar,
   children,
 }: {
   card: Card;
@@ -135,6 +136,7 @@ function BoardCard({
   streamed: string | undefined;
   selected: boolean;
   onOpen: (cardId: string) => void;
+  toolbar?: ReactNode;
   children?: ReactNode;
 }) {
   const etaLane = lane === "working" || lane === "review" || lane === "qa";
@@ -163,8 +165,11 @@ function BoardCard({
     >
       <div className="card-head">
         <h3 data-title={card.title}>{card.title}</h3>
-        <span className="wait-badge" data-in-lane={waited} data-wait={waited}>
-          {waited}
+        <span className="card-tools">
+          {toolbar}
+          <span className="wait-badge" data-in-lane={waited} data-wait={waited}>
+            {waited}
+          </span>
         </span>
       </div>
       {lane === "needs_you" ? (
@@ -454,7 +459,10 @@ export function BoardPage({ search }: BoardPageProps) {
   const nowMs = now ?? Date.now();
   const lines = board ? formatBoardLines(board, nowMs) : "";
   const cards = board ? board.lanes.flatMap((column) => column.cards) : [];
-  const selectedCard = selected ? cards.find((card) => card.id === selected) : undefined;
+  const archived = board?.archive ?? [];
+  const selectedCard = selected
+    ? [...cards, ...archived].find((card) => card.id === selected)
+    : undefined;
   const factoryLabel = board
     ? (board.factory_status ?? "factory not connected")
     : error
@@ -575,6 +583,22 @@ export function BoardPage({ search }: BoardPageProps) {
                       streamed={streamed[card.id]}
                       selected={selected === card.id}
                       onOpen={setSelected}
+                      toolbar={
+                        <button
+                          type="button"
+                          data-archive={card.id}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            void sendCommand({
+                              action: "archive",
+                              card_id: card.id,
+                              reason: "archived",
+                            });
+                          }}
+                        >
+                          Archive
+                        </button>
+                      }
                     >
                       <div className="card-actions" onClick={(event) => event.stopPropagation()}>
                         {column.lane === "review" ? (
@@ -707,6 +731,43 @@ export function BoardPage({ search }: BoardPageProps) {
               );
             })}
           </div>
+          {archived.length > 0 ? (
+          <section className="archive" data-archive-list="" data-archive-count={archived.length}>
+            <h2>
+              Archive
+              <span>{archived.length}</span>
+            </h2>
+            {archived.map((card) => (
+              <article
+                key={card.id}
+                className="card"
+                data-card-id={card.id}
+                data-archived="yes"
+                data-lane={card.lane}
+                onClick={() => setSelected(card.id)}
+              >
+                <h3 data-title={card.title}>{card.title}</h3>
+                <p className="meta" data-archive-lane={card.lane}>
+                  {LANE_LABEL[card.lane] ?? card.lane}
+                </p>
+                {card.archive_reason ? (
+                  <p className="meta" data-archive-reason={card.archive_reason}>
+                    {card.archive_reason}
+                  </p>
+                ) : null}
+                <div className="card-actions" onClick={(event) => event.stopPropagation()}>
+                  <button
+                    type="button"
+                    data-restore={card.id}
+                    onClick={() => void sendCommand({ action: "restore", card_id: card.id })}
+                  >
+                    Restore
+                  </button>
+                </div>
+              </article>
+            ))}
+          </section>
+          ) : null}
           {auditOpen ? (
             <aside className="panel audit" data-audit="open" data-panel="audit">
               <h2>Audit</h2>

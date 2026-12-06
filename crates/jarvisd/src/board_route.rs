@@ -2,7 +2,8 @@
 //!
 //! `GET /v1/projects/{id}/board` serves lanes in [`jarvis_board::Lane::ALL`]
 //! order (the same order as [`jarvis_board::Board::lanes`]) with each card's
-//! ETA. `GET /v1/projects/{id}/board/export` returns that same document as a
+//! ETA. Archived cards are omitted from those lanes and listed on `archive`.
+//! `GET /v1/projects/{id}/board/export` returns that same document as a
 //! JSON file download. `POST /v1/projects/{id}/import` appends a JSONL body to
 //! the event log.
 //! The in-memory board is never saved on its own: every startup and every
@@ -473,6 +474,15 @@ fn command_kind(body: &CommandBody) -> Result<EventKind, String> {
         "drop" => Ok(EventKind::Dropped {
             reason: body.reason.clone().unwrap_or_else(|| "dropped".to_owned()),
         }),
+        "archive" => {
+            let reason = body
+                .reason
+                .clone()
+                .filter(|reason| !reason.trim().is_empty())
+                .unwrap_or_else(|| "archived".to_owned());
+            Ok(EventKind::CardArchived { reason })
+        }
+        "restore" => Ok(EventKind::CardRestored),
         "ready" => Ok(EventKind::TaskReady),
         "spec" => {
             let spec_ref = body.spec_ref.clone().unwrap_or_default();
@@ -695,6 +705,11 @@ fn project_board(project_id: &str, board: Option<&Board>, store: &EventStore) ->
             .collect();
         lanes.push(LaneResponse { lane, cards });
     }
+    let archive = board
+        .archive()
+        .into_iter()
+        .map(|card| card_json(card, &estimator, intel.get(&card.id)))
+        .collect();
     let events = event_index(store);
     let rejected = board
         .rejected
@@ -717,6 +732,7 @@ fn project_board(project_id: &str, board: Option<&Board>, store: &EventStore) ->
     BoardResponse {
         project_id: project_id.to_owned(),
         lanes,
+        archive,
         rejected,
         factory_status: crate::factory::status_label(),
         factory_tickets: crate::factory::tickets(),
@@ -783,6 +799,8 @@ fn card_json(card: &Card, estimator: &Estimator, intel: Option<&MergeIntel>) -> 
         factory_state: card.factory_state.clone(),
         factory_lane,
         gates: jarvis_board::bridge::map_gates(gates_file(card), &card.gate_results),
+        archived: card.archived,
+        archive_reason: card.archive_reason.clone(),
         eta,
         merge_intel: intel.cloned().unwrap_or_else(MergeIntel::not_recorded),
     }
@@ -840,6 +858,7 @@ struct FactoryResponse {
 struct BoardResponse {
     project_id: String,
     lanes: Vec<LaneResponse>,
+    archive: Vec<CardResponse>,
     rejected: Vec<RejectedEvent>,
     factory_status: String,
     factory_tickets: Vec<serde_json::Value>,
@@ -926,6 +945,9 @@ struct CardResponse {
     factory_lane: Option<Lane>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     gates: Vec<jarvis_board::bridge::ProjectedGate>,
+    archived: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    archive_reason: Option<String>,
     eta: Option<EtaResponse>,
     merge_intel: MergeIntel,
 }

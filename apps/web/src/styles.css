@@ -438,6 +438,47 @@ button:disabled {
   scrollbar-width: thin;
 }
 
+.archive {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+  align-items: stretch;
+  max-height: 11rem;
+  overflow: auto;
+  padding: 8px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.archive h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  min-width: 7rem;
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.archive h2 span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 6%);
+  color: var(--muted);
+  font-size: var(--text-2xs);
+}
+
+.archive .card {
+  flex: 0 0 220px;
+  border: 1px solid var(--line);
+  border-radius: var(--pane-radius);
+}
+
 .lane {
   display: flex;
   flex: 0 0 220px;
@@ -1471,6 +1512,23 @@ button:disabled {
 
 .card-head h3 {
   margin: 0;
+  min-width: 0;
+}
+
+.card-tools {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.card-tools button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--text-2xs);
+  cursor: pointer;
 }
 
 .wait-badge {

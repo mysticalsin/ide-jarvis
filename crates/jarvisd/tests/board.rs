@@ -174,6 +174,131 @@ fn get_v1_projects_id_board_export_downloads_the_same_board_json_as_an_attachmen
     );
 }
 
+/// Archive hides the card, restore puts it back on the same lane, and both survive a restart.
+#[test]
+fn archive_and_restore_commands_project_the_board_and_survive_restart() {
+    let dir = TempDir::new("archive");
+    let before = {
+        let mut daemon = Daemon::spawn(dir.path());
+        daemon.ready();
+        let (status, _) = daemon.post_command(
+            "archive",
+            &serde_json::json!({
+                "action": "idea",
+                "org_id": "amaris",
+                "card_id": "keep",
+                "title": "Keep"
+            }),
+        );
+        assert_eq!(status, 201);
+        let (status, _) = daemon.post_command(
+            "archive",
+            &serde_json::json!({
+                "action": "archive",
+                "org_id": "amaris",
+                "card_id": "keep",
+                "reason": "clutter"
+            }),
+        );
+        assert_eq!(status, 201);
+
+        let board = daemon.board("archive");
+        assert!(
+            !card_ids(&board, "ideas").iter().any(|id| id == "keep"),
+            "archived card must leave Ideas: {board}"
+        );
+        assert_eq!(board["archive"][0]["id"], "keep");
+        assert_eq!(board["archive"][0]["lane"], "ideas");
+        assert_eq!(board["archive"][0]["archived"], true);
+        assert_eq!(board["archive"][0]["archive_reason"], "clutter");
+        assert_eq!(board["archive"][0]["title"], "Keep");
+        assert_eq!(board["lanes"].as_array().map(Vec::len), Some(12));
+
+        let (status, body) = daemon.post_command(
+            "archive",
+            &serde_json::json!({
+                "action": "archive",
+                "org_id": "amaris",
+                "card_id": "keep",
+                "reason": "again"
+            }),
+        );
+        assert_eq!(status, 409, "{body}");
+        assert!(
+            body["error"]
+                .as_str()
+                .unwrap_or("")
+                .contains("card_archived"),
+            "{body}"
+        );
+        let board = daemon.board("archive");
+        assert_eq!(board["archive"].as_array().map(Vec::len), Some(1));
+        daemon.sigkill();
+        board
+    };
+
+    let mut daemon = Daemon::spawn(dir.path());
+    daemon.ready();
+    let after = daemon.board("archive");
+    assert_eq!(after["lanes"], before["lanes"]);
+    assert_eq!(after["archive"], before["archive"]);
+
+    let (status, _) = daemon.post_command(
+        "archive",
+        &serde_json::json!({
+            "action": "restore",
+            "org_id": "amaris",
+            "card_id": "keep"
+        }),
+    );
+    assert_eq!(status, 201);
+    let restored = daemon.board("archive");
+    assert_eq!(card_ids(&restored, "ideas"), vec!["keep".to_owned()]);
+    assert_eq!(restored["archive"].as_array().map(Vec::len), Some(0));
+    assert_eq!(restored["lanes"][0]["cards"][0]["archived"], false);
+    assert!(restored["lanes"][0]["cards"][0]["archive_reason"].is_null());
+
+    let (status, body) = daemon.post_command(
+        "archive",
+        &serde_json::json!({
+            "action": "restore",
+            "org_id": "amaris",
+            "card_id": "keep"
+        }),
+    );
+    assert_eq!(status, 409, "{body}");
+    assert!(
+        body["error"]
+            .as_str()
+            .unwrap_or("")
+            .contains("card_restored"),
+        "{body}"
+    );
+    assert_eq!(
+        card_ids(&daemon.board("archive"), "ideas"),
+        vec!["keep".to_owned()]
+    );
+
+    let log = "\
+{\"id\":\"e1\",\"seq\":1,\"ts_ms\":10,\"org_id\":\"amaris\",\"project_id\":\"replay\",\"card_id\":\"gone\",\"kind\":{\"type\":\"idea_captured\",\"title\":\"Gone\"}}\n\
+{\"id\":\"e2\",\"seq\":2,\"ts_ms\":11,\"org_id\":\"amaris\",\"project_id\":\"replay\",\"card_id\":\"gone\",\"kind\":{\"type\":\"dropped\",\"reason\":\"no\"}}\n\
+{\"id\":\"e3\",\"seq\":3,\"ts_ms\":12,\"org_id\":\"amaris\",\"project_id\":\"replay\",\"card_id\":\"gone\",\"kind\":{\"type\":\"card_archived\",\"reason\":\"clutter\"}}\n\
+{\"id\":\"b1\",\"seq\":1,\"ts_ms\":10,\"org_id\":\"amaris\",\"project_id\":\"replay\",\"card_id\":\"back\",\"kind\":{\"type\":\"idea_captured\",\"title\":\"Back\"}}\n\
+{\"id\":\"b2\",\"seq\":2,\"ts_ms\":11,\"org_id\":\"amaris\",\"project_id\":\"replay\",\"card_id\":\"back\",\"kind\":{\"type\":\"card_archived\",\"reason\":\"hold\"}}\n\
+{\"id\":\"b3\",\"seq\":3,\"ts_ms\":12,\"org_id\":\"amaris\",\"project_id\":\"replay\",\"card_id\":\"back\",\"kind\":{\"type\":\"card_restored\"}}\n";
+    let imported = daemon.post_import("replay", log);
+    assert_eq!(imported["stored"], 6);
+    assert_eq!(imported["rejections"], 0);
+    let replay = daemon.board("replay");
+    assert!(
+        !card_ids(&replay, "dropped").iter().any(|id| id == "gone"),
+        "archived dropped card must leave the Dropped column"
+    );
+    assert_eq!(replay["archive"][0]["id"], "gone");
+    assert_eq!(replay["archive"][0]["lane"], "dropped");
+    assert_eq!(card_ids(&replay, "ideas"), vec!["back".to_owned()]);
+}
+
 /// Given the sample log `examples/events.jsonl` imported, When the board is requested,
 /// Then card `pty-pool` is in lane `needs_you` and one rejection `SameFamilyReview` is listed.
 #[test]
@@ -427,10 +552,32 @@ fn assert_projection(events: &[Envelope], board: &Value) {
                     saw_null = true;
                 }
             }
+            assert_eq!(card_json["archived"], false, "{id}");
+            assert!(card_json["archive_reason"].is_null(), "{id}");
             seen_cards += 1;
         }
     }
-    assert_eq!(seen_cards, oracle.cards.len());
+    let expected_archive: Vec<&str> = oracle
+        .archive()
+        .iter()
+        .map(|card| card.id.as_str())
+        .collect();
+    let got_archive_rows = board["archive"].as_array().expect("archive");
+    let got_archive: Vec<&str> = got_archive_rows
+        .iter()
+        .map(|card| card["id"].as_str().expect("id"))
+        .collect();
+    assert_eq!(got_archive, expected_archive);
+    for card_json in got_archive_rows {
+        let id = card_json["id"].as_str().expect("id");
+        assert_eq!(card_json["archived"], true, "{id}");
+        let card = &oracle.cards[id];
+        assert_eq!(
+            card_json["lane"],
+            serde_json::to_value(card.lane).expect("lane")
+        );
+    }
+    assert_eq!(seen_cards + got_archive.len(), oracle.cards.len());
     if oracle
         .cards
         .values()
@@ -645,6 +792,26 @@ impl Daemon {
         serde_json::from_str(&raw).unwrap_or_else(|err| panic!("import json ({err}): {raw}"))
     }
 
+    fn post_command(&mut self, project_id: &str, body: &Value) -> (u16, Value) {
+        let raw_body = serde_json::to_string(body).expect("command json");
+        let path = format!("/v1/projects/{project_id}/commands");
+        let (status, headers, raw) = http_with(
+            self.port,
+            "POST",
+            &path,
+            Some(raw_body.as_bytes()),
+            "application/json",
+        )
+        .unwrap_or_else(|err| {
+            self.kill_and_reap();
+            let (stdout, stderr) = self.output();
+            panic!("command failed ({err})\nstdout:\n{stdout}\nstderr:\n{stderr}");
+        });
+        let value = serde_json::from_str(&raw)
+            .unwrap_or_else(|err| panic!("command json ({err}): {raw}\n{headers}"));
+        (status, value)
+    }
+
     fn board(&mut self, project_id: &str) -> Value {
         let path = format!("/v1/projects/{}/board", encode_path_segment(project_id));
         let (status, headers, raw) = self.get_raw(&path);
@@ -768,6 +935,16 @@ fn http(
     path: &str,
     body: Option<&[u8]>,
 ) -> Result<(u16, String, String), String> {
+    http_with(port, method, path, body, "application/x-ndjson")
+}
+
+fn http_with(
+    port: u16,
+    method: &str,
+    path: &str,
+    body: Option<&[u8]>,
+    content_type: &str,
+) -> Result<(u16, String, String), String> {
     let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
     let mut stream =
         TcpStream::connect_timeout(&addr, Duration::from_secs(2)).map_err(|err| err.to_string())?;
@@ -781,7 +958,7 @@ fn http(
         "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\nAccept: application/json\r\n"
     );
     if let Some(body) = body {
-        head.push_str("Content-Type: application/x-ndjson\r\n");
+        head.push_str(&format!("Content-Type: {content_type}\r\n"));
         head.push_str(&format!("Content-Length: {}\r\n", body.len()));
     }
     head.push_str("\r\n");

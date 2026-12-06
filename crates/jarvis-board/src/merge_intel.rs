@@ -190,7 +190,7 @@ fn conflict_for(card: &Card, board: &Board) -> ConflictRisk {
             overlaps: Vec::new(),
         };
     }
-    if !is_open(card.lane) {
+    if card.archived || !is_open(card.lane) {
         return ConflictRisk {
             level: ConflictLevel::Clear,
             overlaps: Vec::new(),
@@ -204,7 +204,7 @@ fn conflict_for(card: &Card, board: &Board) -> ConflictRisk {
             continue;
         }
         let other = &board.cards[id];
-        if !is_open(other.lane) || other.touched_paths.is_empty() {
+        if other.archived || !is_open(other.lane) || other.touched_paths.is_empty() {
             continue;
         }
         let mut paths: Vec<String> = card

@@ -584,7 +584,41 @@ fn assert_library_replay(log: &Log, board: &Value) {
                 serde_json::to_value(&card.gates_note).unwrap(),
                 "{id}"
             );
+            assert_eq!(
+                got["archived"],
+                serde_json::to_value(card.archived).unwrap(),
+                "{id}"
+            );
+            assert_eq!(
+                got["archive_reason"],
+                serde_json::to_value(&card.archive_reason).unwrap(),
+                "{id}"
+            );
+            assert!(!card.archived, "{id} is archived and still in a lane");
         }
+    }
+    for got in board["archive"].as_array().expect("archive") {
+        let id = got["id"].as_str().unwrap();
+        assert!(
+            seen.insert(id.to_owned()),
+            "{id} is both on a lane and in the archive"
+        );
+        let card = oracle
+            .cards
+            .get(id)
+            .unwrap_or_else(|| panic!("archive has {id}, replay does not"));
+        assert!(card.archived, "{id}");
+        assert_eq!(got["archived"], true, "{id}");
+        assert_eq!(
+            got["lane"],
+            serde_json::to_value(card.lane).unwrap(),
+            "{id}"
+        );
+        assert_eq!(
+            got["archive_reason"],
+            serde_json::to_value(&card.archive_reason).unwrap(),
+            "{id}"
+        );
     }
     assert_eq!(seen.len(), oracle.cards.len(), "replay card set drifted");
     let mut from_library: Vec<(String, Value)> = oracle

@@ -48,6 +48,8 @@ Source of truth: `scaffold/crates/jarvis-events/src/lib.rs`. This page explains 
 | `lesson_captured` | `lesson_id` | Lesson engine |
 | `blocked` / `unblocked` | `reason` / none | Any subsystem |
 | `dropped` | `reason` | User |
+| `card_archived` | `reason` | User. Hides the card. The lane does not change |
+| `card_restored` | none | User. Puts the card back on that same lane |
 
 ## Example
 
@@ -86,7 +88,7 @@ For each event, in order:
 2. `idea_captured` on a card that already exists is `DuplicateIdea`, including when the card is **Learned** or **Dropped**. The terminal check does not run. Title, lane, and `last_seq` stay.
 3. Any other kind for an unknown card is `UnknownCard`. Nothing is created. An event whose `seq` is lower than the card's `idea_captured` is applied first on replay and is `UnknownCard`; it is not applied again after the idea.
 4. If the card exists and `seq <= last_seq`, the result is `OutOfOrder { got, last }`. Because replay sorts by `seq` and stored seqs are unique, replay itself does not produce `OutOfOrder`. Arrival order on `POST /v1/events` does: a `seq` equal to or lower than the last **accepted** seq. A rejection does not advance `last_seq`.
-5. **Learned** and **Dropped** reject every later event as `IllegalTransition`, except a duplicate idea (rule 2). `dropped` on **Learned** is rejected. `unblocked` on **Dropped** is rejected.
+5. **Learned** and **Dropped** reject every later event as `IllegalTransition`, except a duplicate idea (rule 2), `card_archived` when the card is not already archived, and `card_restored` when it is. `dropped` on **Learned** is rejected. `unblocked` on **Dropped** is rejected. After `card_restored`, the lane is still terminal, so the next event is rejected again unless it is another archive or a duplicate idea.
 6. Otherwise the pair (kind, lane) below applies, or the result is `IllegalTransition { from, event }` and `last_seq` stays.
 
 ### Lane changes
@@ -124,6 +126,21 @@ These do not change the lane when they are accepted:
 | `lesson_captured` | any non-terminal lane except Shipped | Append `lesson_id`. Stay. |
 | `blocked` | any non-terminal lane | Reason `no gates configured` sets `gates_note` and does not set `blocked`. Any other reason sets `blocked`. |
 | `unblocked` | any non-terminal lane | Clear `blocked`. Does not clear `gates_note`. |
+
+### Archive
+
+`card_archived` and `card_restored` are flags, not a thirteenth lane. The board still has the twelve lanes.
+
+| Kind | From | Effect |
+|---|---|---|
+| `card_archived` | any existing card that is not archived, including **Learned** and **Dropped** | Set `archived`. Record `reason`. The lane stays. The card leaves the lane column. |
+| `card_restored` | an archived card | Clear `archived` and the reason. The lane stays. The card returns to that column. |
+
+A second `card_archived`, a `card_restored` on a card that is not archived, and any other kind while the card is archived are `IllegalTransition`. `last_seq` does not advance. A duplicate `idea_captured` is still `DuplicateIdea`.
+
+`GET /v1/projects/{id}/board` lists archived cards on `archive` in card id order. Each one still carries its lane. Replay of the log produces the same lanes and the same archive. The factory canvas reads the lane projection, so an archived card leaves its stage until restore. An archived card is not an open card for conflict risk.
+
+`POST /v1/projects/{id}/commands` with `action` `archive` or `restore` is how the board records those events. `jarvisd` appends them. An empty archive reason is stored as `archived`.
 
 `merged` with no `merge_approved_by` is `MergeWithoutApproval`. The card stays in **Ready to merge**.
 

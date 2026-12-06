@@ -97,6 +97,16 @@ export function formatBoardLines(board: BoardResponse, nowMs: number): string {
       lines.push(cardLine(column.lane, card, nowMs));
     }
   }
+  const archived = board.archive ?? [];
+  if (archived.length > 0) {
+    lines.push(`Archive (${archived.length})`);
+    for (const card of archived) {
+      const agent = card.agent_id ?? "-";
+      const lane = LANE_LABEL[card.lane] ?? card.lane;
+      const reason = card.archive_reason ?? "";
+      lines.push(`  ${pad(card.id, 14)} ${pad(agent, 10)} lane ${lane} | ${reason}`);
+    }
+  }
   lines.push("");
   lines.push("Merge intelligence");
   const cards = board.lanes.flatMap((column) => column.cards);
