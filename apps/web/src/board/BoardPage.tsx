@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { BoardFilterBar } from "./BoardFilter";
 import { cardTone, fleetRoster, laneCount, longestWaitMs } from "./fleet";
+import { applyBoardFilter, type BoardFilter } from "./filter";
 import {
   familyLabel,
   formatBoardLines,
@@ -63,11 +65,13 @@ function focusLane(lane: string) {
 
 function FleetStrip({
   board,
+  rosterBoard,
   agents,
   nowMs,
   project,
 }: {
   board: BoardResponse;
+  rosterBoard: BoardResponse;
   agents: RegisteredAgent[];
   nowMs: number;
   project: string;
@@ -84,7 +88,7 @@ function FleetStrip({
     ["review", review, "In review"],
     ["ready_to_merge", ready, "Ready to merge"],
   ] as const;
-  const roster = fleetRoster(board, agents);
+  const roster = fleetRoster(rosterBoard, agents);
 
   return (
     <div className="fleet" data-fleet="">
@@ -97,6 +101,7 @@ function FleetStrip({
             type="button"
             className={lane === "needs_you" && count > 0 ? "pill pill-wait" : "pill"}
             data-fleet-lane={lane}
+            data-fleet-count={count}
             data-fleet-needs={lane === "needs_you" ? needs : undefined}
             data-fleet-working={lane === "working" ? working : undefined}
             data-fleet-longest={lane === "needs_you" ? (longest == null ? "" : formatMs(longest)) : undefined}
@@ -245,20 +250,42 @@ function query(search: string): {
   stream: string | null;
   repo: string;
   base: string;
+  agent: string;
+  model: string;
 } {
   const params = new URLSearchParams(search);
   const project = params.get("project") || "jarvis";
   const stream = params.get("stream");
   const repo = params.get("repo") || "";
   const base = params.get("base") || "";
+  const agent = params.get("agent") ?? "";
+  const model = params.get("model") ?? "";
   const nowRaw = params.get("now");
-  if (nowRaw == null || nowRaw === "") return { project, now: null, stream, repo, base };
-  const now = Number(nowRaw);
-  return { project, now: Number.isFinite(now) ? now : null, stream, repo, base };
+  const now = nowRaw == null || nowRaw === "" ? null : Number(nowRaw);
+  return {
+    project,
+    now: now != null && Number.isFinite(now) ? now : null,
+    stream,
+    repo,
+    base,
+    agent,
+    model,
+  };
+}
+
+function writeBoardFilter(filter: BoardFilter) {
+  const params = new URLSearchParams(window.location.search);
+  if (filter.agent) params.set("agent", filter.agent);
+  else params.delete("agent");
+  if (filter.model) params.set("model", filter.model);
+  else params.delete("model");
+  const queryString = params.toString();
+  const nextUrl = `${window.location.pathname}${queryString ? `?${queryString}` : ""}${window.location.hash}`;
+  window.history.replaceState(null, "", nextUrl);
 }
 
 export function BoardPage({ search }: BoardPageProps) {
-  const { project, now, stream: streamBase, repo, base } = query(search);
+  const { project, now, stream: streamBase, repo, base, agent, model } = query(search);
   const [board, setBoard] = useState<BoardResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [stream, setStream] = useState<"connecting" | "open" | "closed">("connecting");
@@ -272,6 +299,11 @@ export function BoardPage({ search }: BoardPageProps) {
   const [ideaTitle, setIdeaTitle] = useState("");
   const [commandError, setCommandError] = useState<string | null>(null);
   const [factoryError, setFactoryError] = useState<{ id: string; message: string } | null>(null);
+  const [filter, setFilter] = useState<BoardFilter>({ agent, model });
+  const replaceFilter = useCallback((next: BoardFilter) => {
+    setFilter(next);
+    writeBoardFilter(next);
+  }, []);
 
   const requestId = useRef(0);
   const reload = useCallback(async () => {
@@ -453,6 +485,7 @@ export function BoardPage({ search }: BoardPageProps) {
 
   const nowMs = now ?? Date.now();
   const lines = board ? formatBoardLines(board, nowMs) : "";
+  const visible = board ? applyBoardFilter(board, filter) : null;
   const cards = board ? board.lanes.flatMap((column) => column.cards) : [];
   const selectedCard = selected ? cards.find((card) => card.id === selected) : undefined;
   const factoryLabel = board
@@ -487,6 +520,7 @@ export function BoardPage({ search }: BoardPageProps) {
         <a data-export-board="" href={`/v1/projects/${encodeURIComponent(project)}/board/export`}>
           Export JSON
         </a>
+        {board ? <BoardFilterBar board={board} filter={filter} onChange={replaceFilter} /> : null}
         <p className="stream" data-stream={stream} data-stream-count={streamCount} data-agents={agents.length}>
           {project} · event stream {stream}
         </p>
@@ -530,9 +564,9 @@ export function BoardPage({ search }: BoardPageProps) {
       ) : null}
       <div className="workspace-body">
         <div className="board-canvas" data-board-canvas="" aria-busy={!board && !error}>
-          {board ? (
+          {board && visible ? (
             <>
-            <FleetStrip board={board} agents={agents} nowMs={nowMs} project={project} />
+            <FleetStrip board={visible} rosterBoard={board} agents={agents} nowMs={nowMs} project={project} />
             <MergePanel cards={cards} />
             <FactoryMergePanel
               status={board.factory_status ?? "factory not connected"}
@@ -545,7 +579,7 @@ export function BoardPage({ search }: BoardPageProps) {
               </p>
             ) : null}
             <div className="lanes">
-            {board.lanes.map((column) => {
+            {visible.lanes.map((column) => {
               const longest = column.lane === "needs_you" ? longestWaitMs(column.cards, nowMs) : null;
               return (
               <section

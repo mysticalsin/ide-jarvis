@@ -2623,3 +2623,46 @@ html[data-theme="light"] .idea-form button:hover {
   color: var(--muted);
   font-size: 13px;
 }
+
+.board-filter {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.board-filter label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.board-filter select,
+.board-filter button {
+  height: 24px;
+  max-width: 9rem;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  background: var(--panel-2);
+  font-size: var(--text-xs);
+}
+
+.board-filter button {
+  cursor: pointer;
+}
+
+.board-filter p {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
