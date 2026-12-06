@@ -364,6 +364,7 @@ button:disabled {
 }
 
 .board-canvas {
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -1775,4 +1776,150 @@ button:disabled {
   .terminal-wall {
     grid-template-columns: 1fr;
   }
+}
+
+.sticky-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sticky-mock {
+  color: var(--wait);
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+}
+
+.sticky-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.sticky-dock {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  width: min(280px, calc(100% - 16px));
+  padding: 8px;
+  pointer-events: auto;
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.sticky-banner,
+.sticky-empty,
+.sticky-reject {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.sticky-banner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sticky-empty {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+}
+
+.sticky-reject {
+  color: var(--fail);
+}
+
+.sticky-dock form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.sticky-dock label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.sticky-dock textarea {
+  width: 100%;
+  min-height: 64px;
+  padding: 6px 8px;
+  resize: vertical;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+
+.sticky-dock button,
+.sticky-note button {
+  align-self: flex-start;
+  padding: 3px 8px;
+  cursor: pointer;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  background: var(--panel-2);
+  font-size: var(--text-xs);
+}
+
+.sticky-note {
+  position: absolute;
+  z-index: 1;
+  width: 168px;
+  padding: 6px 8px 8px;
+  pointer-events: auto;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 28%);
+}
+
+.sticky-note[data-sticky-tone="wait"] {
+  background: color-mix(in srgb, var(--wait) 18%, var(--panel));
+  border-color: var(--wait);
+}
+
+.sticky-note[data-sticky-tone="accent"] {
+  background: color-mix(in srgb, var(--accent) 18%, var(--panel));
+  border-color: var(--accent);
+}
+
+.sticky-note[data-sticky-tone="pass"] {
+  background: color-mix(in srgb, var(--pass) 18%, var(--panel));
+  border-color: var(--pass);
+}
+
+.sticky-note[data-sticky-tone="ink"] {
+  background: var(--panel-2);
+  border-color: var(--ink);
+}
+
+.sticky-note-handle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 4px;
+  cursor: grab;
+  touch-action: none;
+}
+
+.sticky-note p {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
