@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { familyLabel, formatMs, notRecordedIntel } from "../board/format";
 import { SignalRow } from "../board/MergeIntel";
+import { ThemeSwitch } from "../theme/ThemeSwitch";
 import type { FactoryResponse, StageNode } from "./types";
 
 interface FactoryPageProps {
@@ -94,6 +95,7 @@ function CanvasPage({ search }: FactoryPageProps) {
         <a className="factory-brand" href="/">
           Jarvis
         </a>
+        <ThemeSwitch />
         <nav className="factory-nav" aria-label="Modes">
           <a href="/board">Board</a>
           <a href={`/factory?project=${encodeURIComponent(project)}`} aria-current="page">

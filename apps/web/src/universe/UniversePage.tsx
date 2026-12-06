@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { KeyboardEvent } from "react";
+import { ThemeSwitch } from "../theme/ThemeSwitch";
 import { stage2BrainFold } from "./brain.ts";
 import { stubFoldRequest, stubLayoutRequest } from "./fixture.ts";
 import { universeBrainEnabled } from "./flags.ts";
@@ -23,6 +24,7 @@ export function UniversePage({ search, envFlag, initialMode }: UniversePageProps
       <main className="home" data-universe-flag="off">
         <h1>Universe and Brain are off</h1>
         <p>Stage 2 prep stays behind the universe flag.</p>
+        <ThemeSwitch />
       </main>
     );
   }
@@ -137,6 +139,7 @@ function SkyShell({ initialMode }: { initialMode: SkyMode }) {
           <button type="button" data-replay="disabled" disabled aria-describedby="replay-note">
             Watch it grow
           </button>
+          <ThemeSwitch />
         </div>
         <p id="replay-note" className="muted">
           Replay from the event log is not in this prep.

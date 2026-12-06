@@ -4,9 +4,13 @@ import { App } from "./App";
 import { installDaemonBridge } from "./daemon";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { applyAstrocortexTheme } from "./theme/astrocortex";
+import { readStoredAppearance } from "./theme/preference";
 import "./styles.css";
 
 applyAstrocortexTheme("dark");
+if (readStoredAppearance() === "light") {
+  applyAstrocortexTheme("light");
+}
 installDaemonBridge(import.meta.env.VITE_JARVISD_URL);
 
 const root = document.getElementById("root");
