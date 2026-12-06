@@ -375,8 +375,8 @@
         "Quality gate passes and scripts/check-no-t3-branding.sh passes"
       ],
       "priority": 26,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified by Composer (composer-2.5) at 49e4732a7d448d5a4f49f13b133429535cdb3b17. Scaffold only: manifest types, approval stub, runtime registry UI."
     }
   ]
 }
