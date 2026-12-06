@@ -1,0 +1,14 @@
+# Apt packages for a Linux Tauri 2 deb build and the GUI smoke.
+# Checked 2026-12-06 against Ubuntu 24.04. libwebkit2gtk-4.1-dev is the Tauri 2 GTK stack.
+libwebkit2gtk-4.1-dev
+build-essential
+curl
+wget
+file
+libxdo-dev
+libssl-dev
+libayatana-appindicator3-dev
+librsvg2-dev
+patchelf
+pkg-config
+xvfb

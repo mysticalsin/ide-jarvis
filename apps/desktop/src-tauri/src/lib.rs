@@ -16,7 +16,7 @@ pub fn run() {
                 .map_err(|err| -> Box<dyn std::error::Error> { err.into() })?;
             let port = session.port();
             app.manage(session);
-            let script = format!("window.__JARVIS_DAEMON__ = \"http://127.0.0.1:{port}\";");
+            let script = desktop_init_script(port);
             let measure = std::env::var("JARVIS_DESKTOP_MEASURE").ok().as_deref() == Some("1");
             let window =
                 WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
@@ -40,6 +40,27 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("Jarvis desktop failed");
+}
+
+/// Bridge the daemon and keep navigations on `index.html`.
+///
+/// The packaged webview serves the built client from the asset host. That host
+/// does not fall back to `index.html` the way the Vite dev server does, so a
+/// click on `/board` would leave the shell. Hash routes stay on `index.html`,
+/// which `App` already understands.
+fn desktop_init_script(port: u16) -> String {
+    format!(
+        r#"window.__JARVIS_DAEMON__ = "http://127.0.0.1:{port}";
+document.addEventListener("click", function (event) {{
+  var node = event.target;
+  while (node && node.tagName !== "A") node = node.parentElement;
+  if (!node) return;
+  var href = node.getAttribute("href");
+  if (!href || href.charAt(0) !== "/" || href.charAt(1) === "/") return;
+  event.preventDefault();
+  window.location.assign("index.html#" + href);
+}}, true);"#,
+    )
 }
 
 fn jarvisd_bin() -> PathBuf {

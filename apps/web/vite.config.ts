@@ -6,7 +6,12 @@ export default defineConfig(({ mode }) => {
     .process;
   const fileEnv = loadEnv(mode, proc?.cwd() ?? ".", "");
   const api = proc?.env.JARVIS_API || fileEnv.JARVIS_API || "http://127.0.0.1:7341";
+  // The Tauri asset host has no SPA fallback and no site root. Relative URLs
+  // keep the bundled client on index.html. Plain `pnpm build` stays at `/`.
+  const desktopBundle =
+    proc?.env.JARVIS_DESKTOP_BUNDLE === "1" || fileEnv.JARVIS_DESKTOP_BUNDLE === "1";
   return {
+    base: desktopBundle ? "./" : "/",
     plugins: [react()],
     server: {
       host: "127.0.0.1",

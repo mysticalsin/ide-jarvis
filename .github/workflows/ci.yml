@@ -169,12 +169,28 @@ jobs:
 
       # tauri.conf.json frontendDist is apps/web/dist. A real Vite build is the
       # input clippy and cargo test compile into jarvis-desktop.
+      # beforeBuildCommand runs scripts/build-desktop-frontend.sh and returns
+      # immediately unless JARVIS_DESKTOP_BUNDLE=1, so this plain pnpm build
+      # stays the bundle those compiles embed.
       - name: pnpm build (desktop frontendDist)
         working-directory: apps/web
         run: pnpm build
 
       - name: Drop cached desktop build so it links this commit's web bundle
         run: cargo clean -p jarvis-desktop
+
+      # tauri-build copies bundle.externalBin on every compile, including
+      # clippy and cargo test. package-desktop.sh writes the same triple suffix
+      # for the deb. The binary is gitignored.
+      - name: Place the jarvisd sidecar tauri-build copies
+        run: |
+          set -euo pipefail
+          cargo build --locked -p jarvisd --bin jarvisd
+          triple="$(rustc -vV | awk '/^host:/{print $2}')"
+          dest="apps/desktop/src-tauri/binaries"
+          mkdir -p "$dest"
+          cp -f "target/debug/jarvisd" "$dest/jarvisd-$triple"
+          chmod +x "$dest/jarvisd-$triple"
 
       - name: cargo clippy --all-targets --locked -- -D warnings
         run: cargo clippy --all-targets --locked -- -D warnings
@@ -303,3 +319,103 @@ jobs:
           # not embed a token in origin (persist-credentials: false).
           GITHUB_TOKEN: ${{ github.token }}
         run: pnpm test
+
+  linux-deb:
+    name: package and smoke the Linux deb
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 MIT
+        with:
+          persist-credentials: false
+
+      # Package names in scripts/desktop-linux-deps.txt were checked on Ubuntu 24.04.
+      - name: Install Tauri Linux dependencies
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          grep -vE '^\s*(#|$)' scripts/desktop-linux-deps.txt | xargs sudo apt-get install -y \
+            -o Dpkg::Options::="--force-confdef" \
+            -o Dpkg::Options::="--force-confold"
+
+      - name: Read rust-toolchain.toml
+        id: toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          import tomllib
+          from pathlib import Path
+
+          data = tomllib.loads(Path("rust-toolchain.toml").read_text())
+          toolchain = data["toolchain"]
+          channel = toolchain["channel"]
+          components = set(toolchain.get("components") or [])
+          missing = sorted({"rustfmt", "clippy"} - components)
+          if not channel:
+              raise SystemExit("rust-toolchain.toml has an empty channel")
+          if missing:
+              raise SystemExit(
+                  "rust-toolchain.toml is missing components required by the gate: "
+                  + ", ".join(missing)
+              )
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"channel={channel}\n")
+          print(f"rust-toolchain.toml channel {channel}")
+          PY
+
+      - name: Install Rust ${{ steps.toolchain.outputs.channel }}
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master 2026-11-15 MIT
+        with:
+          toolchain: ${{ steps.toolchain.outputs.channel }}
+          components: rustfmt, clippy
+
+      - name: Refuse a toolchain other than rust-toolchain.toml
+        shell: bash
+        run: |
+          set -euo pipefail
+          active=$(rustc --version)
+          echo "$active"
+          got=$(awk '{print $2}' <<<"$active")
+          want="${{ steps.toolchain.outputs.channel }}"
+          if [[ "$got" != "$want" ]]; then
+            echo "CI installed rustc $got but rust-toolchain.toml pins $want" >&2
+            exit 1
+          fi
+
+      - name: Cache Cargo registry and build output
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 MIT
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: cargo-desktop-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', '**/Cargo.toml') }}
+          restore-keys: |
+            cargo-desktop-${{ runner.os }}-
+
+      - name: Install pnpm from apps/web/package.json
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1 MIT
+        with:
+          package_json_file: apps/web/package.json
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0 MIT
+        with:
+          node-version: 22.23.5
+          cache: pnpm
+          cache-dependency-path: apps/web/pnpm-lock.yaml
+
+      - name: Package the Linux deb
+        run: bash scripts/package-desktop.sh
+
+      - name: Smoke the package
+        run: bash scripts/smoke-desktop.sh
