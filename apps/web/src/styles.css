@@ -1489,6 +1489,44 @@ button:disabled {
   border-color: var(--fail);
 }
 
+.theme-switch {
+  margin-left: auto;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--panel-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-2xs);
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.theme-switch:hover {
+  border-color: var(--accent);
+}
+
+.factory-rail .theme-switch,
+.registry-actions .theme-switch,
+.sky-tools .theme-switch {
+  margin-left: 0;
+}
+
+.registry-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+html[data-theme="light"] .rail-nav a:hover,
+html[data-theme="light"] .card:hover,
+html[data-theme="light"] .topbar button:hover,
+html[data-theme="light"] .card button:hover,
+html[data-theme="light"] .inspector button:hover,
+html[data-theme="light"] .idea-form button:hover {
+  background: color-mix(in srgb, var(--ink) 6%, var(--panel));
+}
+
 .sr-only {
   position: absolute;
   width: 1px;

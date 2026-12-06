@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { ThemeSwitch } from "../theme/ThemeSwitch";
 
 type Capability = { capability: string };
 
@@ -116,7 +117,10 @@ export function RegistryPage() {
           <h1>Runtime registry</h1>
           <p className="muted">Installed plugins, skills, and MCP servers. Approval is recorded here.</p>
         </div>
-        <a href="/">Home</a>
+        <div className="registry-actions">
+          <ThemeSwitch />
+          <a href="/">Home</a>
+        </div>
       </header>
       {error ? (
         <p className="registry-error" data-error>

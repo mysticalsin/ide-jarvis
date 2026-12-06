@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { ThemeSwitch } from "../theme/ThemeSwitch";
 
 const MODES = [
   { id: "home", href: "/", label: "Benchmark" },
@@ -24,6 +25,7 @@ export function AppShell({
         <div className="rail-brand">
           <span className="mark" aria-hidden="true" />
           <span>Jarvis</span>
+          <ThemeSwitch />
         </div>
         <p className="rail-label">Project</p>
         <p className="rail-project" data-project={project}>
