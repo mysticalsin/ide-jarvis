@@ -4,6 +4,8 @@
 //! (`Jarvis.app/Contents/MacOS/jarvisd`). `scripts/package-mac.sh` is what
 //! produces that layout. `JARVISD_BIN` overrides the path.
 
+mod tray;
+
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -16,11 +18,17 @@ static STARTED: OnceLock<Instant> = OnceLock::new();
 pub fn run() {
     let _ = STARTED.set(Instant::now());
     tauri::Builder::default()
+        .on_menu_event(|app, event| {
+            if let Some(action) = tray::dispatch(event.id.as_ref()) {
+                tray::apply(app, action);
+            }
+        })
         .setup(|app| {
             let session = jarvisd::ensure_daemon(&jarvisd_bin(), jarvisd::default_port())
                 .map_err(|err| -> Box<dyn std::error::Error> { err.into() })?;
             let port = session.port();
             app.manage(session);
+            attach_tray_stub(app);
             let script = desktop_init_script(port);
             let measure = std::env::var("JARVIS_DESKTOP_MEASURE").ok().as_deref() == Some("1");
             let window =
@@ -66,6 +74,33 @@ document.addEventListener("click", function (event) {{
   window.location.assign("index.html#" + href);
 }}, true);"#,
     )
+}
+
+fn attach_tray_stub<R: tauri::Runtime, M: tauri::Manager<R>>(app: &M) {
+    let live = tray::live_menu_requested_from(std::env::var(tray::LIVE_MENU_ENV).ok().as_deref());
+    if live {
+        match tray::build_menu(app) {
+            Ok(menu) => {
+                eprintln!(
+                    "tray_menu label={} installed=false built=true id={}",
+                    tray::MOCK_LABEL,
+                    menu.id().as_ref()
+                );
+            }
+            Err(err) => {
+                eprintln!(
+                    "tray_menu label={} installed=false built=false error={err}",
+                    tray::MOCK_LABEL
+                );
+            }
+        }
+    }
+    let status = tray::install_status();
+    eprintln!(
+        "tray_menu label={} installed={} events_appended={} reason={}",
+        status.label, status.installed, status.events_appended, status.reason
+    );
+    app.manage(status);
 }
 
 fn jarvisd_bin() -> PathBuf {
