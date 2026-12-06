@@ -1,10 +1,11 @@
-//! `POST /v1/cards/{id}/start` for Claude Code.
+//! `POST /v1/cards/{id}/start` for Claude Code and Codex.
 //!
-//! A Ready card gets a worktree, a PTY running the Claude Code binary, and a
+//! A Ready card gets a worktree, a PTY running that agent's binary, and a
 //! `session.start` sent to the provider sidecar. The sidecar's `session.started`
-//! line is what becomes `agent_started`. If Claude Code is missing or logged
+//! line is what becomes `agent_started`. If the binary is missing or logged
 //! out, the route returns 424 and does not move the card.
 
+use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
@@ -44,13 +45,43 @@ struct StartBody {
     base_commit: String,
 }
 
+struct Agent {
+    id: &'static str,
+    program: &'static str,
+    bin_env: &'static str,
+    family: &'static str,
+    unavailable: &'static str,
+}
+
+const AGENTS: &[Agent] = &[
+    Agent {
+        id: "claude-code",
+        program: "claude",
+        bin_env: "JARVIS_CLAUDE_BIN",
+        family: "anthropic",
+        unavailable: "claude code not available",
+    },
+    Agent {
+        id: "codex",
+        program: "codex",
+        bin_env: "JARVIS_CODEX_BIN",
+        family: "open_ai",
+        unavailable: "codex not available",
+    },
+];
+
 async fn start_card(UrlPath(card_id): UrlPath<String>, Json(body): Json<StartBody>) -> Response {
-    if body.agent_id != "claude-code" {
+    let Some(agent) = AGENTS.iter().find(|agent| agent.id == body.agent_id) else {
         return json_status(
             StatusCode::BAD_REQUEST,
             json!({"error": "unsupported agent"}),
         );
-    }
+    };
+    let unavailable = agent.unavailable;
+    let family = agent.family;
+    let agent_id = agent.id.to_owned();
+    let bin_env = agent.bin_env.to_owned();
+    let program = agent.program.to_owned();
     let lane = match board_route::card_lane(&body.project_id, &card_id) {
         Ok(Some(lane)) => lane,
         Ok(None) => {
@@ -62,12 +93,12 @@ async fn start_card(UrlPath(card_id): UrlPath<String>, Json(body): Json<StartBod
         return json_status(StatusCode::CONFLICT, json!({"lane": lane}));
     }
 
-    let claude = match tokio::task::spawn_blocking(probe_claude).await {
+    let binary = match tokio::task::spawn_blocking(move || probe(&bin_env, &program)).await {
         Ok(Ok(path)) => path,
         Ok(Err(reason)) => {
             return json_status(
                 StatusCode::FAILED_DEPENDENCY,
-                json!({"error": format!("claude code not available: {reason}")}),
+                json!({"error": format!("{unavailable}: {reason}")}),
             );
         }
         Err(err) => {
@@ -111,8 +142,8 @@ async fn start_card(UrlPath(card_id): UrlPath<String>, Json(body): Json<StartBod
     let terminal = match pty_manager().spawn(SpawnRequest {
         cwd: workspace.path.clone(),
         env: Vec::new(),
-        program: claude.as_os_str().to_os_string(),
-        args: Vec::new(),
+        program: binary.as_os_str().to_os_string(),
+        args: vec![OsString::from(&agent_id)],
         size: Size { cols: 80, rows: 24 },
         owner: SessionOwner::Agent,
     }) {
@@ -130,8 +161,8 @@ async fn start_card(UrlPath(card_id): UrlPath<String>, Json(body): Json<StartBod
         "cardId": card_id,
         "orgId": body.org_id,
         "projectId": body.project_id,
-        "agentId": body.agent_id,
-        "family": "anthropic",
+        "agentId": agent_id,
+        "family": family,
         "branch": workspace.branch,
         "cwd": workspace.path,
     });
@@ -152,7 +183,7 @@ async fn start_card(UrlPath(card_id): UrlPath<String>, Json(body): Json<StartBod
         StatusCode::CREATED,
         json!({
             "card_id": card_id,
-            "agent_id": "claude-code",
+            "agent_id": agent_id,
             "terminal_id": terminal.as_str(),
             "workspace": workspace.path,
             "branch": workspace.branch,
@@ -160,16 +191,16 @@ async fn start_card(UrlPath(card_id): UrlPath<String>, Json(body): Json<StartBod
     )
 }
 
-/// `Ok` is the Claude Code binary. `Err` is the reason after `claude code not available:`.
-fn probe_claude() -> Result<PathBuf, String> {
-    let bin = if let Some(explicit) = std::env::var_os("JARVIS_CLAUDE_BIN") {
+/// `Ok` is the agent binary. `Err` is the reason after the unavailable prefix.
+fn probe(bin_env: &str, program: &str) -> Result<PathBuf, String> {
+    let bin = if let Some(explicit) = std::env::var_os(bin_env) {
         let path = PathBuf::from(explicit);
         if !path.is_file() {
             return Err("not installed".to_owned());
         }
         path
     } else {
-        which("claude").ok_or_else(|| "not installed".to_owned())?
+        which(program).ok_or_else(|| "not installed".to_owned())?
     };
     let output = std::process::Command::new(&bin)
         .args(["auth", "status"])
