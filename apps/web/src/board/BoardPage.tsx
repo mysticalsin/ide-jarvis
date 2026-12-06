@@ -128,6 +128,26 @@ export function BoardPage({ search }: BoardPageProps) {
     };
   }, []);
 
+  const approveMerge = useCallback(
+    async (cardId: string) => {
+      setError(null);
+      try {
+        const response = await fetch(`/v1/cards/${encodeURIComponent(cardId)}/merge`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ project_id: project, by: "tony" }),
+        });
+        if (!response.ok) {
+          setError(await response.text());
+        }
+        await reload();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "merge request failed");
+      }
+    },
+    [project, reload],
+  );
+
   const requestReview = useCallback(
     async (cardId: string) => {
       setError(null);
@@ -338,6 +358,7 @@ export function BoardPage({ search }: BoardPageProps) {
                       <p data-eta={eta} title={etaTitle}>
                         ETA {eta}
                       </p>
+                      {card.blocked ? <p data-blocked={card.blocked}>{card.blocked}</p> : null}
                       {column.lane === "review" ? (
                         <ReviewButton
                           card={card}
@@ -440,6 +461,15 @@ export function BoardPage({ search }: BoardPageProps) {
                             onClick={() => void startClaude(card.id)}
                           >
                             Start Claude Code
+                          </button>
+                        ) : null}
+                        {column.lane === "ready_to_merge" && card.ci_passed === true ? (
+                          <button
+                            type="button"
+                            data-approve-merge={card.id}
+                            onClick={() => void approveMerge(card.id)}
+                          >
+                            Approve merge
                           </button>
                         ) : null}
                       </div>

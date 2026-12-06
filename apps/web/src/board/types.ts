@@ -19,6 +19,8 @@ export interface Card {
   author_family: string | { other: string } | null;
   needs_input: string | null;
   blocked: string | null;
+  ci_passed: boolean | null;
+  pr: string | null;
   gate_failures: number;
   history: LaneVisit[];
   eta: Eta | null;

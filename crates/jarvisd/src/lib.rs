@@ -10,6 +10,7 @@ mod events;
 mod factory;
 mod gates;
 mod inspector;
+mod merge_pr;
 mod review;
 mod sessions;
 mod sidecar;
@@ -40,6 +41,7 @@ pub fn router() -> Router {
         .merge(board_route::router())
         .merge(start::router())
         .merge(review::router())
+        .merge(merge_pr::router())
         .merge(inspector::router())
         .merge(factory::router())
         .merge(jarvis_pty::router(start::pty_manager()))
