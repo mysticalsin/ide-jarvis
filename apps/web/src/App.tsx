@@ -2,6 +2,7 @@ import { lazy, Suspense } from "react";
 import { BoardPage } from "./board/BoardPage";
 import { AppShell } from "./chrome/Shell";
 import { ControlRoom } from "./control/ControlRoom";
+import { ControlRoomStub } from "./control/ControlRoomStub";
 import { lineCountFromLocation } from "./document";
 import { FactoryPage } from "./factory/FactoryPage";
 import { RegistryPage } from "./registry/RegistryPage";
@@ -26,12 +27,14 @@ type EditorRoute =
   | "universe"
   | "brain"
   | "control-room"
+  | "control"
   | "home";
 
 function editorFromLocation(pathname: string, hash: string): EditorRoute {
   const hashed = hash.startsWith("#/") ? hash.slice(1) : "";
   const path = (hashed || pathname).replace(/\/+$/, "") || "/";
-  if (path.endsWith("/control-room") || path.endsWith("/control")) return "control-room";
+  if (path.endsWith("/control-room")) return "control-room";
+  if (path.endsWith("/control")) return "control";
   if (path.endsWith("/board")) return "board";
   if (path.endsWith("/factory")) return "factory";
   if (path.endsWith("/registry")) return "registry";
@@ -120,6 +123,8 @@ export function App() {
         <Home prepHref={prepHref} />
       ) : route === "board" ? (
         <BoardPage search={window.location.search} />
+      ) : route === "control" ? (
+        <ControlRoomStub search={window.location.search} />
       ) : (
         <Suspense fallback={<p className="status" data-loading="editor">Loading editor…</p>}>
           {route === "codemirror" ? (

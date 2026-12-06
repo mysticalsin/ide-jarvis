@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { MockBadge } from "../chrome/MockBadge";
 import type { KeyboardEvent } from "react";
 import { ThemeSwitch } from "../theme/ThemeSwitch";
 import { stage2BrainFold } from "./brain.ts";
@@ -118,7 +119,9 @@ function SkyShell({ initialMode }: { initialMode: SkyMode }) {
       <section className="sky-center" aria-label="List view">
         <header className="sky-banner">
           <h1>Universe and Brain</h1>
-          <p data-banner="stub">MOCK fixture · STUB layout worker · Stage 2 prep</p>
+          <p data-banner="stub">
+            <MockBadge /> fixture · STUB layout worker · Stage 2 prep
+          </p>
           <p>No live agents. No memory service. The list is the view.</p>
         </header>
         <div className="sky-tools">

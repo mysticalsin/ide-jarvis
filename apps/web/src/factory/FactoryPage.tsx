@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { familyLabel, formatMs, notRecordedIntel } from "../board/format";
 import { SignalRow } from "../board/MergeIntel";
+import { MockBadge } from "../chrome/MockBadge";
 import { ThemeSwitch } from "../theme/ThemeSwitch";
 import type { FactoryResponse, StageNode } from "./types";
 
@@ -101,6 +102,10 @@ function CanvasPage({ search }: FactoryPageProps) {
           <a href={`/factory?project=${encodeURIComponent(project)}`} aria-current="page">
             Factory
           </a>
+          <a href={`/control?project=${encodeURIComponent(project)}`} data-control-room-entry="">
+            <span>Control Room</span>
+            <MockBadge />
+          </a>
         </nav>
         <p className="muted" data-project={project}>
           {project}
@@ -187,7 +192,7 @@ function CanvasPage({ search }: FactoryPageProps) {
               Elapsed {formatMs(selectedStage.elapsed_ms)}
             </p>
             {selectedStage.cards.length === 0 ? (
-              <p className="muted">No cards in this stage.</p>
+              <p className="empty-state empty-inline">No cards in this stage.</p>
             ) : (
               <ul className="inspector-cards">
                 {selectedStage.cards.map((card) => (
@@ -211,7 +216,7 @@ function CanvasPage({ search }: FactoryPageProps) {
             )}
           </>
         ) : canvas ? (
-          <p className="muted">Select a stage.</p>
+          <p className="empty-state empty-inline">Select a stage.</p>
         ) : null}
         <p className="muted inspector-note">
           Template edges stay fixed. Node state is read from the event log.

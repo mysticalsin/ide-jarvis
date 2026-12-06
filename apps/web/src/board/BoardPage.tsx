@@ -514,7 +514,7 @@ export function BoardPage({ search }: BoardPageProps) {
           <button type="submit">Capture idea</button>
         </form>
       ) : null}
-      {error ? <p className="status banner">{error}</p> : null}
+      {error && board ? <p className="status banner">{error}</p> : null}
       {commandError ? (
         <p className="banner banner-fail" data-command-error="">
           {commandError}
@@ -525,12 +525,17 @@ export function BoardPage({ search }: BoardPageProps) {
           {board ? (
             <>
             <FleetStrip board={board} agents={agents} nowMs={nowMs} />
-          <MergePanel cards={cards} />
-          <FactoryMergePanel
-            status={board.factory_status ?? "factory not connected"}
-            tickets={board.factory_tickets ?? []}
-            cards={cards}
-          />
+            <MergePanel cards={cards} />
+            <FactoryMergePanel
+              status={board.factory_status ?? "factory not connected"}
+              tickets={board.factory_tickets ?? []}
+              cards={cards}
+            />
+            {board.lanes.every((column) => column.cards.length === 0) ? (
+              <p className="empty-banner" data-empty="board">
+                No cards yet. Press N to capture an idea.
+              </p>
+            ) : null}
             <div className="lanes">
             {board.lanes.map((column) => {
               const longest = column.lane === "needs_you" ? longestWaitMs(column.cards, nowMs) : null;
@@ -540,6 +545,8 @@ export function BoardPage({ search }: BoardPageProps) {
                 className={column.lane === "needs_you" ? "lane lane-needs" : "lane"}
                 data-lane={column.lane}
                 data-collapsed={column.cards.length === 0 ? "yes" : "no"}
+                data-empty={column.cards.length === 0 ? "lane" : undefined}
+                title={column.cards.length === 0 ? "No cards" : undefined}
               >
                 <h2>
                   {LANE_LABEL[column.lane] ?? column.lane}
@@ -713,7 +720,11 @@ export function BoardPage({ search }: BoardPageProps) {
             </pre>
           </section>
             </>
-          ) : error ? null : (
+          ) : error ? (
+            <p className="empty-banner" data-empty="board">
+              The board did not load. {error}
+            </p>
+          ) : (
             <p className="muted loading" data-loading="board" role="status">
               Loading board…
             </p>
@@ -728,7 +739,11 @@ export function BoardPage({ search }: BoardPageProps) {
             onClose={() => setSelected(null)}
             intel={selectedCard ? intelOf(selectedCard) : undefined}
           />
-        ) : null}
+        ) : (
+          <aside className="inspector inspector-rest" data-inspector="closed" data-panel="inspector">
+            <p data-empty="inspector">Select a card</p>
+          </aside>
+        )}
       </div>
     </main>
     </StickyNotesProvider>

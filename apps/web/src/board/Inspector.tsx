@@ -93,6 +93,11 @@ export function Inspector({
           </button>
         ))}
       </div>
+      {workspace ? (
+        <p className="inspector-path" data-workspace={workspace.path} title={workspace.path}>
+          {workspace.branch || "detached"} · {workspace.path}
+        </p>
+      ) : null}
       <div className="panel-body">
         {error ? <p className="status">{error}</p> : null}
         {loading && !body ? (
@@ -105,7 +110,7 @@ export function Inspector({
             workspace && body.terminal_id ? (
               <LiveTerminal terminalId={body.terminal_id} streamBase={streamBase} onError={setError} />
             ) : (
-              <p data-empty="terminal">no workspace yet</p>
+              <EmptyState kicker="No session" kind="terminal" detail="no workspace yet" />
             )
           ) : tab === "diff" ? (
             workspace ? (
@@ -114,13 +119,15 @@ export function Inspector({
                 <pre data-diff="">{diff}</pre>
               </>
             ) : (
-              <p data-empty="diff">no workspace yet</p>
+              <EmptyState kicker="No diff" kind="diff" detail="no workspace yet" />
             )
+          ) : (body.events.length ?? 0) === 0 ? (
+            <EmptyState kicker="No events" kind="timeline" detail="no events yet" />
           ) : (
             <ol data-timeline="">
               {(body.events ?? []).map((event) => (
                 <li key={event.id}>
-                  {event.ts_ms} {event.kind.type}
+                  <span className="timeline-time">{event.ts_ms}</span> {event.kind.type}
                 </li>
               ))}
             </ol>
@@ -128,6 +135,15 @@ export function Inspector({
         ) : null}
       </div>
     </aside>
+  );
+}
+
+function EmptyState({ kicker, kind, detail }: { kicker: string; kind: string; detail: string }) {
+  return (
+    <div className="empty-state">
+      <p className="empty-title">{kicker}</p>
+      <p data-empty={kind}>{detail}</p>
+    </div>
   );
 }
 
