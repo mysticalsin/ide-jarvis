@@ -10,6 +10,8 @@ US-011, US-014, and US-023 stay blocked until the Claude Code CLI and the Codex 
 
 Checked on this machine on 2026-12-06: `claude` is not on `PATH`, and `codex` is not on `PATH`. `docs/evidence/stage-1/start-probe.txt` records `POST /v1/cards/{id}/start` returning 424 `claude code not available: not installed` and `codex not available: not installed`. The cards were in Ready. No worktree edit, permission prompt, or review happened in that probe.
 
+As of the production packaging work on 2026-12-06, these three stories stay `passes: false`. `scripts/dev.sh`, the Tauri smoke build, and CI do not install those CLIs and do not record the Stage 1 screen capture. They are not marked passing.
+
 ## US-023 Stage 1 gate run
 
 The gate wants a screen capture and event log of Claude Code and Codex on two cards in separate worktrees, a permission prompt answered from the board, gates, a cross-family review, and an owner-approved merge.
@@ -47,7 +49,7 @@ https://github.com/mysticalsin/ide-jarvis/pull/30 is closed. `merged_at` is null
 - This VM's Origin session is rejected by `api.origin.cursor.com` (`ERROR_NOT_LOGGED_IN` / session invalid). `git push` to `https://origin.cursor.com/mantu-team/ide-jarvis.git` returns 403.
 - A cloud session on `mantu-team/zeus-native` has a valid Origin token, but that token is scoped to `zeus-native` only. `origin repo create mantu-team/ide-jarvis` returns: "Your Origin token is not scoped for this operation on mantu-team." `origin ssh-key add` returns: "Attenuated sessions cannot manage SSH public keys." The account itself can create repositories (`viewerCanCreateRepositories: true` on `mantu-team`); this session cannot.
 
-GitHub `mysticalsin/ide-jarvis` holds `jarvis/stage-1`. On 2026-12-06 the head read for this note was `cc84fef` (the earlier snapshot in this file was `bf4f2f3`). The Origin credential failure above was not retested on this pass. `https://github.com/mysticalsin/jarvis` is not used.
+GitHub `https://github.com/mysticalsin/ide-jarvis` holds `jarvis/stage-1`. On 2026-12-06 the head read for this note was `cc84fef` (the earlier snapshot in this file was `bf4f2f3`). The Origin credential failure above was not retested on this pass. `main` stays protected. The Origin `mantu-team/ide-jarvis` failure is historical. `https://github.com/mysticalsin/jarvis` is still not this repository.
 
 ## Loopback smoke
 
