@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
 import { AuditLogPage } from "./audit/AuditLogPage";
+import { ProjectAuditPage } from "./audit/ProjectAuditPage";
 import { BoardPage } from "./board/BoardPage";
 import { AppShell } from "./chrome/Shell";
 import { ControlRoom } from "./control/ControlRoom";
@@ -24,6 +25,7 @@ type EditorRoute =
   | "codemirror"
   | "monaco"
   | "board"
+  | "audit"
   | "factory"
   | "registry"
   | "studio"
@@ -33,7 +35,6 @@ type EditorRoute =
   | "brain"
   | "control-room"
   | "control"
-  | "audit"
   | "home";
 
 function editorFromLocation(pathname: string, hash: string): EditorRoute {
@@ -43,11 +44,11 @@ function editorFromLocation(pathname: string, hash: string): EditorRoute {
   if (path.endsWith("/control-room")) return "control-room";
   if (path.endsWith("/control")) return "control";
   if (path.endsWith("/board")) return "board";
+  if (path.endsWith("/audit")) return "audit";
   if (path.endsWith("/factory")) return "factory";
   if (path.endsWith("/registry")) return "registry";
   if (path.endsWith("/lessons")) return "lessons";
   if (path.endsWith("/studio")) return "studio";
-  if (path.endsWith("/audit")) return "audit";
   if (path.endsWith("/settings")) return "settings";
   if (path.endsWith("/codemirror")) return "codemirror";
   if (path.endsWith("/monaco")) return "monaco";
@@ -67,6 +68,9 @@ function Home({ prepHref }: { prepHref: string | null }) {
         <ul>
           <li>
             <a href="/board">Board</a>
+          </li>
+          <li>
+            <a href="/audit?project=jarvis">Audit log</a>
           </li>
           <li>
             <a href="/factory">Factory</a>
@@ -151,6 +155,8 @@ export function App() {
         <Home prepHref={prepHref} />
       ) : route === "lessons" ? (
         <LessonStudio search={search} />
+      ) : route === "audit" && new URLSearchParams(search).has("project") ? (
+        <ProjectAuditPage search={search} />
       ) : route === "board" ? (
         <BoardPage search={search} />
       ) : route === "control" ? (

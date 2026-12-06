@@ -4,6 +4,7 @@ import { ThemeSwitch } from "../theme/ThemeSwitch";
 
 const WORK = [
   { id: "board", href: "/board", label: "Board" },
+  { id: "audit-log", href: "/audit", label: "Audit log" },
   { id: "control", href: "/control", label: "Control Room" },
   { id: "factory", href: "/factory", label: "Factory" },
   { id: "registry", href: "/registry", label: "Runtime registry" },
@@ -19,7 +20,7 @@ const EDITORS = [
 ] as const;
 
 function modeHref(id: string, href: string, project: string): string {
-  if (id === "board" || id === "control" || id === "factory" || id === "lessons" || id === "settings") {
+  if (id === "board" || id === "audit-log" || id === "control" || id === "factory" || id === "lessons" || id === "settings") {
     return `${href}?project=${encodeURIComponent(project)}`;
   }
   return href;

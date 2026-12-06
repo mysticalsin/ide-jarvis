@@ -2712,3 +2712,72 @@ html[data-theme="light"] .idea-form button:hover {
     grid-template-columns: 1fr;
   }
 }
+
+.audit-log {
+  max-width: 72rem;
+  padding: 16px 14px 32px;
+}
+
+.audit-log-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+}
+
+.audit-log-bar h1 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.audit-log-error {
+  color: var(--fail);
+}
+
+.audit-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0;
+}
+
+.audit-filters button {
+  font: inherit;
+  font-size: var(--text-xs);
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  padding: 4px 8px;
+}
+
+.audit-filters button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent-hot);
+}
+
+.audit-gap {
+  margin: 0 0 8px;
+  color: var(--wait);
+  font-size: var(--text-sm);
+}
+
+.audit-row {
+  padding: 8px 10px;
+  margin-top: 8px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--pane-radius);
+}
+
+.audit-row p {
+  margin: 4px 0 0;
+  font-size: var(--text-sm);
+}
+
+.audit-row-title {
+  display: flex;
+  gap: 12px;
+  margin: 0;
+  font-weight: 600;
+}

@@ -7,6 +7,7 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 
 mod agent_registry;
+mod audit_log;
 mod board_route;
 mod control;
 mod ensure;
@@ -69,6 +70,7 @@ pub fn router() -> Router {
         .merge(enterprise::router())
         .merge(secrets::router())
         .merge(board_route::router())
+        .merge(audit_log::router())
         .merge(mobile::router())
         .merge(start::router())
         .merge(review::router())

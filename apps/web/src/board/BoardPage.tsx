@@ -487,6 +487,7 @@ export function BoardPage({ search }: BoardPageProps) {
         <a data-export-board="" href={`/v1/projects/${encodeURIComponent(project)}/board/export`}>
           Export JSON
         </a>
+        <a href={`/audit?project=${encodeURIComponent(project)}`}>Audit log</a>
         <p className="stream" data-stream={stream} data-stream-count={streamCount} data-agents={agents.length}>
           {project} · event stream {stream}
         </p>

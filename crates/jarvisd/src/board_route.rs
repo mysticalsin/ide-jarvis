@@ -224,22 +224,29 @@ pub(crate) fn board_document(project_id: &str) -> Result<serde_json::Value, Stri
     serde_json::to_value(&document).map_err(|err| err.to_string())
 }
 
-/// Organisation ids present on events for `project_id`.
-pub(crate) fn project_orgs(project_id: &str) -> Result<BTreeSet<String>, String> {
+/// Every stored envelope for `project_id`, card id order then `seq` order.
+///
+/// This reads the log. It does not append.
+pub(crate) fn project_envelopes(project_id: &str) -> Result<Vec<Envelope>, String> {
     let app = APP
         .get()
         .ok_or_else(|| "data directory was not initialized".to_owned())?;
     let guard = app.lock();
-    let mut orgs = BTreeSet::new();
+    let mut events = Vec::new();
     for card_id in guard.store.card_ids().map_err(|err| err.to_string())? {
-        let events = guard.store.read(&card_id).map_err(|err| err.to_string())?;
-        for event in events {
+        for event in guard.store.read(&card_id).map_err(|err| err.to_string())? {
             if event.corr.project_id == project_id {
-                orgs.insert(event.corr.org_id);
+                events.push(event);
             }
         }
     }
-    Ok(orgs)
+    Ok(events)
+}
+
+/// Organisation ids present on events for `project_id`.
+pub(crate) fn project_orgs(project_id: &str) -> Result<BTreeSet<String>, String> {
+    let events = project_envelopes(project_id)?;
+    Ok(events.into_iter().map(|event| event.corr.org_id).collect())
 }
 
 /// Append one registry envelope. `seq` and `id` are assigned here.

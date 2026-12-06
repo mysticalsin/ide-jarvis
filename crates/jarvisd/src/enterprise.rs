@@ -61,6 +61,24 @@ fn migration_version() -> Option<i64> {
     guard.user_version().ok()
 }
 
+/// Audit rows for `org_ids`, in the order those ids are given.
+///
+/// Reads `audit_entries`. There is no insert on this path.
+pub(crate) fn audit_entries_for(
+    org_ids: &[String],
+) -> Result<Vec<jarvis_rbac::AuditEntry>, String> {
+    let directory = DIRECTORY
+        .get()
+        .ok_or_else(|| "enterprise directory was not installed".to_owned())?;
+    let guard = directory.lock().unwrap_or_else(|err| err.into_inner());
+    let mut rows = Vec::new();
+    for org_id in org_ids {
+        let mut entries = guard.audit_entries(org_id).map_err(|err| err.to_string())?;
+        rows.append(&mut entries);
+    }
+    Ok(rows)
+}
+
 /// Key order is fixed. `serde_json`'s map sorts keys, which would make the
 /// body depend on the field name rather than this contract.
 fn status_body(flags: EnterpriseFlags, migration: Option<i64>) -> String {
