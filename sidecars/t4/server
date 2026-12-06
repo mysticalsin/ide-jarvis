@@ -1,0 +1,16 @@
+#!/usr/bin/env python3
+"""Provider process supervised by jarvisd.
+
+Stage 1 starts this file as the T4 server when `JARVIS_T4_COMMAND` is unset.
+Its home directory is `<data>/t4` (`HOME` and `T4_HOME`). Session events, when
+a real provider is wired in, are JSON lines on stdout. This process stays quiet
+and exits once its parent is gone, so a daemon that is killed does not leave it
+behind.
+"""
+
+import os
+import time
+
+parent = os.getppid()
+while os.getppid() == parent:
+    time.sleep(0.2)

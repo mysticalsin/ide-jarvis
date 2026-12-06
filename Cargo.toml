@@ -7,6 +7,7 @@ members = [
     "crates/jarvis-pty",
     "crates/jarvisctl",
     "crates/jarvis-workspace",
+    "crates/jarvis-agents",
     "crates/jarvisd",
 ]
 

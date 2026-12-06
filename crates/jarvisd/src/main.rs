@@ -31,7 +31,7 @@ async fn run() -> Result<(), Failure> {
     let args =
         parse_args(std::env::args().skip(1)).map_err(|message| Failure { code: 2, message })?;
     let data_dir = args.data_dir.unwrap_or_else(default_data_dir);
-    jarvisd::init(data_dir).map_err(|message| Failure { code: 1, message })?;
+    jarvisd::init(data_dir.clone()).map_err(|message| Failure { code: 1, message })?;
     let addr = jarvisd::listen_addr(args.port);
     let listener = match TcpListener::bind(addr).await {
         Ok(listener) => listener,
@@ -50,6 +50,7 @@ async fn run() -> Result<(), Failure> {
         }
     };
 
+    jarvisd::spawn_t4(data_dir);
     axum::serve(listener, jarvisd::router())
         .await
         .map_err(|err| Failure {

@@ -19,6 +19,7 @@ serde_json.workspace = true
 jarvis-events = { path = "../jarvis-events" }
 jarvis-board = { path = "../jarvis-board" }
 jarvis-store = { path = "../jarvis-store" }
+jarvis-agents = { path = "../jarvis-agents" }
 jsonschema = { version = "=0.64.1", default-features = false }
 
 # tokio-tungstenite 0.30.0 MIT, same pin as jarvis-pty tests. Checked 2026-12-06.
