@@ -4,15 +4,27 @@ use std::collections::HashMap;
 use std::ffi::OsString;
 use std::io::{Read, Write};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{mpsc as std_mpsc, Arc, Mutex};
-use std::time::Duration;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{mpsc as std_mpsc, Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
 
 use bytes::Bytes;
+use jarvis_events::EventKind;
 use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
 use tokio::sync::mpsc;
 
+use crate::detect::{Detector, Step};
 use crate::scrollback::Scrollback;
+
+/// Who a terminal belongs to.
+///
+/// Agent-owned sessions emit [`EventKind`] on [`PtyManager::events`].
+/// Human-owned sessions only raise [`PtyManager::needs_input`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionOwner {
+    Agent,
+    Human,
+}
 
 /// Identifier of one running (or finished) terminal.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -53,6 +65,9 @@ pub struct SpawnRequest {
     pub program: OsString,
     pub args: Vec<OsString>,
     pub size: Size,
+    /// Agent-owned sessions emit board events when a prompt goes quiet.
+    /// Human-owned sessions only set the UI flag.
+    pub owner: SessionOwner,
 }
 
 /// Failure from spawn, resize, write, or lookup.
@@ -74,6 +89,29 @@ impl std::fmt::Display for PtyError {
 }
 
 impl std::error::Error for PtyError {}
+
+/// Board events from the input-wait heuristic for one session.
+///
+/// This is the channel of [`EventKind`] values. Agent-owned sessions receive
+/// [`EventKind::AgentNeedsInput`] (reason = the matching line) after 500 ms
+/// without output, then [`EventKind::AgentResumed`] when output continues.
+/// Human-owned sessions never send on this channel.
+#[must_use = "read the channel to observe agent_needs_input and agent_resumed"]
+pub struct SessionEvents {
+    rx: std_mpsc::Receiver<EventKind>,
+}
+
+impl SessionEvents {
+    /// Next event, if one is already queued.
+    pub fn try_recv(&self) -> Result<EventKind, std_mpsc::TryRecvError> {
+        self.rx.try_recv()
+    }
+
+    /// Block until an event arrives or `timeout` elapses.
+    pub fn recv_timeout(&self, timeout: Duration) -> Result<EventKind, std_mpsc::RecvTimeoutError> {
+        self.rx.recv_timeout(timeout)
+    }
+}
 
 /// Live bytes from one session.
 ///
@@ -118,11 +156,23 @@ struct OwnedSession {
     inner: Arc<SessionInner>,
 }
 
+impl Drop for OwnedSession {
+    fn drop(&mut self) {
+        self.inner.stop_watch();
+    }
+}
+
 pub(crate) struct SessionInner {
     writer: Mutex<Box<dyn Write + Send>>,
     master: Mutex<Box<dyn MasterPty + Send>>,
     live: Mutex<Live>,
     next_sub: AtomicU64,
+    owner: SessionOwner,
+    detector: Mutex<Detector>,
+    detector_cv: Condvar,
+    watch_stop: AtomicBool,
+    event_tx: std_mpsc::Sender<EventKind>,
+    event_rx: Mutex<Option<std_mpsc::Receiver<EventKind>>>,
 }
 
 struct Live {
@@ -203,6 +253,7 @@ impl PtyManager {
         let id_num = self.inner.next_id.fetch_add(1, Ordering::Relaxed);
         let id = SessionId(id_num.to_string());
         let (stop_tx, stop_rx) = std_mpsc::channel();
+        let (event_tx, event_rx) = std_mpsc::channel();
         let inner = Arc::new(SessionInner {
             writer: Mutex::new(writer),
             master: Mutex::new(pair.master),
@@ -212,6 +263,12 @@ impl PtyManager {
                 running: true,
             }),
             next_sub: AtomicU64::new(1),
+            owner: req.owner,
+            detector: Mutex::new(Detector::new()),
+            detector_cv: Condvar::new(),
+            watch_stop: AtomicBool::new(false),
+            event_tx,
+            event_rx: Mutex::new(Some(event_rx)),
         });
 
         let reader_session = Arc::clone(&inner);
@@ -224,12 +281,23 @@ impl PtyManager {
             return Err(PtyError::Io(err.to_string()));
         }
 
+        let watch_session = Arc::clone(&inner);
+        if let Err(err) = std::thread::Builder::new()
+            .name(format!("jarvis-pty-watch-{}", id.as_str()))
+            .spawn(move || watch_loop(watch_session))
+        {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(PtyError::Io(err.to_string()));
+        }
+
         let mut killer = child.clone_killer();
         if let Err(err) = std::thread::Builder::new()
             .name(format!("jarvis-pty-reap-{}", id.as_str()))
             .spawn(move || supervise(child, stop_rx))
         {
             let _ = killer.kill();
+            inner.stop_watch();
             return Err(PtyError::Io(err.to_string()));
         }
 
@@ -269,6 +337,34 @@ impl PtyManager {
     /// `true` until the reader has seen EOF from the PTY.
     pub fn is_running(&self, id: &SessionId) -> Result<bool, PtyError> {
         Ok(self.session(id)?.is_running())
+    }
+
+    /// `true` after a prompt line has been quiet for 500 ms, until new output.
+    pub fn needs_input(&self, id: &SessionId) -> Result<bool, PtyError> {
+        Ok(self.session(id)?.needs_input())
+    }
+
+    /// How long the matching line stayed quiet before [`Self::needs_input`] became true.
+    ///
+    /// `Ok(None)` before the flag is raised and after later output clears it.
+    pub fn needs_input_quiet(&self, id: &SessionId) -> Result<Option<Duration>, PtyError> {
+        Ok(self.session(id)?.needs_input_quiet())
+    }
+
+    /// Take the board-event channel for `id`.
+    ///
+    /// Agent-owned sessions push [`EventKind::AgentNeedsInput`] and
+    /// [`EventKind::AgentResumed`]. Human-owned sessions push nothing.
+    /// A second call fails; the first caller owns the receiver.
+    pub fn events(&self, id: &SessionId) -> Result<SessionEvents, PtyError> {
+        let session = self.session(id)?;
+        let rx = session
+            .event_rx
+            .lock()
+            .expect("events")
+            .take()
+            .ok_or_else(|| PtyError::Io("event channel already taken".into()))?;
+        Ok(SessionEvents { rx })
     }
 
     pub(crate) fn attach(&self, id: &str) -> Result<Attached, PtyError> {
@@ -312,6 +408,43 @@ impl SessionInner {
         self.live.lock().expect("live").running
     }
 
+    fn needs_input(&self) -> bool {
+        self.detector.lock().expect("detector").needs_input()
+    }
+
+    fn needs_input_quiet(&self) -> Option<Duration> {
+        self.detector.lock().expect("detector").quiet_elapsed()
+    }
+
+    fn note_output(&self, chunk: &[u8]) {
+        if chunk.is_empty() {
+            return;
+        }
+        let wake = {
+            let mut detector = self.detector.lock().expect("detector");
+            if let Some(step) = detector.push(chunk, Instant::now()) {
+                self.emit(step);
+            }
+            detector.has_deadline()
+        };
+        if wake {
+            self.detector_cv.notify_one();
+        }
+    }
+
+    fn emit(&self, step: Step) {
+        let Some(event) = agent_event(self.owner, step) else {
+            return;
+        };
+        let _ = self.event_tx.send(event);
+    }
+
+    fn stop_watch(&self) {
+        let _guard = self.detector.lock().expect("detector");
+        self.watch_stop.store(true, Ordering::Release);
+        self.detector_cv.notify_all();
+    }
+
     fn attach(self: &Arc<Self>, with_replay: bool) -> Attached {
         let mut live = self.live.lock().expect("live");
         let replay = if with_replay {
@@ -346,6 +479,7 @@ impl SessionInner {
     }
 
     fn publish(&self, chunk: Bytes) {
+        self.note_output(&chunk);
         let senders = {
             let mut live = self.live.lock().expect("live");
             live.scrollback.push(Bytes::clone(&chunk));
@@ -383,6 +517,39 @@ impl SessionInner {
         let mut live = self.live.lock().expect("live");
         live.running = false;
         live.subs.clear();
+        drop(live);
+        self.stop_watch();
+    }
+}
+
+fn agent_event(owner: SessionOwner, step: Step) -> Option<EventKind> {
+    if owner != SessionOwner::Agent {
+        return None;
+    }
+    Some(match step {
+        Step::NeedsInput { reason } => EventKind::AgentNeedsInput { reason },
+        Step::Resumed => EventKind::AgentResumed,
+    })
+}
+
+fn watch_loop(session: Arc<SessionInner>) {
+    loop {
+        let mut detector = session.detector.lock().expect("detector");
+        if session.watch_stop.load(Ordering::Acquire) {
+            break;
+        }
+        let now = Instant::now();
+        if let Some(step) = detector.poll(now) {
+            session.emit(step);
+        }
+        if session.watch_stop.load(Ordering::Acquire) {
+            break;
+        }
+        let wait = detector.time_until_due(now);
+        let (_guard, _) = session
+            .detector_cv
+            .wait_timeout(detector, wait)
+            .expect("detector");
     }
 }
 
