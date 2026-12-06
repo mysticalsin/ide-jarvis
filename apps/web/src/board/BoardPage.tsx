@@ -72,13 +72,13 @@ function FleetStrip({
   const ready = laneCount(board, "ready_to_merge");
   const needsCards = board.lanes.find((column) => column.lane === "needs_you")?.cards ?? [];
   const longest = longestWaitMs(needsCards, nowMs);
-  const roster = fleetRoster(board, agents);
   const active = [
     ["needs_you", needs, "Needs you"],
     ["working", working, "Working"],
     ["review", review, "In review"],
     ["ready_to_merge", ready, "Ready to merge"],
   ] as const;
+  const roster = fleetRoster(board, agents);
 
   return (
     <div className="fleet" data-fleet="">
@@ -118,6 +118,7 @@ function BoardCard({
   lane,
   nowMs,
   streamed,
+  selected,
   onOpen,
   children,
 }: {
@@ -125,6 +126,7 @@ function BoardCard({
   lane: string;
   nowMs: number;
   streamed: string | undefined;
+  selected: boolean;
   onOpen: (cardId: string) => void;
   children?: ReactNode;
 }) {
@@ -145,7 +147,13 @@ function BoardCard({
     (part): part is string => Boolean(part),
   );
   return (
-    <article className="card" data-card-id={card.id} data-tone={tone} onClickCapture={() => onOpen(card.id)}>
+    <article
+      className={selected ? "card card-selected" : "card"}
+      data-card-id={card.id}
+      data-tone={tone}
+      data-selected={selected ? "yes" : "no"}
+      onClickCapture={() => onOpen(card.id)}
+    >
       <div className="card-head">
         <h3 data-title={card.title}>{card.title}</h3>
         <span className="wait-badge" data-in-lane={waited} data-wait={waited}>
@@ -175,12 +183,13 @@ function BoardCard({
       >
         {metaParts.join(" · ")}
       </p>
-      {card.blocked ? <p data-blocked={card.blocked}>{card.blocked}</p> : null}
+      {card.blocked ? (
+        <p className="meta meta-fail" data-blocked={card.blocked}>
+          {card.blocked}
+        </p>
+      ) : null}
       <div className="chips">
-        <span
-          data-gate-failures={card.gate_failures}
-          className={card.gate_failures > 0 ? "chip chip-fail" : "sr-only"}
-        >
+        <span data-gate-failures={card.gate_failures} className={card.gate_failures > 0 ? "chip chip-fail" : "sr-only"}>
           {card.gate_failures > 0 ? `${card.gate_failures} gate failures` : card.gate_failures}
         </span>
         <span data-eta={eta} title={etaTitle} className={etaLane ? "chip" : "sr-only"}>
@@ -251,6 +260,13 @@ export function BoardPage({ search }: BoardPageProps) {
   useEffect(() => {
     void reload();
   }, [reload]);
+
+  useEffect(() => {
+    if (!selected) return;
+    document
+      .querySelector(`[data-card-id="${CSS.escape(selected)}"]`)
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [selected]);
 
   useEffect(() => {
     let cancelled = false;
@@ -400,27 +416,30 @@ export function BoardPage({ search }: BoardPageProps) {
   const lines = board ? formatBoardLines(board, nowMs) : "";
 
   return (
-    <main className="board-page">
-      <header className="board-bar">
-        <a href="/">Jarvis</a>
+    <main className="board-page" data-board="">
+      <header className="topbar" data-topbar="">
         <h1>Board</h1>
-        <p className="factory" data-factory-status={board?.factory_status ?? "factory not connected"}>
+        <p className="status-pill" data-factory-status={board?.factory_status ?? "factory not connected"}>
           {board?.factory_status ?? "factory not connected"}
         </p>
-        <button type="button" data-audit-toggle="" onClick={() => setAuditOpen((open) => !open)}>
+        <button type="button" onClick={() => setIdeaOpen(true)} title="New idea (N)">
+          New idea
+        </button>
+        <button
+          type="button"
+          data-audit-toggle=""
+          aria-pressed={auditOpen}
+          onClick={() => setAuditOpen((open) => !open)}
+        >
           Audit
         </button>
         <p className="stream" data-stream={stream} data-stream-count={streamCount} data-agents={agents.length}>
-          {project} · {stream === "open" ? "live" : stream}
+          {project} · event stream {stream}
         </p>
-        <span className="hint">
-          <kbd>n</kbd> idea
-        </span>
       </header>
-      {error ? <p className="status">{error}</p> : null}
-      {commandError ? <p data-command-error="">{commandError}</p> : null}
       {ideaOpen ? (
         <form
+          className="idea-form"
           data-new-idea=""
           onSubmit={(event) => {
             event.preventDefault();
@@ -449,12 +468,18 @@ export function BoardPage({ search }: BoardPageProps) {
           <button type="submit">Capture idea</button>
         </form>
       ) : null}
-      {board ? (
-        <>
-        <div className={selected ? "board-body has-inspector" : "board-body"}>
-          <div className="board-main">
-          <FleetStrip board={board} agents={agents} nowMs={nowMs} />
-          <div className="lanes">
+      {error ? <p className="status banner">{error}</p> : null}
+      {commandError ? (
+        <p className="banner banner-fail" data-command-error="">
+          {commandError}
+        </p>
+      ) : null}
+      <div className="workspace-body">
+        <div className="board-canvas" data-board-canvas="">
+          {board ? (
+            <>
+            <FleetStrip board={board} agents={agents} nowMs={nowMs} />
+            <div className="lanes">
             {board.lanes.map((column) => {
               const longest = column.lane === "needs_you" ? longestWaitMs(column.cards, nowMs) : null;
               return (
@@ -465,33 +490,28 @@ export function BoardPage({ search }: BoardPageProps) {
                 data-collapsed={column.cards.length === 0 ? "yes" : "no"}
               >
                 <h2>
-                  <span>{LANE_LABEL[column.lane] ?? column.lane}</span>
+                  {LANE_LABEL[column.lane] ?? column.lane}
                   <span>{column.cards.length}</span>
                   {longest != null ? (
-                    <span className="lane-wait" data-longest-wait={formatMs(longest)}>
+                    <em className="lane-wait" data-longest-wait={formatMs(longest)}>
                       longest {formatMs(longest)}
-                    </span>
+                    </em>
                   ) : null}
                 </h2>
-                <div className="lane-cards">
-                {column.cards.map((card) => {
-                  return (
+                {column.cards.map((card) => (
                     <BoardCard
                       key={card.id}
                       card={card}
                       lane={column.lane}
                       nowMs={nowMs}
                       streamed={streamed[card.id]}
+                      selected={selected === card.id}
                       onOpen={setSelected}
                     >
-                      {column.lane === "review" ? (
-                        <ReviewButton
-                          card={card}
-                          agents={agents}
-                          onRequest={requestReview}
-                        />
-                      ) : null}
-                      <div onClick={(event) => event.stopPropagation()}>
+                      <div className="card-actions" onClick={(event) => event.stopPropagation()}>
+                        {column.lane === "review" ? (
+                          <ReviewButton card={card} agents={agents} onRequest={requestReview} />
+                        ) : null}
                         {column.lane === "ideas" ? (
                           <>
                             <button
@@ -599,25 +619,13 @@ export function BoardPage({ search }: BoardPageProps) {
                         ) : null}
                       </div>
                     </BoardCard>
-                  );
-                })}
-                </div>
+                ))}
               </section>
               );
             })}
           </div>
-          </div>
-          {selected ? (
-            <Inspector
-              cardId={selected}
-              project={project}
-              streamBase={streamBase}
-              onClose={() => setSelected(null)}
-            />
-          ) : null}
-        </div>
           {auditOpen ? (
-            <aside className="audit" data-audit="open">
+            <aside className="panel audit" data-audit="open" data-panel="audit">
               <h2>Audit</h2>
               {board.rejected.length === 0 ? <p>No rejected events</p> : null}
               {board.rejected.map((row) => (
@@ -632,14 +640,26 @@ export function BoardPage({ search }: BoardPageProps) {
               ))}
             </aside>
           ) : null}
-          <details className="projection">
-            <summary>Projection</summary>
+          <section className="panel projection" data-panel="projection">
+            <h2>Event projection</h2>
             <pre className="board-lines" data-board-lines="">
               {lines}
             </pre>
-          </details>
-        </>
-      ) : null}
+          </section>
+            </>
+          ) : error ? null : (
+            <p className="muted loading">Loading board…</p>
+          )}
+        </div>
+        {selected ? (
+          <Inspector
+            cardId={selected}
+            project={project}
+            streamBase={streamBase}
+            onClose={() => setSelected(null)}
+          />
+        ) : null}
+      </div>
     </main>
   );
 }
