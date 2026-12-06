@@ -332,7 +332,7 @@
       ],
       "priority": 23,
       "passes": false,
-      "notes": ""
+      "notes": "BLOCKED: VERDICT FAIL by Composer (composer-2.5) at ff61c8168fb4127cdebe81d2a79b45687851f0f5. Claude Code and Codex are not installed, US-014 permission controls are not on jarvis/stage-1, the provider sidecar does not emit agent_finished so gates do not run, review and merge return 409, and the software-factory checkout is not readable. Evidence is in docs/evidence/stage-1/. Replay and KNOWN_ISSUES checks passed."
     },
     {
       "id": "US-024",

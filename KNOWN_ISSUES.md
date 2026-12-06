@@ -2,7 +2,7 @@
 
 ## US-023 Stage 1 gate run
 
-Recorded under `docs/evidence/stage-1/` from `jarvis/US-023-stage-1-gate`. The record is not a pass.
+Recorded under `docs/evidence/stage-1/` from `jarvis/US-023-stage-1-gate` at `ff61c81`. Composer (composer-2.5) returned `VERDICT: FAIL`. The record is not a pass. Replay through `jarvisctl board` matched the board, and this file lists the failures from that run.
 
 - claude and codex are not installed and no login is available. The run used MOCK stand-in binaries. Terminals print MOCK. These are not Claude Code or Codex sessions.
 - The board has no Approve, Deny, or Reply control. US-014 is not on jarvis/stage-1. Typing into the inspector terminal delivered y to the PTY. No agent_needs_input or agent_resumed event was stored, and the card stayed in Working.
