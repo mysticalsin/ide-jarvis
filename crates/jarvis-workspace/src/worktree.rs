@@ -130,6 +130,9 @@ impl WorkspaceProvider for WorktreeProvider {
             base_commit: base,
             repo_path: spec.repo_path.clone(),
             state: WorkspaceState::Running,
+            provider: None,
+            mock: false,
+            label: None,
         };
         self.save(&workspace)?;
         Ok(workspace)
