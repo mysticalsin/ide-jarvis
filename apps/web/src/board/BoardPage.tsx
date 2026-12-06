@@ -205,9 +205,16 @@ export function BoardPage({ search }: BoardPageProps) {
                   <span>{column.cards.length}</span>
                 </h2>
                 {column.cards.map((card) => {
+                  const etaLane =
+                    column.lane === "working" || column.lane === "review" || column.lane === "qa";
                   const eta = card.eta
                     ? `p50 ${formatMs(card.eta.p50_ms)} p80 ${formatMs(card.eta.p80_ms)}`
                     : "not enough history";
+                  const etaTitle = !etaLane
+                    ? undefined
+                    : card.eta
+                      ? `${card.eta.samples} samples. Waiting-on-you time is excluded.`
+                      : "not enough history. Waiting-on-you time is excluded.";
                   return (
                     <article
                       key={card.id}
@@ -228,7 +235,9 @@ export function BoardPage({ search }: BoardPageProps) {
                         Last message {lastMessage(card, streamed[card.id])}
                       </p>
                       <p data-gate-failures={card.gate_failures}>Gate failures {card.gate_failures}</p>
-                      <p data-eta={eta}>ETA {eta}</p>
+                      <p data-eta={eta} title={etaTitle}>
+                        ETA {eta}
+                      </p>
                       {column.lane === "review" ? (
                         <ReviewButton
                           card={card}

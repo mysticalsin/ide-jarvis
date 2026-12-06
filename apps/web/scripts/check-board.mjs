@@ -161,6 +161,29 @@ try {
   if (workingEta === "not enough history" || workingEta === "—") {
     fail(`working card should show an ETA, got ${workingEta}`);
   }
+  const workingTitle = await working.getAttribute("title");
+  if (!workingTitle?.includes("samples") || !workingTitle.includes("Waiting-on-you time is excluded")) {
+    fail(`ETA tooltip ${workingTitle}`);
+  }
+  const liveBoard = await fetch(`http://127.0.0.1:${apiPort}/v1/projects/jarvis/board`).then((response) =>
+    response.json(),
+  );
+  for (const laneName of ["working", "review", "qa"]) {
+    const lane = liveBoard.lanes.find((item) => item.lane === laneName);
+    for (const card of lane?.cards ?? []) {
+      const node = page.locator(`[data-lane="${laneName}"] [data-card-id="${card.id}"] [data-eta]`);
+      const text = await node.getAttribute("data-eta");
+      const title = await node.getAttribute("title");
+      if (card.eta) {
+        if (!text?.includes("p50") || !text?.includes("p80")) fail(`${card.id} eta text ${text}`);
+        if (title !== `${card.eta.samples} samples. Waiting-on-you time is excluded.`) {
+          fail(`${card.id} tooltip ${title}`);
+        }
+      } else if (text !== "not enough history" || !title?.includes("Waiting-on-you time is excluded")) {
+        fail(`${card.id} should say not enough history (${text}, ${title})`);
+      }
+    }
+  }
 
   const started = Date.now();
   const posted = await fetch(`http://127.0.0.1:${apiPort}/v1/projects/jarvis/import`, {
