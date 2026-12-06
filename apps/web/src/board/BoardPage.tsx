@@ -12,6 +12,9 @@ import {
 } from "./format";
 import { Inspector } from "./Inspector";
 import { LessonHook } from "../lessons/LessonHook";
+import { LAST_BOARD_PROJECTION, NO_BOARD_PROJECTION } from "../link/daemonLink";
+import { DaemonLinkBanner } from "../link/OfflineBanner";
+import { useDaemonLink } from "../link/useDaemonLink";
 import { FactoryMergePanel, MergePanel, SignalRow } from "./MergeIntel";
 import { StickyNotesLayer, StickyNotesProvider, StickyNotesToggle } from "./StickyNotes";
 import type { BoardResponse, Card } from "./types";
@@ -259,6 +262,9 @@ function query(search: string): {
 
 export function BoardPage({ search }: BoardPageProps) {
   const { project, now, stream: streamBase, repo, base } = query(search);
+  const link = useDaemonLink();
+  const linkRef = useRef(link);
+  linkRef.current = link;
   const [board, setBoard] = useState<BoardResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [stream, setStream] = useState<"connecting" | "open" | "closed">("connecting");
@@ -371,11 +377,17 @@ export function BoardPage({ search }: BoardPageProps) {
       ? `${streamBase.replace(/\/$/, "")}/v1/events/stream`
       : `${protocol}//${window.location.host}/v1/events/stream`;
     const socket = new WebSocket(socketUrl);
+    let intentional = false;
     socket.onopen = () => {
+      linkRef.current.noteStreamOpen();
       setStream("open");
       void reload();
     };
-    socket.onclose = () => setStream("closed");
+    socket.onclose = () => {
+      if (intentional) return;
+      setStream("closed");
+      linkRef.current.noteStreamClosed();
+    };
     socket.onmessage = (message) => {
       const text = typeof message.data === "string" ? message.data : "";
       try {
@@ -394,8 +406,11 @@ export function BoardPage({ search }: BoardPageProps) {
       setStreamCount((count) => count + 1);
       void reload();
     };
-    return () => socket.close();
-  }, [reload, streamBase]);
+    return () => {
+      intentional = true;
+      socket.close();
+    };
+  }, [reload, streamBase, link.epoch]);
 
   const sendCommand = useCallback(
     async (body: Record<string, unknown>) => {
@@ -461,9 +476,11 @@ export function BoardPage({ search }: BoardPageProps) {
       ? "unavailable"
       : "Loading board…";
 
+  const offline = link.state.phase === "offline" || link.state.phase === "reconnecting";
+
   return (
     <StickyNotesProvider project={project}>
-    <main className="board-page" data-board="">
+    <main className="board-page" data-board="" data-link-phase={link.state.phase}>
       <header className="topbar" data-topbar="">
         <h1>Board</h1>
         <a href={`/factory?project=${encodeURIComponent(project)}`}>Factory</a>
@@ -491,6 +508,17 @@ export function BoardPage({ search }: BoardPageProps) {
           {project} · event stream {stream}
         </p>
       </header>
+      <DaemonLinkBanner link={link} />
+      {offline && board ? (
+        <p className="offline-cache" data-projection="cached">
+          {LAST_BOARD_PROJECTION}
+        </p>
+      ) : null}
+      {offline && !board ? (
+        <p className="offline-empty" data-offline-empty="">
+          {NO_BOARD_PROJECTION}
+        </p>
+      ) : null}
       {ideaOpen ? (
         <form
           className="idea-form"
@@ -522,7 +550,7 @@ export function BoardPage({ search }: BoardPageProps) {
           <button type="submit">Capture idea</button>
         </form>
       ) : null}
-      {error && board ? <p className="status banner">{error}</p> : null}
+      {error && board && link.state.phase === "online" ? <p className="status banner">{error}</p> : null}
       {commandError ? (
         <p className="banner banner-fail" data-command-error="">
           {commandError}

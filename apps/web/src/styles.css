@@ -334,6 +334,60 @@ button:disabled {
   color: var(--fail);
 }
 
+.offline-banner {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--wait);
+  font-size: var(--text-xs);
+}
+
+.offline-banner strong {
+  font-weight: 600;
+}
+
+.offline-banner button {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 3px 8px;
+  cursor: pointer;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  background: var(--panel-2);
+  color: var(--ink);
+  font-size: var(--text-xs);
+}
+
+.offline-cache,
+.offline-empty {
+  flex: none;
+  margin: 0;
+  padding: 4px 12px;
+  color: var(--muted);
+  font-size: var(--text-2xs);
+}
+
+.daemon-link-host {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.daemon-link-host > .factory-shell,
+.daemon-link-host > .control-room {
+  flex: 1;
+  min-height: 0;
+}
+
 .idea-form {
   display: flex;
   align-items: center;

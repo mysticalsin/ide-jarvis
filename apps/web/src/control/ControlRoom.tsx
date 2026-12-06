@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { ControlRoomPage } from "./ControlRoomPage";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
+import { DaemonLinkBanner } from "../link/OfflineBanner";
+import { useDaemonLink } from "../link/useDaemonLink";
 
 interface TerminalSession {
   id: string;
@@ -27,6 +29,7 @@ interface ScrollHit {
 
 export function ControlRoom({ search }: { search: string }) {
   const streamBase = new URLSearchParams(search).get("stream");
+  const link = useDaemonLink();
   const [terminals, setTerminals] = useState<TerminalSession[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [detail, setDetail] = useState<TerminalSession | null>(null);
@@ -111,7 +114,9 @@ export function ControlRoom({ search }: { search: string }) {
   }, [selected, query]);
 
   return (
-    <div className="control-room">
+    <div className="daemon-link-host">
+      <DaemonLinkBanner link={link} />
+    <div className="control-room" data-link-phase={link.state.phase}>
       <header className="control-bar">
         <a href="/">Jarvis</a>
         <h1>Control Room</h1>
@@ -215,6 +220,7 @@ export function ControlRoom({ search }: { search: string }) {
         </aside>
       </div>
       <ControlRoomPage />
+    </div>
     </div>
   );
 }

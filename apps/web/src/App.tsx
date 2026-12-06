@@ -146,7 +146,7 @@ export function App() {
   }
 
   return (
-    <AppShell active={route} project={project}>
+    <AppShell active={route} project={project} link={route !== "board"}>
       {route === "home" ? (
         <Home prepHref={prepHref} />
       ) : route === "lessons" ? (
