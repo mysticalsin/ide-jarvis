@@ -1837,6 +1837,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "futures-util",
+ "hex",
  "jarvis-agents",
  "jarvis-board",
  "jarvis-events",
@@ -1844,8 +1845,10 @@ dependencies = [
  "jarvis-store",
  "jarvis-workspace",
  "jsonschema",
+ "rusqlite",
  "serde",
  "serde_json",
+ "sha2",
  "tokio",
  "tokio-tungstenite 0.30.0",
 ]
