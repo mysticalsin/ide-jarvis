@@ -7,6 +7,7 @@ import { ControlRoomStub } from "./control/ControlRoomStub";
 import { lineCountFromLocation } from "./document";
 import { FactoryPage } from "./factory/FactoryPage";
 import { LessonStudio } from "./lessons/LessonStudio";
+import { NotificationCenter } from "./notify/NotificationCenter";
 import { RegistryPage } from "./registry/RegistryPage";
 import { SettingsPage } from "./settings/SettingsPage";
 import { HarnessStudio } from "./studio/HarnessStudio";
@@ -34,6 +35,7 @@ type EditorRoute =
   | "control-room"
   | "control"
   | "audit"
+  | "notifications"
   | "home";
 
 function editorFromLocation(pathname: string, hash: string): EditorRoute {
@@ -42,6 +44,7 @@ function editorFromLocation(pathname: string, hash: string): EditorRoute {
   const path = raw.split("?")[0].replace(/\/+$/, "") || "/";
   if (path.endsWith("/control-room")) return "control-room";
   if (path.endsWith("/control")) return "control";
+  if (path.endsWith("/notifications")) return "notifications";
   if (path.endsWith("/board")) return "board";
   if (path.endsWith("/factory")) return "factory";
   if (path.endsWith("/registry")) return "registry";
@@ -67,6 +70,9 @@ function Home({ prepHref }: { prepHref: string | null }) {
         <ul>
           <li>
             <a href="/board">Board</a>
+          </li>
+          <li>
+            <a href="/notifications">Notifications</a>
           </li>
           <li>
             <a href="/factory">Factory</a>
@@ -159,6 +165,8 @@ export function App() {
         <AuditLogPage />
       ) : route === "settings" ? (
         <SettingsPage search={window.location.search} />
+      ) : route === "notifications" ? (
+        <NotificationCenter search={search} />
       ) : (
         <Suspense fallback={<p className="status" data-loading="editor">Loading editor…</p>}>
           {route === "codemirror" ? (

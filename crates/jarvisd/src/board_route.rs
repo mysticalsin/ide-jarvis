@@ -318,6 +318,32 @@ pub(crate) fn card_view(project_id: &str, card_id: &str) -> Result<Option<CardVi
         }))
 }
 
+/// Every stored event whose `project_id` is `project_id`, in card-id then `seq` order.
+///
+/// Rejected rows stay in the log, so this is the projection input, not the
+/// accepted subset. The notification center counts these rows.
+pub(crate) fn project_events(project_id: &str) -> Result<Vec<Envelope>, String> {
+    let app = APP
+        .get()
+        .ok_or_else(|| "data directory was not initialized".to_owned())?;
+    let guard = app.lock();
+    let mut events = Vec::new();
+    for card_id in guard.store.card_ids().map_err(|err| err.to_string())? {
+        for event in guard.store.read(&card_id).map_err(|err| err.to_string())? {
+            if event.corr.project_id == project_id {
+                events.push(event);
+            }
+        }
+    }
+    events.sort_by(|left, right| {
+        left.corr
+            .card_id
+            .cmp(&right.corr.card_id)
+            .then(left.seq.cmp(&right.seq))
+    });
+    Ok(events)
+}
+
 /// Events stored for `card_id`, in `seq` order.
 pub(crate) fn card_events(card_id: &str) -> Result<Vec<Envelope>, String> {
     let app = APP

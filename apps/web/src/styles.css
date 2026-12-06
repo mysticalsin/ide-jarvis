@@ -2712,3 +2712,78 @@ html[data-theme="light"] .idea-form button:hover {
     grid-template-columns: 1fr;
   }
 }
+
+.notify-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.banner-stub {
+  color: var(--wait);
+}
+
+.notify-meta,
+.notify-mock-bar {
+  padding: 8px 12px;
+}
+
+.notify-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: auto;
+}
+
+.notify-list li,
+[data-mock-list] li {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.notify-list li[data-kind="needs_you"],
+.notify-list li[data-kind="blocked"] {
+  box-shadow: inset 2px 0 0 var(--wait);
+}
+
+.notify-list li[data-kind="gate_failed"],
+.notify-list li[data-kind="ci_failed"] {
+  box-shadow: inset 2px 0 0 var(--fail);
+}
+
+.notify-kind {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-2xs);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.notify-sentence {
+  margin: 0;
+}
+
+.notify-list button,
+.notify-mock-bar button {
+  justify-self: start;
+  padding: 3px 8px;
+  cursor: pointer;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  background: var(--panel-2);
+  color: var(--ink);
+  font-size: var(--text-xs);
+}
+
+[data-mock-list] {
+  margin: 0 12px 12px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+
+[data-mock-list] p {
+  margin: 8px 12px;
+}
