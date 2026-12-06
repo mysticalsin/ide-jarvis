@@ -1,9 +1,11 @@
 //! Append-only SQLite log of Jarvis [`Envelope`]s.
 //!
 //! Rows live in `events`. Callers insert with [`EventStore::append`] or
-//! [`EventStore::append_all`] and read with [`EventStore::read`]. `(card_id, seq)`
-//! is unique: a second insert of the same pair fails and the stored row stays
-//! as it was. A committed transaction is durable across process death.
+//! [`EventStore::append_all`] and read with [`EventStore::read`].
+//! [`EventStore::card_ids`] lists every card so a caller can rebuild state by
+//! reading each one. `(card_id, seq)` is unique: a second insert of the same
+//! pair fails and the stored row stays as it was. A committed transaction is
+//! durable across process death.
 
 #![forbid(unsafe_code)]
 
@@ -34,6 +36,10 @@ VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
 
 const SELECT_CARD: &str = "
 SELECT body FROM events WHERE card_id = ?1 ORDER BY seq ASC
+";
+
+const SELECT_CARD_IDS: &str = "
+SELECT DISTINCT card_id FROM events ORDER BY card_id ASC
 ";
 
 /// Failure while opening the log, inserting an event, or reading it back.
@@ -139,6 +145,20 @@ impl EventStore {
             events.push(serde_json::from_str(&body)?);
         }
         Ok(events)
+    }
+
+    /// Distinct card ids, in ascending order.
+    ///
+    /// A process that restarts can call [`EventStore::read`] once per id and
+    /// replay those events in `seq` order.
+    pub fn card_ids(&self) -> Result<Vec<String>> {
+        let mut stmt = self.conn.prepare(SELECT_CARD_IDS)?;
+        let rows = stmt.query_map(params![], |row| row.get::<_, String>(0))?;
+        let mut ids = Vec::new();
+        for id in rows {
+            ids.push(id?);
+        }
+        Ok(ids)
     }
 }
 

@@ -11,6 +11,10 @@ use axum::response::Response;
 use axum::routing::get;
 use axum::Router;
 
+mod board_route;
+
+pub use board_route::init;
+
 /// Default TCP port when `--port` is omitted.
 pub const DEFAULT_PORT: u16 = 7341;
 
@@ -19,9 +23,11 @@ pub fn listen_addr(port: Option<u16>) -> SocketAddr {
     SocketAddr::from((Ipv4Addr::LOCALHOST, port.unwrap_or(DEFAULT_PORT)))
 }
 
-/// Routes served by the daemon. Only the health check is mounted.
+/// Routes served by the daemon.
 pub fn router() -> Router {
-    Router::new().route("/v1/health", get(health))
+    Router::new()
+        .route("/v1/health", get(health))
+        .merge(board_route::router())
 }
 
 async fn health() -> Response {

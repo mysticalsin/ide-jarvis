@@ -1,0 +1,324 @@
+//! Board projection routes.
+//!
+//! `GET /v1/projects/{id}/board` serves lanes in [`jarvis_board::Lane::ALL`]
+//! order (the same order as [`jarvis_board::Board::lanes`]) with each card's
+//! ETA. `POST /v1/projects/{id}/import` appends a JSONL body to the event log.
+//! The in-memory board is never saved on its own: every startup and every
+//! import rebuilds it by calling [`jarvis_store::EventStore::read`] for each
+//! card id.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::routing::{get, post};
+use axum::Json;
+use jarvis_board::{Board, Card, Estimator, Lane, LaneVisit, Rejection};
+use jarvis_events::{Envelope, ModelFamily, TaskSize};
+use jarvis_store::{EventStore, StoreError};
+use serde::Serialize;
+
+static APP: OnceLock<Arc<App>> = OnceLock::new();
+
+struct App {
+    inner: Mutex<Inner>,
+}
+
+struct Inner {
+    store: EventStore,
+    boards: BTreeMap<String, Board>,
+}
+
+/// Open `data_dir` and rebuild every project board from the event log.
+///
+/// [`crate::router`] mounts the board routes from this state, so call `init`
+/// before serving.
+pub fn init(data_dir: PathBuf) -> Result<(), String> {
+    let app = App::open(data_dir)?;
+    APP.set(app)
+        .map_err(|_| "data directory was already initialized".to_owned())
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new()
+        .route("/v1/projects/{id}/board", get(get_board))
+        .route("/v1/projects/{id}/import", post(import_log))
+        .with_state(app_state())
+}
+
+fn app_state() -> Arc<App> {
+    APP.get()
+        .cloned()
+        .expect("jarvisd::init must run before the board routes are mounted")
+}
+
+impl App {
+    fn open(data_dir: PathBuf) -> Result<Arc<Self>, String> {
+        std::fs::create_dir_all(&data_dir)
+            .map_err(|err| format!("cannot create data dir {}: {err}", data_dir.display()))?;
+        let db_path = data_dir.join("events.sqlite");
+        let store = EventStore::open(&db_path)
+            .map_err(|err| format!("cannot open event log {}: {err}", db_path.display()))?;
+        let boards = load_boards(&store).map_err(|err| format!("cannot rebuild board: {err}"))?;
+        Ok(Arc::new(App {
+            inner: Mutex::new(Inner { store, boards }),
+        }))
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
+        self.inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
+
+/// Replay the log into one board per project.
+///
+/// Cards are discovered with [`EventStore::card_ids`] and loaded with
+/// [`EventStore::read`], in card-id order, so a new process produces the same
+/// board the previous process served.
+fn load_boards(store: &EventStore) -> Result<BTreeMap<String, Board>, StoreError> {
+    let mut boards: BTreeMap<String, Board> = BTreeMap::new();
+    for card_id in store.card_ids()? {
+        let events = store.read(&card_id)?;
+        let mut by_project: BTreeMap<String, Vec<Envelope>> = BTreeMap::new();
+        for event in events {
+            by_project
+                .entry(event.corr.project_id.clone())
+                .or_default()
+                .push(event);
+        }
+        for (project_id, project_events) in by_project {
+            boards
+                .entry(project_id)
+                .or_default()
+                .apply_all(&project_events);
+        }
+    }
+    Ok(boards)
+}
+
+async fn get_board(
+    State(app): State<Arc<App>>,
+    Path(project_id): Path<String>,
+) -> Json<BoardResponse> {
+    let guard = app.lock();
+    Json(project_board(&project_id, guard.boards.get(&project_id)))
+}
+
+async fn import_log(
+    State(app): State<Arc<App>>,
+    Path(project_id): Path<String>,
+    body: String,
+) -> axum::response::Response {
+    let events = match jarvis_events::parse_jsonl(&body) {
+        Ok(events) => events,
+        Err(err) => return error_response(StatusCode::BAD_REQUEST, err),
+    };
+    if let Some(event) = events
+        .iter()
+        .find(|event| event.corr.project_id != project_id)
+    {
+        return error_response(
+            StatusCode::BAD_REQUEST,
+            format!(
+                "event {} has project_id {}, expected {project_id}",
+                event.id, event.corr.project_id
+            ),
+        );
+    }
+
+    let outcome = {
+        let mut guard = app.lock();
+        if let Err(err) = guard.store.append_all(&events) {
+            return error_response(store_status(&err), err.to_string());
+        }
+        match load_boards(&guard.store) {
+            Ok(boards) => {
+                let rejections = rejection_count(&boards, &project_id, &events);
+                guard.boards = boards;
+                ImportOutcome {
+                    stored: events.len(),
+                    rejections,
+                }
+            }
+            Err(err) => {
+                return error_response(StatusCode::INTERNAL_SERVER_ERROR, err.to_string());
+            }
+        }
+    };
+    json_response(StatusCode::OK, &outcome)
+}
+
+fn rejection_count(
+    boards: &BTreeMap<String, Board>,
+    project_id: &str,
+    events: &[Envelope],
+) -> usize {
+    let Some(board) = boards.get(project_id) else {
+        return 0;
+    };
+    let ids: BTreeSet<&str> = events.iter().map(|event| event.id.as_str()).collect();
+    board
+        .rejected
+        .iter()
+        .filter(|(event_id, _)| ids.contains(event_id.as_str()))
+        .count()
+}
+
+fn store_status(err: &StoreError) -> StatusCode {
+    match err {
+        StoreError::Duplicate { .. } => StatusCode::CONFLICT,
+        _ => StatusCode::INTERNAL_SERVER_ERROR,
+    }
+}
+
+fn project_board(project_id: &str, board: Option<&Board>) -> BoardResponse {
+    let empty = Board::default();
+    let board = board.unwrap_or(&empty);
+    let now_ms = now_ms();
+    let estimator = Estimator::from_board(board);
+    let grouped = board.lanes(now_ms);
+    let mut lanes = Vec::with_capacity(Lane::ALL.len());
+    for lane in Lane::ALL {
+        let mut cards = grouped.get(&lane).cloned().unwrap_or_default();
+        if lane == Lane::NeedsYou {
+            // `Board::lanes` already orders Needs you by longest wait. Repeat
+            // that comparison and break equal waits by card id so two processes
+            // do not depend on `HashMap` iteration.
+            cards.sort_by(|left, right| {
+                right
+                    .in_lane_ms(now_ms)
+                    .cmp(&left.in_lane_ms(now_ms))
+                    .then_with(|| left.id.cmp(&right.id))
+            });
+        }
+        let cards = cards
+            .into_iter()
+            .map(|card| card_json(card, &estimator))
+            .collect();
+        lanes.push(LaneResponse { lane, cards });
+    }
+    let rejected = board
+        .rejected
+        .iter()
+        .map(|(event_id, reason)| RejectedEvent {
+            event_id: event_id.clone(),
+            reason: reason.clone(),
+        })
+        .collect();
+    BoardResponse {
+        project_id: project_id.to_owned(),
+        lanes,
+        rejected,
+    }
+}
+
+fn card_json(card: &Card, estimator: &Estimator) -> CardResponse {
+    let eta = estimator.eta(card).map(|eta| EtaResponse {
+        p50_ms: eta.p50_ms,
+        p80_ms: eta.p80_ms,
+    });
+    CardResponse {
+        id: card.id.clone(),
+        title: card.title.clone(),
+        lane: card.lane,
+        size: card.size,
+        agent_id: card.agent_id.clone(),
+        branch: card.branch.clone(),
+        author_family: card.author_family.clone(),
+        needs_input: card.needs_input.clone(),
+        blocked: card.blocked.clone(),
+        ci_passed: card.ci_passed,
+        pr: card.pr.clone(),
+        merge_approved_by: card.merge_approved_by.clone(),
+        gate_failures: card.gate_failures,
+        lessons: card.lessons.clone(),
+        history: card.history.clone(),
+        eta,
+    }
+}
+
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX))
+        .unwrap_or(0)
+}
+
+fn json_response(status: StatusCode, body: &impl Serialize) -> axum::response::Response {
+    let bytes = serde_json::to_vec(body).expect("response json");
+    axum::response::Response::builder()
+        .status(status)
+        .header(axum::http::header::CONTENT_TYPE, "application/json")
+        .body(axum::body::Body::from(bytes))
+        .expect("response")
+}
+
+fn error_response(status: StatusCode, message: impl Into<String>) -> axum::response::Response {
+    json_response(
+        status,
+        &ErrorBody {
+            error: message.into(),
+        },
+    )
+}
+
+#[derive(Serialize)]
+struct BoardResponse {
+    project_id: String,
+    lanes: Vec<LaneResponse>,
+    rejected: Vec<RejectedEvent>,
+}
+
+#[derive(Serialize)]
+struct LaneResponse {
+    lane: Lane,
+    cards: Vec<CardResponse>,
+}
+
+#[derive(Serialize)]
+struct CardResponse {
+    id: String,
+    title: String,
+    lane: Lane,
+    size: Option<TaskSize>,
+    agent_id: Option<String>,
+    branch: Option<String>,
+    author_family: Option<ModelFamily>,
+    needs_input: Option<String>,
+    blocked: Option<String>,
+    ci_passed: Option<bool>,
+    pr: Option<String>,
+    merge_approved_by: Option<String>,
+    gate_failures: u32,
+    lessons: Vec<String>,
+    history: Vec<LaneVisit>,
+    eta: Option<EtaResponse>,
+}
+
+#[derive(Serialize)]
+struct EtaResponse {
+    p50_ms: i64,
+    p80_ms: i64,
+}
+
+#[derive(Serialize)]
+struct RejectedEvent {
+    event_id: String,
+    reason: Rejection,
+}
+
+#[derive(Serialize)]
+struct ImportOutcome {
+    stored: usize,
+    rejections: usize,
+}
+
+#[derive(Serialize)]
+struct ErrorBody {
+    error: String,
+}

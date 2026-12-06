@@ -521,6 +521,11 @@ name = "jarvisd"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "jarvis-board",
+ "jarvis-events",
+ "jarvis-store",
+ "serde",
+ "serde_json",
  "tokio",
 ]
 
