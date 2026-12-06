@@ -6,9 +6,10 @@
 
 use jarvis_workspace::{
     budgets_exceeded, classify_egress, container_plan, docker_network_create_args, docker_run_args,
-    AllowedEndpoint, BudgetKind, CardDisposition, CardManifest, ContainerProvider,
-    ContainerRuntime, ContainerSpec, ContainerState, ContainerSupervisor, EgressClass,
-    EgressEnforcement, EgressPolicy, EngineMode, MapSecretSource, RecordedEgress, ResourceBudget,
+    redact_secret_values, render_egress_rules, AllowedEndpoint, BudgetKind, CardDisposition,
+    CardManifest, ContainerProvider, ContainerRuntime, ContainerSpec, ContainerState,
+    ContainerSupervisor, EgressClass, EgressEnforcement, EgressPolicy, EngineMode,
+    FileSecretSource, GrantSecretSource, MapSecretSource, RecordedEgress, ResourceBudget,
     ResourceUsage, SecretSource, UsageOutcome, WorkspaceError, CONTAINER_PROVIDER_KIND,
     DEFAULT_RETENTION_MS,
 };
@@ -105,15 +106,39 @@ fn secrets(pairs: &[(&str, &str)]) -> MapSecretSource {
     MapSecretSource::new(values)
 }
 
-struct SpySource {
-    inner: MapSecretSource,
+struct SpySource<S> {
+    inner: S,
     looked_up: Mutex<Vec<String>>,
 }
 
-impl SecretSource for SpySource {
+impl<S: SecretSource> SecretSource for SpySource<S> {
     fn lookup(&self, name: &str) -> Result<Option<String>, WorkspaceError> {
         self.looked_up.lock().expect("spy").push(name.to_string());
         self.inner.lookup(name)
+    }
+}
+
+struct SharedCount {
+    inner: MapSecretSource,
+    calls: std::sync::Arc<Mutex<Vec<String>>>,
+}
+
+impl SecretSource for SharedCount {
+    fn lookup(&self, name: &str) -> Result<Option<String>, WorkspaceError> {
+        self.calls.lock().expect("calls").push(name.to_string());
+        self.inner.lookup(name)
+    }
+}
+
+fn write_private_secret(path: &Path, value: &str) {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).unwrap();
+    }
+    fs::write(path, value).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o600)).unwrap();
     }
 }
 
@@ -594,6 +619,7 @@ fn fr_7_6_merged_or_dropped_archives_then_destroys_after_retention() {
         assert!(!tree.contains(secret), "{tree}");
         assert!(dir.join("logs.txt").is_file());
         assert!(dir.join("egress.json").is_file());
+        assert!(dir.join("egress.rules").is_file());
         assert!(dir.join("record.json").is_file());
         assert!(!dir.join(format!("{card}.env")).exists());
         assert!(fs::read_dir(&dir).unwrap().all(|entry| entry
@@ -910,4 +936,377 @@ fn container_supervisor_ensure_stop_reset_destroy_list_and_second_ensure_returns
     assert!(!provider.secret_env_path("repo", "c-supervisor").exists());
     assert!(!provider.record_path("repo", "c-supervisor").exists());
     assert!(!provider.egress_path("repo", "c-supervisor").exists());
+    assert!(!provider.egress_rules_path("repo", "c-supervisor").exists());
+}
+
+#[test]
+fn fr_7_4_recorded_egress_rules_deny_by_default_and_reject_reserved_hosts() {
+    let root = TempRoot::new();
+    let data = root.path("data");
+    let mut provider = ContainerProvider::mock(&data);
+    let secret = "egress-secret-value-not-in-rules";
+    let mut policy = allowlist();
+    policy.git_hosts.push(endpoint("1.2.3.4", 443));
+    policy.git_hosts.push(endpoint("10.1.2.3", 22));
+    let workspace = provider
+        .ensure(
+            &spec(
+                "rules",
+                ContainerRuntime::Runsc,
+                policy,
+                &["MODEL_TOKEN"],
+                budget(1_500, 134_217_728, 60_000),
+            ),
+            &secrets(&[("MODEL_TOKEN", secret)]),
+        )
+        .unwrap();
+
+    assert_eq!(workspace.fidelity.label, "MOCK");
+    assert!(!workspace.fidelity.egress_proxy_started);
+    assert!(!workspace.fidelity.docker_executed);
+    assert_eq!(
+        workspace.fidelity.egress_enforcement,
+        EgressEnforcement::Recorded
+    );
+    assert_eq!(workspace.runtime, ContainerRuntime::Runsc);
+
+    let rules = fs::read_to_string(provider.egress_rules_path("repo", "rules")).unwrap();
+    let expected = render_egress_rules(&workspace.egress);
+    assert_eq!(rules, expected);
+    assert!(rules.contains("# proxy_started: false\n"), "{rules}");
+    assert!(rules.ends_with("deny\n"), "{rules}");
+    assert!(rules.contains("allow model_gateway gateway.jarvis.invalid 443\n"));
+    assert!(rules.contains("allow package_registry pypi.invalid 443\n"));
+    assert!(rules.contains("allow git_host git.example.invalid 443\n"));
+    assert!(rules.contains("allow git_host 1.2.3.4 443\n"));
+    assert!(rules.contains("allow git_host 10.1.2.3 22\n"));
+    assert!(!rules.contains(secret), "{rules}");
+    assert!(!rules
+        .lines()
+        .any(|line| line.starts_with("allow") && line.contains('*')));
+
+    let recorded: RecordedEgress =
+        serde_json::from_str(&fs::read_to_string(provider.egress_path("repo", "rules")).unwrap())
+            .unwrap();
+    assert_eq!(recorded.enforcement, EgressEnforcement::Recorded);
+    assert!(!recorded.proxy_started);
+    assert_eq!(recorded.rules, rules);
+    assert!(!recorded.rules.contains(secret));
+
+    assert!(provider
+        .egress_allows(&workspace.id, "1.2.3.4", 443)
+        .unwrap());
+    assert!(provider
+        .egress_allows(&workspace.id, "10.1.2.3", 22)
+        .unwrap());
+    assert!(!provider
+        .egress_allows(&workspace.id, "10.1.2.3", 443)
+        .unwrap());
+    assert!(!provider
+        .egress_allows(&workspace.id, "localhost", 443)
+        .unwrap());
+    assert!(!provider
+        .egress_allows(&workspace.id, "169.254.169.254", 80)
+        .unwrap());
+    assert_eq!(
+        classify_egress(&workspace.egress, "LocalHost.", 443).unwrap(),
+        EgressClass::Denied
+    );
+
+    let stuffed = EgressPolicy {
+        model_gateway: vec![endpoint("localhost", 443)],
+        package_registries: vec![endpoint("169.254.169.254", 80)],
+        git_hosts: vec![endpoint("host.docker.internal", 443)],
+    };
+    assert_eq!(
+        classify_egress(&stuffed, "localhost", 443).unwrap(),
+        EgressClass::Denied
+    );
+    assert_eq!(
+        classify_egress(&stuffed, "169.254.169.254", 80).unwrap(),
+        EgressClass::Denied
+    );
+    let stuffed_rules = render_egress_rules(&stuffed);
+    assert!(!stuffed_rules.contains("allow "));
+    assert!(stuffed_rules.ends_with("deny\n"));
+
+    for (card, host) in [
+        ("loopback", "localhost"),
+        ("loopback-name", "LocalHost"),
+        ("loopback-ip", "127.0.0.1"),
+        ("metadata-ip", "169.254.169.254"),
+        ("unspecified", "0.0.0.0"),
+        ("broadcast", "255.255.255.255"),
+        ("docker-host", "host.docker.internal"),
+        ("metadata-name", "metadata.google.internal"),
+        ("ambiguous-ip", "127.0.00.1"),
+    ] {
+        let mut egress = allowlist();
+        egress.git_hosts.push(endpoint(host, 443));
+        let err = provider
+            .ensure(
+                &spec(
+                    card,
+                    ContainerRuntime::Runsc,
+                    egress,
+                    &[],
+                    budget(1_000, 1_000, 1_000),
+                ),
+                &secrets(&[]),
+            )
+            .unwrap_err();
+        let text = err.to_string();
+        assert!(text.contains("reserved"), "{host}: {text}");
+        assert!(!text.contains(secret), "{text}");
+        assert!(!provider.record_path("repo", card).exists(), "{card}");
+        assert!(!provider.egress_rules_path("repo", card).exists(), "{card}");
+    }
+
+    let plan = container_plan(
+        &spec(
+            "rules",
+            ContainerRuntime::Runsc,
+            allowlist(),
+            &["MODEL_TOKEN"],
+            budget(1_500, 134_217_728, 60_000),
+        ),
+        EngineMode::Docker,
+    )
+    .unwrap();
+    let args = docker_run_args(&plan, &root.path("env-file")).unwrap();
+    assert!(flag(&args, "--runtime", "runsc"), "{args:?}");
+    assert!(flag(&args, "--cap-drop", "ALL"), "{args:?}");
+    assert!(
+        flag(&args, "--security-opt", "no-new-privileges:true"),
+        "{args:?}"
+    );
+    assert!(flag(&args, "--label", "jarvis.egress=recorded"), "{args:?}");
+    assert!(flag(&args, "--label", "jarvis.egress_proxy=not_started"));
+    assert!(flag(&args, "--network", &plan.network));
+    assert!(!flag(&args, "--network", "host"));
+    assert!(!args.iter().any(|arg| arg == "--privileged"));
+    assert!(!args.iter().any(|arg| arg.contains(secret)));
+    assert_eq!(args.last().map(String::as_str), Some(IMAGE));
+
+    let archived = provider
+        .archive_for_disposal(&workspace.id, CardDisposition::Merged, 2_000)
+        .unwrap();
+    let archive_rules =
+        fs::read_to_string(archived.archive_path.unwrap().join("egress.rules")).unwrap();
+    assert_eq!(archive_rules, expected);
+    assert!(!archive_rules.contains(secret));
+    assert!(!provider.secret_env_path("repo", "rules").exists());
+    assert_no_event_log(&data);
+}
+
+#[test]
+fn fr_7_5_file_secret_provider_injects_only_private_named_files() {
+    let root = TempRoot::new();
+    let data = root.path("data");
+    let vault = root.path("vault");
+    let token = "file-token-value=#hash equals\"quote";
+    let other = "other-file-secret-22aa";
+    let world = "world-readable-secret-value";
+    write_private_secret(&vault.join("MODEL_TOKEN"), &format!("{token}\n"));
+    write_private_secret(&vault.join("OTHER_SECRET"), other);
+    write_private_secret(&vault.join("EMPTY_SECRET"), "\n");
+    fs::create_dir_all(vault.join("NOT_A_FILE")).unwrap();
+
+    let files = FileSecretSource::new(&vault);
+    let rendered = format!("{files:?}");
+    assert!(!rendered.contains(token), "{rendered}");
+    assert!(!rendered.contains(other), "{rendered}");
+
+    let spy = SpySource {
+        inner: files,
+        looked_up: Mutex::new(Vec::new()),
+    };
+    let mut provider = ContainerProvider::mock(&data);
+    let workspace = provider
+        .ensure(
+            &spec(
+                "file-scoped",
+                ContainerRuntime::Runsc,
+                allowlist(),
+                &["MODEL_TOKEN"],
+                budget(1_000, 1_000, 1_000),
+            ),
+            &spy,
+        )
+        .unwrap();
+    assert_eq!(workspace.fidelity.label, "MOCK");
+    assert_eq!(workspace.injected_secrets, vec!["MODEL_TOKEN".to_string()]);
+    assert_eq!(
+        spy.looked_up.lock().unwrap().as_slice(),
+        ["MODEL_TOKEN".to_string()]
+    );
+    let env_path = provider.secret_env_path("repo", "file-scoped");
+    let env_file = fs::read_to_string(&env_path).unwrap();
+    assert_eq!(env_file, format!("MODEL_TOKEN={token}\n"));
+    assert!(!env_file.contains("OTHER_SECRET"));
+    assert!(!env_file.contains(other));
+    let record = fs::read_to_string(provider.record_path("repo", "file-scoped")).unwrap();
+    let rules = fs::read_to_string(provider.egress_rules_path("repo", "file-scoped")).unwrap();
+    assert!(!record.contains(token), "{record}");
+    assert!(!record.contains(other), "{record}");
+    assert!(!rules.contains(token));
+    assert!(!rules.contains(other));
+    assert!(rules.ends_with("deny\n"));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(&env_path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+    }
+
+    let reset = provider.reset(&workspace.id, &spy).unwrap();
+    assert_eq!(reset.injected_secrets, vec!["MODEL_TOKEN".to_string()]);
+    assert_eq!(
+        fs::read_to_string(&env_path).unwrap(),
+        format!("MODEL_TOKEN={token}\n")
+    );
+    assert_eq!(
+        spy.looked_up.lock().unwrap().as_slice(),
+        ["MODEL_TOKEN".to_string(), "MODEL_TOKEN".to_string()]
+    );
+
+    let missing = FileSecretSource::new(&vault)
+        .lookup("ABSENT_SECRET")
+        .unwrap();
+    assert_eq!(missing, None);
+    let bad_name = FileSecretSource::new(&vault)
+        .lookup("../MODEL_TOKEN")
+        .unwrap_err();
+    assert!(bad_name.to_string().contains("uppercase"), "{bad_name}");
+    assert!(!bad_name.to_string().contains(token));
+
+    let empty = provider
+        .ensure(
+            &spec(
+                "empty-secret",
+                ContainerRuntime::Runc,
+                allowlist(),
+                &["EMPTY_SECRET"],
+                budget(1_000, 1_000, 1_000),
+            ),
+            &FileSecretSource::new(&vault),
+        )
+        .unwrap_err();
+    assert!(empty.to_string().contains("empty"), "{empty}");
+    assert!(!provider.secret_env_path("repo", "empty-secret").exists());
+
+    let not_a_file = provider
+        .ensure(
+            &spec(
+                "not-a-file",
+                ContainerRuntime::Runc,
+                allowlist(),
+                &["NOT_A_FILE"],
+                budget(1_000, 1_000, 1_000),
+            ),
+            &FileSecretSource::new(&vault),
+        )
+        .unwrap_err();
+    assert!(
+        not_a_file.to_string().contains("not a file"),
+        "{not_a_file}"
+    );
+    assert!(!provider.record_path("repo", "not-a-file").exists());
+
+    let injected = provider
+        .ensure(
+            &spec(
+                "newline",
+                ContainerRuntime::Runc,
+                allowlist(),
+                &["MODEL_TOKEN"],
+                budget(1_000, 1_000, 1_000),
+            ),
+            &secrets(&[("MODEL_TOKEN", "line1\nEVIL_SECRET=pwned")]),
+        )
+        .unwrap_err();
+    let injected_text = injected.to_string();
+    assert!(
+        injected_text.contains("control character"),
+        "{injected_text}"
+    );
+    assert!(!injected_text.contains("EVIL_SECRET"), "{injected_text}");
+    assert!(!injected_text.contains("pwned"), "{injected_text}");
+    assert!(!provider.secret_env_path("repo", "newline").exists());
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+        use std::os::unix::fs::PermissionsExt;
+        let world_path = vault.join("WORLD_SECRET");
+        write_private_secret(&world_path, world);
+        fs::set_permissions(&world_path, fs::Permissions::from_mode(0o644)).unwrap();
+        let world_err = provider
+            .ensure(
+                &spec(
+                    "world",
+                    ContainerRuntime::Runc,
+                    allowlist(),
+                    &["WORLD_SECRET"],
+                    budget(1_000, 1_000, 1_000),
+                ),
+                &FileSecretSource::new(&vault),
+            )
+            .unwrap_err();
+        let world_text = world_err.to_string();
+        assert!(world_text.contains("0600"), "{world_text}");
+        assert!(!world_text.contains(world), "{world_text}");
+        assert!(!provider.secret_env_path("repo", "world").exists());
+
+        let outside = root.path("outside-secret");
+        write_private_secret(&outside, "outside-value-should-not-load");
+        symlink(&outside, vault.join("LINKED_TOKEN")).unwrap();
+        let link_err = FileSecretSource::new(&vault)
+            .lookup("LINKED_TOKEN")
+            .unwrap_err();
+        let link_text = link_err.to_string();
+        assert!(link_text.contains("symlink"), "{link_text}");
+        assert!(
+            !link_text.contains("outside-value-should-not-load"),
+            "{link_text}"
+        );
+    }
+
+    let map = secrets(&[("MODEL_TOKEN", token), ("OTHER_SECRET", other)]);
+    let map_debug = format!("{map:?}");
+    assert!(map_debug.contains("MODEL_TOKEN"), "{map_debug}");
+    assert!(!map_debug.contains(token), "{map_debug}");
+    assert!(!map_debug.contains(other), "{map_debug}");
+
+    let calls = std::sync::Arc::new(Mutex::new(Vec::new()));
+    let counted = SharedCount {
+        inner: secrets(&[("MODEL_TOKEN", token), ("OTHER_SECRET", other)]),
+        calls: std::sync::Arc::clone(&calls),
+    };
+    let grant = GrantSecretSource::new(["MODEL_TOKEN"], counted);
+    assert_eq!(grant.lookup("OTHER_SECRET").unwrap(), None);
+    assert!(calls.lock().unwrap().is_empty());
+    assert_eq!(grant.lookup("MODEL_TOKEN").unwrap().as_deref(), Some(token));
+    assert_eq!(
+        calls.lock().unwrap().as_slice(),
+        ["MODEL_TOKEN".to_string()]
+    );
+    let grant_debug = format!(
+        "{:?}",
+        GrantSecretSource::new(
+            ["MODEL_TOKEN"],
+            secrets(&[("MODEL_TOKEN", token), ("OTHER_SECRET", other)])
+        )
+    );
+    assert!(grant_debug.contains("MODEL_TOKEN"), "{grant_debug}");
+    assert!(!grant_debug.contains(token), "{grant_debug}");
+    assert!(!grant_debug.contains(other), "{grant_debug}");
+
+    let scrubbed = redact_secret_values(&format!("seen {token} and {other}"), &[other, token]);
+    assert_eq!(scrubbed, "seen [REDACTED] and [REDACTED]");
+    let nested = redact_secret_values("abcd", &["ab", "abcd"]);
+    assert_eq!(nested, "[REDACTED]");
+    assert!(!nested.contains("ab"));
+
+    assert_no_event_log(&data);
 }

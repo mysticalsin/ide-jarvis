@@ -8,12 +8,20 @@
 //! `MOCK`. It does not start a container. [`docker_run_args`] and
 //! [`docker_network_create_args`] are the command line a Docker engine would
 //! be given; this scaffold does not execute them. Egress allow and deny
-//! decisions are computed and stored. No packet filter and no egress proxy
-//! is installed.
+//! decisions are computed and stored as a rules file that ends in `deny`.
+//! No packet filter and no egress proxy is started (`proxy_started` stays
+//! false). Secret values come from a [`SecretSource`]. [`FileSecretSource`]
+//! reads only the named private files and does not read the process environment.
 
 mod provider;
+mod secrets;
 
 pub use provider::ContainerProvider;
+pub use secrets::{
+    redact_secret_values, FileSecretSource, GrantSecretSource, MapSecretSource, SecretSource,
+};
+
+pub(crate) use secrets::{encode_env_file, resolve_secrets};
 
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -127,6 +135,8 @@ pub struct RecordedEgress {
     pub enforcement: EgressEnforcement,
     pub proxy_started: bool,
     pub policy: EgressPolicy,
+    /// Allow lines a future proxy would load, ending in `deny`. No proxy reads this.
+    pub rules: String,
 }
 
 /// CPU, memory, and wall-time limits for one workspace.
@@ -277,38 +287,6 @@ pub struct ContainerPlan {
     pub engine: EngineMode,
 }
 
-/// Looks up secret values by name. The provider asks only for manifest names.
-pub trait SecretSource {
-    fn lookup(&self, name: &str) -> Result<Option<String>, WorkspaceError>;
-}
-
-/// In-memory secret source. Debug output lists names and redacts values.
-#[derive(Clone)]
-pub struct MapSecretSource {
-    values: std::collections::BTreeMap<String, String>,
-}
-
-impl MapSecretSource {
-    #[must_use]
-    pub fn new(values: std::collections::BTreeMap<String, String>) -> Self {
-        Self { values }
-    }
-}
-
-impl std::fmt::Debug for MapSecretSource {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("MapSecretSource")
-            .field("names", &self.values.keys().collect::<Vec<_>>())
-            .finish()
-    }
-}
-
-impl SecretSource for MapSecretSource {
-    fn lookup(&self, name: &str) -> Result<Option<String>, WorkspaceError> {
-        Ok(self.values.get(name).cloned())
-    }
-}
-
 /// Classifies `host:port` against the three allowlist classes.
 ///
 /// The first matching class wins, in the order model gateway, package
@@ -322,6 +300,9 @@ pub fn classify_egress(
         return Err(WorkspaceError::invalid("egress port must be 1..=65535"));
     }
     let host = normalize_host(host)?;
+    if reserved_reason(&host).is_some() {
+        return Ok(EgressClass::Denied);
+    }
     if listed(&policy.model_gateway, &host, port) {
         return Ok(EgressClass::ModelGateway);
     }
@@ -372,7 +353,9 @@ pub fn container_plan(
 /// `docker run` arguments for a plan.
 ///
 /// The env file path is included. Secret values are not, because they are not
-/// on the plan. This function does not spawn a process.
+/// on the plan. The argv drops every capability and sets `no-new-privileges`.
+/// Labels record that egress is a stored rules file and that no proxy was
+/// started. This function does not spawn a process.
 pub fn docker_run_args(
     plan: &ContainerPlan,
     env_file: &Path,
@@ -405,8 +388,36 @@ pub fn docker_run_args(
         format!("jarvis.runtime={}", plan.runtime.docker_runtime()),
         "--label".into(),
         format!("jarvis.engine={}", plan.engine.as_str()),
+        "--label".into(),
+        "jarvis.egress=recorded".into(),
+        "--label".into(),
+        "jarvis.egress_proxy=not_started".into(),
+        "--cap-drop".into(),
+        "ALL".into(),
+        "--security-opt".into(),
+        "no-new-privileges:true".into(),
         plan.image.clone(),
     ])
+}
+
+/// Proxy rules for `policy`. Each allow line is one exact host and port.
+///
+/// Reserved hosts are omitted. The last line is `deny`. Nothing in this
+/// function starts a process.
+#[must_use]
+pub fn render_egress_rules(policy: &EgressPolicy) -> String {
+    let mut lines = vec![
+        "# jarvis egress allowlist".to_string(),
+        "# enforcement: recorded".to_string(),
+        "# proxy_started: false".to_string(),
+    ];
+    push_allow_lines(&mut lines, "model_gateway", &policy.model_gateway);
+    push_allow_lines(&mut lines, "package_registry", &policy.package_registries);
+    push_allow_lines(&mut lines, "git_host", &policy.git_hosts);
+    lines.push("deny".to_string());
+    let mut body = lines.join("\n");
+    body.push('\n');
+    body
 }
 
 /// `docker network create --internal` for the workspace network.
@@ -476,36 +487,12 @@ pub(crate) fn prepare(
     })
 }
 
-pub(crate) fn resolve_secrets(
-    names: &[String],
-    source: &dyn SecretSource,
-) -> Result<Vec<(String, String)>, WorkspaceError> {
-    let mut resolved = Vec::with_capacity(names.len());
-    for name in names {
-        match source.lookup(name)? {
-            Some(value) => {
-                if value.contains('\n') || value.contains('\0') {
-                    return Err(WorkspaceError::invalid(format!(
-                        "secret `{name}` contains a newline or NUL"
-                    )));
-                }
-                resolved.push((name.clone(), value));
-            }
-            None => {
-                return Err(WorkspaceError::invalid(format!(
-                    "secret `{name}` is not available to this card"
-                )));
-            }
-        }
-    }
-    Ok(resolved)
-}
-
 pub(crate) fn recorded_egress(policy: &EgressPolicy) -> RecordedEgress {
     RecordedEgress {
         enforcement: EgressEnforcement::Recorded,
         proxy_started: false,
         policy: policy.clone(),
+        rules: render_egress_rules(policy),
     }
 }
 
@@ -546,8 +533,14 @@ fn normalize_endpoints(items: &[AllowedEndpoint]) -> Result<Vec<AllowedEndpoint>
         if item.port == 0 {
             return Err(WorkspaceError::invalid("egress port must be 1..=65535"));
         }
+        let host = normalize_host(&item.host)?;
+        if let Some(reason) = reserved_reason(&host) {
+            return Err(WorkspaceError::invalid(format!(
+                "egress host `{host}` is reserved ({reason}) and cannot be allowlisted"
+            )));
+        }
         let endpoint = AllowedEndpoint {
-            host: normalize_host(&item.host)?,
+            host,
             port: item.port,
         };
         if !out.contains(&endpoint) {
@@ -585,7 +578,7 @@ fn normalize_host(host: &str) -> Result<String, WorkspaceError> {
 fn validate_manifest(manifest: &CardManifest) -> Result<Vec<String>, WorkspaceError> {
     let mut names = Vec::new();
     for name in &manifest.secrets {
-        validate_secret_name(name)?;
+        secrets::validate_secret_name(name)?;
         if names.iter().any(|existing: &String| existing == name) {
             return Err(WorkspaceError::invalid(format!(
                 "secret `{name}` is listed more than once"
@@ -596,19 +589,68 @@ fn validate_manifest(manifest: &CardManifest) -> Result<Vec<String>, WorkspaceEr
     Ok(names)
 }
 
-fn validate_secret_name(name: &str) -> Result<(), WorkspaceError> {
-    let mut chars = name.chars();
-    let Some(first) = chars.next() else {
-        return Err(WorkspaceError::invalid("secret name must not be empty"));
-    };
-    let ok = (first == '_' || first.is_ascii_uppercase())
-        && chars.all(|ch| ch == '_' || ch.is_ascii_uppercase() || ch.is_ascii_digit());
-    if ok {
-        Ok(())
+fn push_allow_lines(lines: &mut Vec<String>, class: &str, endpoints: &[AllowedEndpoint]) {
+    for endpoint in endpoints {
+        if reserved_reason(&endpoint.host).is_some() {
+            continue;
+        }
+        lines.push(format!("allow {class} {} {}", endpoint.host, endpoint.port));
+    }
+}
+
+fn reserved_reason(host: &str) -> Option<&'static str> {
+    if matches!(host, "localhost" | "localhost.localdomain") {
+        return Some("loopback");
+    }
+    if matches!(host, "metadata" | "metadata.google.internal") {
+        return Some("metadata");
+    }
+    if matches!(
+        host,
+        "host.docker.internal"
+            | "gateway.docker.internal"
+            | "kubernetes"
+            | "kubernetes.default"
+            | "kubernetes.default.svc"
+            | "kubernetes.default.svc.cluster.local"
+    ) {
+        return Some("host-alias");
+    }
+    let labels: Vec<&str> = host.split('.').collect();
+    if labels.len() != 4
+        || !labels
+            .iter()
+            .all(|label| !label.is_empty() && label.bytes().all(|byte| byte.is_ascii_digit()))
+    {
+        return None;
+    }
+    if labels
+        .iter()
+        .any(|label| label.len() > 3 || (label.len() > 1 && label.starts_with('0')))
+    {
+        return Some("ambiguous-ip");
+    }
+    let mut octets = [0u8; 4];
+    for (slot, label) in octets.iter_mut().zip(labels) {
+        match label.parse::<u8>() {
+            Ok(value) => *slot = value,
+            Err(_) => return Some("ambiguous-ip"),
+        }
+    }
+    reserved_ipv4(octets)
+}
+
+fn reserved_ipv4(ip: [u8; 4]) -> Option<&'static str> {
+    if ip[0] == 127 {
+        Some("loopback")
+    } else if ip[0] == 0 {
+        Some("unspecified")
+    } else if ip[0] == 169 && ip[1] == 254 {
+        Some("link-local")
+    } else if ip == [255, 255, 255, 255] {
+        Some("broadcast")
     } else {
-        Err(WorkspaceError::invalid(format!(
-            "secret name `{name}` is not an uppercase environment name"
-        )))
+        None
     }
 }
 

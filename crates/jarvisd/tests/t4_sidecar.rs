@@ -185,8 +185,8 @@ if n == 1:
     (home / "crashed_at").write_text(f"{{time.time():.6f}}")
     sys.exit(1)
 if n == 2:
-    (home / "restarted_at").write_text(f"{{time.time():.6f}}")
     (home / "restarted_pid").write_text(str(os.getpid()))
+    (home / "restarted_at").write_text(f"{{time.time():.6f}}")
 while parent_alive():
     time.sleep(0.2)
 "#
@@ -199,6 +199,7 @@ while parent_alive():
     daemon.wait_until_listening(port);
     let home = data.join("t4");
     wait_for_file(&home.join("restarted_at"), &mut daemon);
+    wait_for_file(&home.join("restarted_pid"), &mut daemon);
     let crashed: f64 = fs::read_to_string(home.join("crashed_at"))
         .unwrap()
         .trim()
