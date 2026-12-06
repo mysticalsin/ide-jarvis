@@ -773,4 +773,59 @@ mod tests {
         assert_eq!(eta.p80_ms, 1200);
         assert_eq!(eta.samples, 5);
     }
+
+    /// `agent_started` records a worktree path, clears any other workspace, and
+    /// clears `gates_note`. A repeat start while already Working is not a new visit.
+    #[test]
+    fn agent_started_records_a_worktree_and_clears_other_workspaces_and_the_gates_note() {
+        use EventKind::*;
+        let mut feed = Feed::new();
+        feed.push("c", 0, IdeaCaptured { title: "c".into() })
+            .push(
+                "c",
+                1,
+                SpecApproved {
+                    spec_ref: "s".into(),
+                    size: TaskSize::S,
+                },
+            )
+            .push("c", 2, TaskReady)
+            .push("c", 3, started(ModelFamily::Anthropic))
+            .push(
+                "c",
+                4,
+                Blocked {
+                    reason: NO_GATES_CONFIGURED.into(),
+                },
+            );
+        let mut board = Board::default();
+        board.apply_all(&feed.out);
+        assert!(board.rejected.is_empty(), "{:?}", board.rejected);
+        let card = &board.cards["c"];
+        assert_eq!(card.lane, Lane::Working);
+        assert_eq!(card.workspace_path(), Some("/w"));
+        assert_eq!(card.gates_note.as_deref(), Some(NO_GATES_CONFIGURED));
+        assert_eq!(card.blocked, None);
+        assert_eq!(card.history.len(), 4);
+
+        let repeat = Envelope {
+            id: "e-repeat".into(),
+            seq: 6,
+            ts_ms: 6,
+            corr: feed.out[0].corr.clone(),
+            kind: AgentStarted {
+                family: ModelFamily::OpenAi,
+                workspace: Workspace::Container { id: "box".into() },
+                branch: "jarvis/again".into(),
+            },
+        };
+        board.apply(&repeat).expect("second start");
+        let card = &board.cards["c"];
+        assert_eq!(card.lane, Lane::Working);
+        assert_eq!(card.workspace_path(), None);
+        assert_eq!(card.gates_note, None);
+        assert_eq!(card.branch.as_deref(), Some("jarvis/again"));
+        assert_eq!(card.author_family, Some(ModelFamily::OpenAi));
+        assert_eq!(card.history.len(), 4, "already Working is not a new visit");
+    }
 }
