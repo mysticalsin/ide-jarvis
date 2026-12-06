@@ -31,6 +31,7 @@ jarvis-qa = { path = "../jarvis-qa" }
 jarvis-workflow = { path = "../jarvis-workflow" }
 jarvis-workspace = { path = "../jarvis-workspace" }
 jarvis-pty = { path = "../jarvis-pty" }
+jarvis-gateway = { path = "../jarvis-gateway" }
 jarvis-plugins = { path = "../jarvis-plugins" }
 jarvis-memory = { path = "../jarvis-memory" }
 # jarvis-control is the in-workspace Control Room scaffold (UNLICENSED).
@@ -46,5 +47,6 @@ futures-util = "=0.3.34"
 jarvis-events = { path = "../jarvis-events" }
 jarvis-board = { path = "../jarvis-board" }
 jarvis-store = { path = "../jarvis-store" }
+jarvis-gateway = { path = "../jarvis-gateway" }
 jarvis-memory = { path = "../jarvis-memory" }
 serde_json.workspace = true

@@ -9,6 +9,7 @@ members = [
     "crates/jarvisctl",
     "crates/jarvis-workspace",
     "crates/jarvis-agents",
+    "crates/jarvis-gateway",
     "crates/jarvis-plugins",
     "crates/jarvis-memory",
     "crates/jarvis-rbac",

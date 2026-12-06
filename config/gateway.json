@@ -1,0 +1,28 @@
+{
+  "privacy_enabled": true,
+  "clients": [],
+  "phases": {
+    "research": "small",
+    "plan": "frontier",
+    "escalation": "frontier",
+    "build": "mid"
+  },
+  "tiers": {
+    "small": { "model": "config-small" },
+    "mid": { "model": "config-mid" },
+    "frontier": { "model": "config-frontier" }
+  },
+  "routing": {
+    "direct": { "kind": "byo_api_key", "slot": "byo:default" },
+    "cli": {
+      "claude-code": { "kind": "subscription", "slot": "claude-code" },
+      "codex": { "kind": "subscription", "slot": "codex" }
+    }
+  },
+  "voice": {
+    "local": [],
+    "cascade": ["elevenlabs-tts"],
+    "speech_to_speech": ["gpt-realtime-2", "gemini-3.8-live", "elevenlabs-elevenagents"]
+  },
+  "budgets": []
+}

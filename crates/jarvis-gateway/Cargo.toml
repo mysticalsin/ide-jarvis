@@ -1,0 +1,21 @@
+[package]
+name = "jarvis-gateway"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Model gateway: privacy hook, tier routing, BYO keys and subscription logins"
+publish = false
+
+# serde and serde_json are the workspace pins.
+# jarvis-events is not a dependency: this crate does not write the event log.
+# linux-keyutils 0.2.6 Apache-2.0 OR MIT, crates.io 2026-12-06.
+# security-framework 3.7.0 MIT OR Apache-2.0, crates.io 2026-12-06.
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+linux-keyutils = { version = "=0.2.6", features = ["std"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = "=3.7.0"
