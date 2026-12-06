@@ -3,3 +3,9 @@ target/
 .env
 .env.*
 *.pem
+
+node_modules/
+dist/
+.vite/
+playwright-report/
+test-results/
