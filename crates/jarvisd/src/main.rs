@@ -1,9 +1,11 @@
 //! `jarvisd` — localhost Jarvis daemon.
 //!
 //! Binds `127.0.0.1:7341` unless `--port` is set. `GET /v1/health` returns
-//! the crate version. The event log lives under `--data-dir` (a per-process
-//! temp directory when the flag is omitted). If the port is already taken,
-//! the process exits 2 and prints `port <port> in use`.
+//! the crate version. `GET /healthz` is the readiness probe: 200 when the
+//! event log, enterprise directory, and memory stub are readable, otherwise
+//! 503. The event log lives under `--data-dir` (a per-process temp directory
+//! when the flag is omitted). If the port is already taken, the process exits
+//! 2 and prints `port <port> in use`.
 
 use std::io::ErrorKind;
 use std::path::PathBuf;

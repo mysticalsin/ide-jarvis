@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Loopback smoke for the jarvisd process in this checkout.
 #
-# Starts the daemon, calls GET /v1/health, GET /v1/projects/smoke/board,
-# and POST /v1/events (one idea_captured). Exits 1 when one of those fails.
-# Exit 0 means those three calls succeeded. It is not a Stage 1 gate pass
-# and it is not VERDICT: PASS.
+# Starts the daemon, calls GET /v1/health, GET /healthz,
+# GET /v1/projects/smoke/board, and POST /v1/events (one idea_captured).
+# Exits 1 when one of those fails. Exit 0 means those calls succeeded.
+# It is not a Stage 1 gate pass and it is not VERDICT: PASS.
 #
 # Labels printed by this script:
 #   REAL            this process answered the live route
@@ -98,6 +98,28 @@ if [[ "$health_code" == "200" && "$health_ok" == "yes" ]]; then
   note "REAL  GET /v1/health -> 200 $(tr -d '\n' <"$health_body")"
 else
   fail_line "GET /v1/health -> ${health_code} $(tr -d '\n' <"$health_body")"
+fi
+
+healthz_body="$data/healthz.json"
+healthz_code="$(curl -sS -o "$healthz_body" -w '%{http_code}' "http://127.0.0.1:${port}/healthz")"
+healthz_ok="$(python3 - "$healthz_body" <<'PY' 2>/dev/null && echo yes || echo no
+import json, sys
+body = json.load(open(sys.argv[1]))
+checks = body.get("checks")
+names = [item.get("name") for item in checks] if isinstance(checks, list) else []
+ok = (
+    body.get("status") == "ok"
+    and body.get("ready") is True
+    and names == ["event_log", "enterprise", "memory"]
+    and all(item.get("status") == "ok" for item in checks)
+)
+sys.exit(0 if ok else 1)
+PY
+)"
+if [[ "$healthz_code" == "200" && "$healthz_ok" == "yes" ]]; then
+  note "REAL  GET /healthz -> 200 $(tr -d '\n' <"$healthz_body")"
+else
+  fail_line "GET /healthz -> ${healthz_code} $(tr -d '\n' <"$healthz_body")"
 fi
 
 board_body="$data/board.json"
