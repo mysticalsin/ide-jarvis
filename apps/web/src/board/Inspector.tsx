@@ -21,16 +21,20 @@ interface InspectorBody {
 
 type Tab = "terminal" | "diff" | "timeline";
 
+const TABS = ["terminal", "diff", "timeline"] as const;
+
 export function Inspector({
   cardId,
   project,
   streamBase,
+  focusToken,
   onClose,
   intel,
 }: {
   cardId: string;
   project: string;
   streamBase: string | null;
+  focusToken: number;
   onClose: () => void;
   intel?: MergeIntel;
 }) {
@@ -39,6 +43,11 @@ export function Inspector({
   const [diff, setDiff] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const closeRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (focusToken > 0) closeRef.current?.focus();
+  }, [focusToken]);
 
   useEffect(() => {
     let cancelled = false;
@@ -81,14 +90,40 @@ export function Inspector({
     <aside className="inspector" data-inspector={cardId} data-panel="inspector">
       <header className="panel-header">
         <h2>{cardId}</h2>
-        <button type="button" onClick={onClose}>
+        <button ref={closeRef} type="button" data-inspector-close="" onClick={onClose}>
           Close
         </button>
       </header>
       {intel ? <SignalRow cardId={cardId} intel={intel} scope="panel" /> : null}
-      <div className="tabs" role="tablist">
-        {(["terminal", "diff", "timeline"] as const).map((name) => (
-          <button key={name} type="button" data-tab={name} aria-pressed={tab === name} onClick={() => setTab(name)}>
+      <div
+        className="tabs"
+        role="tablist"
+        aria-label="Card inspector"
+        onKeyDown={(event) => {
+          if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+          event.preventDefault();
+          event.stopPropagation();
+          const index = TABS.indexOf(tab);
+          const next =
+            event.key === "ArrowRight"
+              ? (index + 1) % TABS.length
+              : (index - 1 + TABS.length) % TABS.length;
+          const name = TABS[next] ?? "terminal";
+          setTab(name);
+          event.currentTarget.querySelector<HTMLButtonElement>(`[data-tab="${name}"]`)?.focus();
+        }}
+      >
+        {TABS.map((name) => (
+          <button
+            key={name}
+            type="button"
+            role="tab"
+            data-tab={name}
+            aria-pressed={tab === name}
+            aria-selected={tab === name}
+            tabIndex={tab === name ? 0 : -1}
+            onClick={() => setTab(name)}
+          >
             {name === "terminal" ? "Terminal" : name === "diff" ? "Diff" : "Timeline"}
           </button>
         ))}

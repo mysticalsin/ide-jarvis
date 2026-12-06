@@ -12,6 +12,17 @@ import {
 } from "./format";
 import { Inspector } from "./Inspector";
 import { LessonHook } from "../lessons/LessonHook";
+import {
+  BOARD_SHORTCUTS,
+  columnsFromBoard,
+  commandForKey,
+  focusAnnouncement,
+  focusFromActive,
+  isTabStop,
+  readKeyTarget,
+  resolveFocus,
+  type FocusPoint,
+} from "./keys";
 import { FactoryMergePanel, MergePanel, SignalRow } from "./MergeIntel";
 import { StickyNotesLayer, StickyNotesProvider, StickyNotesToggle } from "./StickyNotes";
 import type { BoardResponse, Card } from "./types";
@@ -126,7 +137,10 @@ function BoardCard({
   nowMs,
   streamed,
   selected,
+  tabIndex,
+  kbFocus,
   onOpen,
+  onFocusCard,
   children,
 }: {
   card: Card;
@@ -134,7 +148,10 @@ function BoardCard({
   nowMs: number;
   streamed: string | undefined;
   selected: boolean;
+  tabIndex: number;
+  kbFocus: boolean;
   onOpen: (cardId: string) => void;
+  onFocusCard: () => void;
   children?: ReactNode;
 }) {
   const etaLane = lane === "working" || lane === "review" || lane === "qa";
@@ -159,7 +176,13 @@ function BoardCard({
       data-card-id={card.id}
       data-tone={tone}
       data-selected={selected ? "yes" : "no"}
+      data-kb-focus={kbFocus ? "yes" : "no"}
+      tabIndex={tabIndex}
+      aria-label={card.title}
       onClickCapture={() => onOpen(card.id)}
+      onFocus={(event) => {
+        if (event.target === event.currentTarget) onFocusCard();
+      }}
     >
       <div className="card-head">
         <h3 data-title={card.title}>{card.title}</h3>
@@ -272,6 +295,10 @@ export function BoardPage({ search }: BoardPageProps) {
   const [ideaTitle, setIdeaTitle] = useState("");
   const [commandError, setCommandError] = useState<string | null>(null);
   const [factoryError, setFactoryError] = useState<{ id: string; message: string } | null>(null);
+  const [kbFocus, setKbFocus] = useState<FocusPoint | null>(null);
+  const [focusGen, setFocusGen] = useState(0);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [inspectorKey, setInspectorKey] = useState(0);
 
   const requestId = useRef(0);
   const reload = useCallback(async () => {
@@ -440,30 +467,132 @@ export function BoardPage({ search }: BoardPageProps) {
     [base, project, repo],
   );
 
+  const boardRef = useRef(board);
+  const kbRef = useRef(kbFocus);
+  const helpRef = useRef(helpOpen);
+  const ideaRef = useRef(ideaOpen);
+  const selectedRef = useRef(selected);
+  boardRef.current = board;
+  kbRef.current = kbFocus;
+  helpRef.current = helpOpen;
+  ideaRef.current = ideaOpen;
+  selectedRef.current = selected;
+
+  const returnFocus = useCallback(() => {
+    setFocusGen((current) => current + 1);
+  }, []);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== "n" || event.metaKey || event.ctrlKey || event.altKey) return;
-      if (event.target instanceof HTMLElement && event.target.closest("input, textarea, select")) return;
+      const columns = columnsFromBoard(boardRef.current?.lanes);
+      const target = readKeyTarget(event.target);
+      const command = commandForKey(
+        {
+          key: event.key,
+          metaKey: event.metaKey,
+          ctrlKey: event.ctrlKey,
+          altKey: event.altKey,
+          shiftKey: event.shiftKey,
+          typing: target.typing,
+          terminal: target.terminal,
+          nativeControl: target.nativeControl,
+          inInspector: target.inInspector,
+          helpOpen: helpRef.current,
+        },
+        columns,
+        focusFromActive(kbRef.current),
+      );
+      if (command.type === "none") return;
       event.preventDefault();
-      setIdeaOpen(true);
+      if (command.type === "focus") {
+        setKbFocus(command.point);
+        setFocusGen((current) => current + 1);
+        return;
+      }
+      if (command.type === "open-card") {
+        const lane = columns.find((column) => column.cardIds.includes(command.cardId))?.lane;
+        setSelected(command.cardId);
+        if (lane) setKbFocus({ lane, cardId: command.cardId });
+        setInspectorKey((current) => current + 1);
+        return;
+      }
+      if (command.type === "new-idea") {
+        setIdeaOpen(true);
+        return;
+      }
+      if (command.type === "toggle-audit") {
+        setAuditOpen((open) => !open);
+        return;
+      }
+      if (command.type === "toggle-help") {
+        setHelpOpen((open) => !open);
+        return;
+      }
+      if (helpRef.current) {
+        setHelpOpen(false);
+        returnFocus();
+        return;
+      }
+      if (ideaRef.current) {
+        setIdeaOpen(false);
+        returnFocus();
+        return;
+      }
+      if (selectedRef.current) {
+        setSelected(null);
+        returnFocus();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [returnFocus]);
+
+  useEffect(() => {
+    if (!ideaOpen) return;
+    document.querySelector<HTMLInputElement>("[data-idea-title]")?.focus();
+  }, [ideaOpen]);
+
+  useEffect(() => {
+    if (!helpOpen) return;
+    document.querySelector<HTMLElement>("[data-shortcut-help]")?.focus();
+  }, [helpOpen]);
+
+  useEffect(() => {
+    if (focusGen === 0) return;
+    const point = kbRef.current;
+    if (!point) return;
+    const selector = point.cardId
+      ? `[data-card-id="${CSS.escape(point.cardId)}"]`
+      : `[data-lane-focus="${CSS.escape(point.lane)}"]`;
+    const node = document.querySelector<HTMLElement>(selector);
+    node?.focus({ preventScroll: true });
+    node?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [focusGen]);
 
   const nowMs = now ?? Date.now();
   const lines = board ? formatBoardLines(board, nowMs) : "";
   const cards = board ? board.lanes.flatMap((column) => column.cards) : [];
+  const columns = columnsFromBoard(board?.lanes);
+  const resolvedFocus = resolveFocus(columns, kbFocus);
+  const focusKey = kbFocus ? `${kbFocus.lane}:${kbFocus.cardId ?? ""}` : "";
+  const resolvedKey = resolvedFocus ? `${resolvedFocus.lane}:${resolvedFocus.cardId ?? ""}` : "";
   const selectedCard = selected ? cards.find((card) => card.id === selected) : undefined;
   const factoryLabel = board
     ? (board.factory_status ?? "factory not connected")
     : error
       ? "unavailable"
       : "Loading board…";
+  const titles = Object.fromEntries(cards.map((card) => [card.id, card.title]));
+  const announcement = resolvedFocus ? focusAnnouncement(resolvedFocus, titles, LANE_LABEL) : "";
+
+  useEffect(() => {
+    if (!kbFocus || !resolvedFocus || focusKey === resolvedKey) return;
+    setKbFocus(resolvedFocus);
+  }, [focusKey, kbFocus, resolvedFocus, resolvedKey]);
 
   return (
     <StickyNotesProvider project={project}>
-    <main className="board-page" data-board="">
+    <main className="board-page" data-board="" data-board-keys="">
       <header className="topbar" data-topbar="">
         <h1>Board</h1>
         <a href={`/factory?project=${encodeURIComponent(project)}`}>Factory</a>
@@ -476,6 +605,15 @@ export function BoardPage({ search }: BoardPageProps) {
           New idea
         </button>
         <StickyNotesToggle />
+        <button
+          type="button"
+          data-shortcut-toggle=""
+          aria-pressed={helpOpen}
+          title="Board shortcuts (?)"
+          onClick={() => setHelpOpen((open) => !open)}
+        >
+          Shortcuts
+        </button>
         <button
           type="button"
           data-audit-toggle=""
@@ -491,6 +629,23 @@ export function BoardPage({ search }: BoardPageProps) {
           {project} · event stream {stream}
         </p>
       </header>
+      <p className="sr-only" aria-live="polite" data-focus-announcement="">
+        {announcement}
+      </p>
+      {helpOpen ? (
+        <div className="shortcut-help" role="dialog" aria-label="Board shortcuts" data-shortcut-help="" tabIndex={-1}>
+          <h2>Board shortcuts</h2>
+          <ul>
+            {BOARD_SHORTCUTS.map((row) => (
+              <li key={row.keys}>
+                <kbd>{row.keys}</kbd>
+                <span>{row.action}</span>
+              </li>
+            ))}
+          </ul>
+          <p>Shortcuts act on this board. Cards still move only from events.</p>
+        </div>
+      ) : null}
       {ideaOpen ? (
         <form
           className="idea-form"
@@ -544,7 +699,10 @@ export function BoardPage({ search }: BoardPageProps) {
                 No cards yet. Press N to capture an idea.
               </p>
             ) : null}
-            <div className="lanes">
+            <div className="lanes" role="region" aria-label="Board lanes" aria-describedby="board-keys-hint">
+              <p id="board-keys-hint" className="sr-only">
+                Arrow keys move between cards. Enter opens a card. Escape closes it. Question mark lists shortcuts.
+              </p>
             {board.lanes.map((column) => {
               const longest = column.lane === "needs_you" ? longestWaitMs(column.cards, nowMs) : null;
               return (
@@ -557,7 +715,20 @@ export function BoardPage({ search }: BoardPageProps) {
                 title={column.cards.length === 0 ? "No cards" : undefined}
               >
                 <h2>
-                  {LANE_LABEL[column.lane] ?? column.lane}
+                  <button
+                    type="button"
+                    className="lane-name"
+                    data-lane-focus={column.lane}
+                    data-kb-focus={
+                      resolvedFocus?.lane === column.lane && resolvedFocus.cardId == null ? "yes" : "no"
+                    }
+                    tabIndex={isTabStop(columns, kbFocus, column.lane, null) ? 0 : -1}
+                    aria-label={`${LANE_LABEL[column.lane] ?? column.lane} lane`}
+                    onClick={() => setKbFocus({ lane: column.lane, cardId: null })}
+                    onFocus={() => setKbFocus({ lane: column.lane, cardId: null })}
+                  >
+                    {LANE_LABEL[column.lane] ?? column.lane}
+                  </button>
                   <span>{column.cards.length}</span>
                   {longest != null ? (
                     <em className="lane-wait" data-longest-wait={formatMs(longest)}>
@@ -574,7 +745,13 @@ export function BoardPage({ search }: BoardPageProps) {
                       nowMs={nowMs}
                       streamed={streamed[card.id]}
                       selected={selected === card.id}
-                      onOpen={setSelected}
+                      tabIndex={isTabStop(columns, kbFocus, column.lane, card.id) ? 0 : -1}
+                      kbFocus={resolvedFocus?.lane === column.lane && resolvedFocus.cardId === card.id}
+                      onOpen={(cardId) => {
+                        setSelected(cardId);
+                        setKbFocus({ lane: column.lane, cardId });
+                      }}
+                      onFocusCard={() => setKbFocus({ lane: column.lane, cardId: card.id })}
                     >
                       <div className="card-actions" onClick={(event) => event.stopPropagation()}>
                         {column.lane === "review" ? (
@@ -746,11 +923,15 @@ export function BoardPage({ search }: BoardPageProps) {
             cardId={selected}
             project={project}
             streamBase={streamBase}
-            onClose={() => setSelected(null)}
+            focusToken={inspectorKey}
+            onClose={() => {
+              setSelected(null);
+              returnFocus();
+            }}
             intel={selectedCard ? intelOf(selectedCard) : undefined}
           />
         ) : (
-          <aside className="inspector inspector-rest" data-inspector="closed" data-panel="inspector">
+          <aside className="inspector inspector-rest" data-panel="inspector">
             <p data-empty="inspector">Select a card</p>
           </aside>
         )}
