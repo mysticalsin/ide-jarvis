@@ -106,7 +106,9 @@ export function CodeMirrorPane({ lineCount }: Props) {
     <main className="shell" data-editor="codemirror">
       <header className="topbar" data-topbar="">
         <h1>CodeMirror 6</h1>
-        <p className="status">{status}</p>
+        <p className="status" data-loading={status === "Opening the file…" ? "editor" : undefined}>
+          {status}
+        </p>
       </header>
       <div ref={hostRef} className="editor-host" />
     </main>

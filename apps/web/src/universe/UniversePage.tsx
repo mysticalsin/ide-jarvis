@@ -142,7 +142,14 @@ function SkyShell({ initialMode }: { initialMode: SkyMode }) {
           Replay from the event log is not in this prep.
         </p>
         {layoutSource === "error" ? <p data-layout-error="">Layout worker stub failed.</p> : null}
-        {layoutSource === "waiting" ? <p>Layout worker stub running.</p> : null}
+        {layoutSource === "waiting" ? (
+          <>
+            <p data-loading="universe" role="status">
+              Loading layout… MOCK fixture
+            </p>
+            <p>Layout worker stub running.</p>
+          </>
+        ) : null}
         {mode === "universe" && layout ? (
           <>
             <table data-list="stars">

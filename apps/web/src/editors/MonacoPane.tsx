@@ -90,7 +90,9 @@ export function MonacoPane({ lineCount }: Props) {
     <main className="shell" data-editor="monaco">
       <header className="topbar" data-topbar="">
         <h1>Monaco</h1>
-        <p className="status">{status}</p>
+        <p className="status" data-loading={status === "Opening the file…" ? "editor" : undefined}>
+          {status}
+        </p>
       </header>
       <div ref={hostRef} className="editor-host" />
     </main>

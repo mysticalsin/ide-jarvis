@@ -378,6 +378,34 @@ button:disabled {
   padding: 16px 12px;
 }
 
+.error-boundary {
+  max-width: 36rem;
+  margin: 48px auto;
+  padding: 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--pane-radius);
+}
+
+.error-boundary h1 {
+  margin-bottom: 8px;
+}
+
+.error-boundary p {
+  margin: 0;
+}
+
+.error-boundary button {
+  margin-top: 12px;
+  padding: 3px 8px;
+  cursor: pointer;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  background: var(--panel-2);
+  color: var(--ink);
+  font-size: var(--text-xs);
+}
+
 .lanes {
   display: flex;
   flex: 1 0 auto;

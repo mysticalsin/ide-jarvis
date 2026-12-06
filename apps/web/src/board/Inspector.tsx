@@ -38,16 +38,34 @@ export function Inspector({
   const [body, setBody] = useState<InspectorBody | null>(null);
   const [diff, setDiff] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
+    setLoading(true);
+    setBody(null);
+    setError(null);
+    setDiff("");
     const load = async () => {
-      const response = await fetch(
-        `/v1/cards/${encodeURIComponent(cardId)}/inspector?project_id=${encodeURIComponent(project)}&t=${Date.now()}`,
-        { cache: "no-store" },
-      );
-      const payload = (await response.json()) as InspectorBody;
-      if (!cancelled) setBody(payload);
+      try {
+        const response = await fetch(
+          `/v1/cards/${encodeURIComponent(cardId)}/inspector?project_id=${encodeURIComponent(project)}&t=${Date.now()}`,
+          { cache: "no-store" },
+        );
+        if (!response.ok) {
+          if (!cancelled) setError(`inspector request failed: ${response.status}`);
+          return;
+        }
+        const payload = (await response.json()) as InspectorBody;
+        if (!cancelled) {
+          setBody(payload);
+          setError(null);
+        }
+      } catch (err) {
+        if (!cancelled) setError(err instanceof Error ? err.message : "inspector request failed");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
     };
     void load();
     const timer = window.setInterval(() => void load(), 400);
@@ -77,31 +95,36 @@ export function Inspector({
       </div>
       <div className="panel-body">
         {error ? <p className="status">{error}</p> : null}
-        {tab === "terminal" ? (
-          workspace && body?.terminal_id ? (
-            <LiveTerminal terminalId={body.terminal_id} streamBase={streamBase} onError={setError} />
-          ) : (
-            <p data-empty="terminal">no workspace yet</p>
-          )
+        {loading && !body ? (
+          <p className="muted loading" data-loading="inspector" role="status">
+            Loading inspector…
+          </p>
         ) : null}
-        {tab === "diff" ? (
-          workspace ? (
-            <>
-              <HunkReview cardId={cardId} project={project} onRaw={setDiff} />
-              <pre data-diff="">{diff}</pre>
-            </>
+        {body ? (
+          tab === "terminal" ? (
+            workspace && body.terminal_id ? (
+              <LiveTerminal terminalId={body.terminal_id} streamBase={streamBase} onError={setError} />
+            ) : (
+              <p data-empty="terminal">no workspace yet</p>
+            )
+          ) : tab === "diff" ? (
+            workspace ? (
+              <>
+                <HunkReview cardId={cardId} project={project} onRaw={setDiff} />
+                <pre data-diff="">{diff}</pre>
+              </>
+            ) : (
+              <p data-empty="diff">no workspace yet</p>
+            )
           ) : (
-            <p data-empty="diff">no workspace yet</p>
+            <ol data-timeline="">
+              {(body.events ?? []).map((event) => (
+                <li key={event.id}>
+                  {event.ts_ms} {event.kind.type}
+                </li>
+              ))}
+            </ol>
           )
-        ) : null}
-        {tab === "timeline" ? (
-          <ol data-timeline="">
-            {(body?.events ?? []).map((event) => (
-              <li key={event.id}>
-                {event.ts_ms} {event.kind.type}
-              </li>
-            ))}
-          </ol>
         ) : null}
       </div>
     </aside>
