@@ -21,7 +21,7 @@ pub fn spawn_t4(data_dir: PathBuf) {
     tokio::spawn(async move {
         run_sidecar(command, &data_dir, input, |event| {
             if let Err(err) = record(event) {
-                eprintln!("t4 bridge: {err}");
+                jarvis_log::error("jarvis.provider", &format!("provider bridge: {err}"));
             }
         })
         .await;

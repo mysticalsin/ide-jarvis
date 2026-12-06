@@ -98,7 +98,10 @@ pub async fn run_sidecar(
 ) {
     let home = t4_home(data_dir);
     if let Err(err) = std::fs::create_dir_all(&home) {
-        eprintln!("t4 home {}: {err}", home.display());
+        jarvis_log::error(
+            "jarvis.provider",
+            &format!("provider home {}: {err}", home.display()),
+        );
         return;
     }
     let mut state = BridgeState::default();
@@ -125,7 +128,10 @@ async fn spawn_once(
     let mut child = match spawn(command, home) {
         Ok(child) => child,
         Err(err) => {
-            eprintln!("t4 spawn {}: {err}", command.program);
+            jarvis_log::error(
+                "jarvis.provider",
+                &format!("provider spawn {}: {err}", command.program),
+            );
             return Step::RetrySpawn;
         }
     };
@@ -139,6 +145,9 @@ async fn spawn_once(
         let _ = child.kill().await;
         return Step::RetrySpawn;
     };
+    if let Some(stderr) = child.stderr.take() {
+        tokio::spawn(drain_stderr(stderr));
+    }
     let mut lines = BufReader::new(stdout).lines();
     loop {
         tokio::select! {
@@ -148,7 +157,10 @@ async fn spawn_once(
                     Ok(Some(line)) => dispatch(&line, state, on_event),
                     Ok(None) => break,
                     Err(err) => {
-                        eprintln!("t4 stdout: {err}");
+                        jarvis_log::error(
+                            "jarvis.provider",
+                            &format!("provider stdout: {err}"),
+                        );
                         break;
                     }
                 }
@@ -176,9 +188,25 @@ fn spawn(command: &SidecarCommand, home: &Path) -> std::io::Result<Child> {
         .env("PYTHONUNBUFFERED", "1")
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::inherit())
+        .stderr(std::process::Stdio::piped())
         .kill_on_drop(true)
         .spawn()
+}
+
+async fn drain_stderr(stderr: tokio::process::ChildStderr) {
+    let mut lines = BufReader::new(stderr).lines();
+    loop {
+        match lines.next_line().await {
+            Ok(Some(line)) => {
+                jarvis_log::error("jarvis.provider", &format!("provider stderr: {line}"));
+            }
+            Ok(None) => break,
+            Err(err) => {
+                jarvis_log::error("jarvis.provider", &format!("provider stderr: {err}"));
+                break;
+            }
+        }
+    }
 }
 
 fn dispatch(line: &str, state: &mut BridgeState, on_event: &mut impl FnMut(BridgeEvent)) {
@@ -205,7 +233,7 @@ fn finish(
     let code = match status {
         Ok(status) => status.code(),
         Err(err) => {
-            eprintln!("t4 wait: {err}");
+            jarvis_log::error("jarvis.provider", &format!("provider wait: {err}"));
             None
         }
     };
