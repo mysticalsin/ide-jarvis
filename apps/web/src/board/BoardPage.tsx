@@ -1,0 +1,145 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { formatBoardLines, formatMs, inLaneMs, LANE_LABEL, lastMessage, familyLabel } from "./format";
+import type { BoardResponse } from "./types";
+
+interface BoardPageProps {
+  search: string;
+}
+
+function query(search: string): { project: string; now: number | null; stream: string | null } {
+  const params = new URLSearchParams(search);
+  const project = params.get("project") || "jarvis";
+  const stream = params.get("stream");
+  const nowRaw = params.get("now");
+  if (nowRaw == null || nowRaw === "") return { project, now: null, stream };
+  const now = Number(nowRaw);
+  return { project, now: Number.isFinite(now) ? now : null, stream };
+}
+
+export function BoardPage({ search }: BoardPageProps) {
+  const { project, now, stream: streamBase } = query(search);
+  const [board, setBoard] = useState<BoardResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [stream, setStream] = useState<"connecting" | "open" | "closed">("connecting");
+  const [streamCount, setStreamCount] = useState(0);
+  const [streamed, setStreamed] = useState<Record<string, string>>({});
+
+  const requestId = useRef(0);
+  const reload = useCallback(async () => {
+    const id = ++requestId.current;
+    try {
+      const response = await fetch(
+        `/v1/projects/${encodeURIComponent(project)}/board?t=${Date.now()}`,
+        { cache: "no-store" },
+      );
+      if (id !== requestId.current) return;
+      if (!response.ok) {
+        setError(`board request failed: ${response.status}`);
+        return;
+      }
+      const body = (await response.json()) as BoardResponse;
+      if (id !== requestId.current) return;
+      setBoard(body);
+      setError(null);
+    } catch (err) {
+      if (id !== requestId.current) return;
+      setError(err instanceof Error ? err.message : "board request failed");
+    }
+  }, [project]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  useEffect(() => {
+    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    const socketUrl = streamBase
+      ? `${streamBase.replace(/\/$/, "")}/v1/events/stream`
+      : `${protocol}//${window.location.host}/v1/events/stream`;
+    const socket = new WebSocket(socketUrl);
+    socket.onopen = () => {
+      setStream("open");
+      void reload();
+    };
+    socket.onclose = () => setStream("closed");
+    socket.onmessage = (message) => {
+      const text = typeof message.data === "string" ? message.data : "";
+      try {
+        const event = JSON.parse(text) as {
+          card_id?: string;
+          kind?: { type?: string; reason?: string };
+        };
+        if (event.card_id && event.kind?.reason) {
+          const cardId = event.card_id;
+          const reason = event.kind.reason;
+          setStreamed((current) => ({ ...current, [cardId]: reason }));
+        }
+      } catch {
+        // A rejection frame is not a board event. The refetch still runs.
+      }
+      setStreamCount((count) => count + 1);
+      void reload();
+    };
+    return () => socket.close();
+  }, [reload, streamBase]);
+
+  const nowMs = now ?? Date.now();
+  const lines = board ? formatBoardLines(board, nowMs) : "";
+
+  return (
+    <main className="board-page">
+      <header className="board-bar">
+        <a href="/">Jarvis</a>
+        <h1>Board</h1>
+        <p className="muted" data-stream={stream} data-stream-count={streamCount}>
+          {project} · event stream {stream}
+        </p>
+      </header>
+      {error ? <p className="status">{error}</p> : null}
+      {board ? (
+        <>
+          <div className="lanes">
+            {board.lanes.map((column) => (
+              <section
+                key={column.lane}
+                className={column.lane === "needs_you" ? "lane lane-needs" : "lane"}
+                data-lane={column.lane}
+              >
+                <h2>
+                  {LANE_LABEL[column.lane] ?? column.lane}
+                  <span>{column.cards.length}</span>
+                </h2>
+                {column.cards.map((card) => {
+                  const eta = card.eta
+                    ? `p50 ${formatMs(card.eta.p50_ms)} p80 ${formatMs(card.eta.p80_ms)}`
+                    : "not enough history";
+                  return (
+                    <article key={card.id} className="card" data-card-id={card.id}>
+                      <h3 data-title={card.title}>{card.title}</h3>
+                      <p data-agent={card.agent_id ?? ""}>Agent {card.agent_id ?? "—"}</p>
+                      <p data-family={familyLabel(card.author_family)}>
+                        Family {familyLabel(card.author_family)}
+                      </p>
+                      <p data-branch={card.branch ?? ""}>Branch {card.branch ?? "—"}</p>
+                      <p data-in-lane={formatMs(inLaneMs(card, nowMs))}>
+                        Time in lane {formatMs(inLaneMs(card, nowMs))}
+                      </p>
+                      <p data-last-message={lastMessage(card, streamed[card.id])}>
+                        Last message {lastMessage(card, streamed[card.id])}
+                      </p>
+                      <p data-gate-failures={card.gate_failures}>Gate failures {card.gate_failures}</p>
+                      <p data-eta={eta}>ETA {eta}</p>
+                    </article>
+                  );
+                })}
+              </section>
+            ))}
+          </div>
+          <pre className="board-lines" data-board-lines="">
+            {lines}
+          </pre>
+        </>
+      ) : null}
+    </main>
+  );
+}

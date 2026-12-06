@@ -1,0 +1,41 @@
+export interface LaneVisit {
+  lane: string;
+  entered_ms: number;
+  left_ms: number | null;
+}
+
+export interface Eta {
+  p50_ms: number;
+  p80_ms: number;
+  samples: number;
+}
+
+export interface Card {
+  id: string;
+  title: string;
+  lane: string;
+  agent_id: string | null;
+  branch: string | null;
+  author_family: string | { other: string } | null;
+  needs_input: string | null;
+  blocked: string | null;
+  gate_failures: number;
+  history: LaneVisit[];
+  eta: Eta | null;
+}
+
+export interface LaneColumn {
+  lane: string;
+  cards: Card[];
+}
+
+export interface RejectedEvent {
+  event_id: string;
+  reason: unknown;
+}
+
+export interface BoardResponse {
+  project_id: string;
+  lanes: LaneColumn[];
+  rejected: RejectedEvent[];
+}

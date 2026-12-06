@@ -100,6 +100,9 @@ pub(crate) fn append_assigned(mut event: Envelope) -> Result<(), String> {
     event.id = format!("t4-{}-{}", event.corr.card_id, event.seq);
     let project_id = event.corr.project_id.clone();
     guard.store.append(&event).map_err(|err| err.to_string())?;
+    if let Ok(frame) = serde_json::to_string(&event) {
+        crate::events::publish(&frame);
+    }
     let board = guard.boards.entry(project_id).or_default();
     if let Err(rejection) = board.apply(&event) {
         board.rejected.push((event.id, rejection));
@@ -192,6 +195,11 @@ async fn import_log(
             Ok(boards) => {
                 let rejections = rejection_count(&boards, &project_id, &events);
                 guard.boards = boards;
+                for event in &events {
+                    if let Ok(frame) = serde_json::to_string(event) {
+                        crate::events::publish(&frame);
+                    }
+                }
                 ImportOutcome {
                     stored: events.len(),
                     rejections,
@@ -273,6 +281,7 @@ fn card_json(card: &Card, estimator: &Estimator) -> CardResponse {
     let eta = estimator.eta(card).map(|eta| EtaResponse {
         p50_ms: eta.p50_ms,
         p80_ms: eta.p80_ms,
+        samples: eta.samples,
     });
     CardResponse {
         id: card.id.clone(),
@@ -356,6 +365,7 @@ struct CardResponse {
 struct EtaResponse {
     p50_ms: i64,
     p80_ms: i64,
+    samples: usize,
 }
 
 #[derive(Serialize)]
