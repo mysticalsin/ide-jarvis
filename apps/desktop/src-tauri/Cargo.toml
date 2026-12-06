@@ -8,6 +8,10 @@ publish = false
 
 # Pinned. Checked 2026-12-06.
 # tauri 2.13.0 and tauri-build 2.8.0 are Apache-2.0 OR MIT.
+# The Mac .app is produced by scripts/package-mac.sh (docs/desktop/PACKAGE_MAC.md).
+# jarvisd is copied in as a sidecar only by that script, so a Linux build does
+# not need a Mach-O binary on disk. tauri-cli 2.13.0 (Apache-2.0 OR MIT,
+# crates.io 2026-11-28) is installed on the Mac; it is not a Cargo dependency.
 [build-dependencies]
 tauri-build = { version = "=2.8.0", features = [] }
 

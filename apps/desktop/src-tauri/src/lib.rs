@@ -1,6 +1,11 @@
 //! Jarvis desktop shell. Bundles the web client and attaches to `jarvisd`.
+//!
+//! A packaged Mac app keeps `jarvisd` beside this executable
+//! (`Jarvis.app/Contents/MacOS/jarvisd`). `scripts/package-mac.sh` is what
+//! produces that layout. `JARVISD_BIN` overrides the path.
 
-use std::path::PathBuf;
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Instant;
 
@@ -64,10 +69,19 @@ document.addEventListener("click", function (event) {{
 }
 
 fn jarvisd_bin() -> PathBuf {
-    if let Some(path) = std::env::var_os("JARVISD_BIN") {
+    resolve_jarvisd_bin(
+        std::env::var_os("JARVISD_BIN").as_deref(),
+        std::env::current_exe().ok().as_deref(),
+    )
+}
+
+/// `JARVISD_BIN` wins. Otherwise use a `jarvisd` file in the same directory as
+/// the shell (the Mac bundle's `Contents/MacOS` folder, or `target/debug`).
+fn resolve_jarvisd_bin(env_override: Option<&OsStr>, exe: Option<&Path>) -> PathBuf {
+    if let Some(path) = env_override {
         return PathBuf::from(path);
     }
-    if let Ok(exe) = std::env::current_exe() {
+    if let Some(exe) = exe {
         if let Some(dir) = exe.parent() {
             let sibling = dir.join("jarvisd");
             if sibling.is_file() {
@@ -76,4 +90,41 @@ fn jarvisd_bin() -> PathBuf {
         }
     }
     PathBuf::from("jarvisd")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::resolve_jarvisd_bin;
+    use std::fs;
+
+    #[test]
+    fn bundled_macos_app_resolves_jarvisd_next_to_the_shell_binary() {
+        let dir =
+            std::env::temp_dir().join(format!("jarvis-desktop-sidecar-{}", std::process::id()));
+        let macos = dir.join("Jarvis.app/Contents/MacOS");
+        fs::create_dir_all(&macos).unwrap();
+        let exe = macos.join("jarvis-desktop");
+        let daemon = macos.join("jarvisd");
+        fs::write(&exe, b"shell").unwrap();
+        fs::write(&daemon, b"daemon").unwrap();
+        let resolved = resolve_jarvisd_bin(None, Some(&exe));
+        assert_eq!(resolved, daemon);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn jarvisd_bin_env_override_is_used_when_set() {
+        let dir =
+            std::env::temp_dir().join(format!("jarvis-desktop-override-{}", std::process::id()));
+        let macos = dir.join("Jarvis.app/Contents/MacOS");
+        fs::create_dir_all(&macos).unwrap();
+        let exe = macos.join("jarvis-desktop");
+        fs::write(&exe, b"shell").unwrap();
+        fs::write(macos.join("jarvisd"), b"sibling").unwrap();
+        let override_path = dir.join("custom-jarvisd");
+        fs::write(&override_path, b"custom").unwrap();
+        let resolved = resolve_jarvisd_bin(Some(override_path.as_os_str()), Some(&exe));
+        assert_eq!(resolved, override_path);
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

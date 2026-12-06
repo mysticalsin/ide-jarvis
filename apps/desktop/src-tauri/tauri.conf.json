@@ -24,6 +24,9 @@
       "icons/128x128.png",
       "icons/icon.png"
     ],
-    "externalBin": ["binaries/jarvisd"]
+    "externalBin": ["binaries/jarvisd"],
+    "macOS": {
+      "minimumSystemVersion": "12.0"
+    }
   }
 }
