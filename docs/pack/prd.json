@@ -1,0 +1,366 @@
+{
+  "project": "Jarvis",
+  "branchName": "jarvis/stage-1-foundation",
+  "description": "Stage 1 foundation slice: event log, daemon, worktrees, PTYs, T4 sidecar, Claude Code + Codex, live board with gates, review and merge approval",
+  "userStories": [
+    {
+      "id": "US-001",
+      "title": "Freeze the event contract",
+      "description": "As a Jarvis developer I want one event schema shared by all subsystems so that every view is a projection of the same log.",
+      "acceptanceCriteria": [
+        "`crates/jarvis-events` defines `Envelope`, `Correlation`, `EventKind` as in EVENT_CONTRACT.md (exists in scaffold)",
+        "Given a JSONL file with one malformed line on line 2, When `parse_jsonl` runs, Then it returns an error starting with \"line 2\"",
+        "A JSON Schema file is generated to `schema/events.schema.json` from the Rust types and committed",
+        "Quality gate passes"
+      ],
+      "priority": 1,
+      "passes": false,
+      "notes": "Scaffold implements the types and state machine; schema generation still to do"
+    },
+    {
+      "id": "US-002",
+      "title": "Enforce board lane rules",
+      "description": "As a fleet operator I want cards to move only on valid events so that the board never shows unearned progress.",
+      "acceptanceCriteria": [
+        "`crates/jarvis-board` implements the lane table in research/BOARD_LANDSCAPE.md (exists in scaffold)",
+        "Given a review verdict from the author's model family, When applied, Then the result is `Rejection::SameFamilyReview` and the card stays In review",
+        "Given a card in Ready to merge with no CI result, When `merge_approved` arrives, Then the result is `Rejection::CiNotGreen`",
+        "Given fewer than 5 completed visits per lane, When ETA is requested, Then it returns `None`",
+        "Given `factory/machines.json` exported from the factory, When `every_card_state_in_the_factory_has_a_lane` runs, Then all ROADMAP, EXECUTION, AUTOPILOT, SHIP and PROPOSAL states map to a lane (exists in scaffold)",
+        "Quality gate passes"
+      ],
+      "priority": 2,
+      "passes": false,
+      "notes": "Implemented and tested in scaffold/crates/jarvis-board; Vera review pending"
+    },
+    {
+      "id": "US-003",
+      "title": "Persist events in an append-only log",
+      "description": "As a fleet operator I want events stored durably so that a daemon restart loses nothing.",
+      "acceptanceCriteria": [
+        "New crate `jarvis-store` writes events to SQLite table `events(id TEXT PK, org_id, project_id, card_id, seq INTEGER, ts_ms INTEGER, kind TEXT, body JSON)` with a unique index on `(card_id, seq)`",
+        "Given an event with an existing `(card_id, seq)`, When inserted, Then the insert fails with a duplicate error and the stored event is unchanged",
+        "Given 10,000 events written then the process killed with SIGKILL, When reopened, Then all committed events read back in seq order",
+        "There is no update or delete API on the events table",
+        "Quality gate passes"
+      ],
+      "priority": 3,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-004",
+      "title": "Start the daemon with health and version endpoints",
+      "description": "As a client developer I want `jarvisd` reachable on localhost so that the UI has one backend.",
+      "acceptanceCriteria": [
+        "New binary crate `jarvisd` (Tokio + Axum) binds `127.0.0.1:7341` by default; `--port` overrides",
+        "Given the daemon is running, When `GET /v1/health` is called, Then it returns 200 with `{\"status\":\"ok\",\"version\":\"<crate version>\"}`",
+        "Given the port is taken, When the daemon starts, Then it exits with code 2 and prints `port 7341 in use`",
+        "Quality gate passes"
+      ],
+      "priority": 4,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-005",
+      "title": "Accept and stream events over the API",
+      "description": "As a subsystem I want to post events and subscribe to them so that the board updates live.",
+      "acceptanceCriteria": [
+        "`POST /v1/events` validates against the schema, stores via `jarvis-store`, applies to the board, returns 201 or 409 with the `Rejection`",
+        "`GET /v1/events/stream` (WebSocket) pushes each stored event and each rejection to subscribers",
+        "Given a subscriber connected, When an event is posted, Then the subscriber receives it within 250 ms (measured in an integration test, 100 events, p95)",
+        "Given an event for `org_id` B posted with an org-A token, When processed, Then it returns 404",
+        "Quality gate passes"
+      ],
+      "priority": 5,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-006",
+      "title": "Serve the board projection",
+      "description": "As a client I want the current board as JSON so that I can render lanes.",
+      "acceptanceCriteria": [
+        "`GET /v1/projects/{id}/board` returns lanes in the order of FR-3.1 with cards and ETA fields",
+        "Given the daemon restarts, When the board is requested, Then it equals the board before restart (rebuilt from the event log)",
+        "Given the sample log `scaffold/examples/events.jsonl` imported, When the board is requested, Then `pty-pool` is in `needs_you` and one rejection `SameFamilyReview` is listed",
+        "Quality gate passes"
+      ],
+      "priority": 6,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-007",
+      "title": "Create a git worktree per card",
+      "description": "As a fleet operator I want every card to get its own worktree and branch so that agents never overwrite each other.",
+      "acceptanceCriteria": [
+        "New crate `jarvis-workspace` with trait `WorkspaceProvider { ensure, stop, reset, destroy, list }` (OpenBot supervisor shape) and a `WorktreeProvider` implementation",
+        "Given card `c42` with slug `fix-login` on repo R at base commit B, When `ensure` runs, Then a worktree exists at `<data>/worktrees/R/c42` on branch `jarvis/c42-fix-login` whose parent commit is B",
+        "Given `ensure` runs twice, Then the second call returns the same workspace without error",
+        "Given the branch name already exists on the remote, When `ensure` runs, Then it appends `-2` and records the final name",
+        "Quality gate passes"
+      ],
+      "priority": 7,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-008",
+      "title": "Own PTY sessions in the daemon",
+      "description": "As a fleet operator I want terminals to live in the daemon so that they survive closing the UI.",
+      "acceptanceCriteria": [
+        "New crate `jarvis-pty` spawns a PTY in a given cwd with given env, exposes resize, write and an output stream; sessions keyed by id",
+        "`GET /v1/terminals/{id}/attach` (WebSocket) streams output and accepts input",
+        "Given a session running `yes | head -c 50000000`, When attached, Then all 50 MB arrive and the daemon stays under 300 MB RSS",
+        "Given the client disconnects and reconnects, When reattached, Then the last 10,000 lines of scrollback are replayed",
+        "Quality gate passes"
+      ],
+      "priority": 8,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-009",
+      "title": "Detect a terminal waiting for input",
+      "description": "As a fleet operator I want stalled prompts flagged so that I see them without watching terminals.",
+      "acceptanceCriteria": [
+        "Given output ending with a line matching `(?i)(\\[y/n\\]|\\(y/n\\)|password:|continue\\?|press enter)`, When 500 ms pass with no new output, Then the session emits `agent_needs_input` with that line as reason (agent-owned sessions only)",
+        "Given a human-owned session, When the same output appears, Then only a UI flag is set and no board event is emitted",
+        "Given new output after the flag, Then the flag clears and `agent_resumed` is emitted for agent-owned sessions",
+        "Quality gate passes"
+      ],
+      "priority": 9,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-010",
+      "title": "Run T4's provider layer as a sidecar",
+      "description": "As a Jarvis developer I want T4's agent providers reachable from `jarvisd` so that Claude Code and Codex work on day one.",
+      "acceptanceCriteria": [
+        "The T4 server runs as a child process of `jarvisd`, started and supervised by it, with its home in `<data>/t4`",
+        "A bridge maps T4 session events to Jarvis events: start \u2192 `agent_started`, approval request \u2192 `agent_needs_input`, turn complete \u2192 `agent_finished`, process exit \u2260 0 \u2192 `blocked`",
+        "Given the sidecar crashes, When `jarvisd` detects it, Then it restarts it within 5 s and emits `blocked` on affected cards",
+        "Integration test with a fake provider script covers each mapping",
+        "Quality gate passes"
+      ],
+      "priority": 10,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-011",
+      "title": "Start Claude Code on a card",
+      "description": "As a fleet operator I want to start Claude Code on a Ready card so that it works in that card's worktree.",
+      "acceptanceCriteria": [
+        "`POST /v1/cards/{id}/start {agent_id}` ensures the worktree (US-007), opens a PTY (US-008) and starts Claude Code through the sidecar (US-010)",
+        "Given a card not in Ready, When start is called, Then it returns 409 with the current lane",
+        "Given Claude Code is not installed or not logged in, When start is called, Then it returns 424 with `claude code not available: <reason>` and the card stays Ready",
+        "Manual check recorded in the PR: a real Claude Code session edits a file in the worktree",
+        "Quality gate passes"
+      ],
+      "priority": 11,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-012",
+      "title": "Start Codex on a card",
+      "description": "As a fleet operator I want a second agent family so that two-family review is possible.",
+      "acceptanceCriteria": [
+        "Same contract as US-011 for Codex CLI, with family `open_ai`",
+        "Given both agents started on two cards, Then both stream output concurrently and the board shows both in Working",
+        "Quality gate passes"
+      ],
+      "priority": 12,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-013",
+      "title": "Board mode renders live lanes",
+      "description": "As a fleet operator I want the board in the app so that I see the whole fleet.",
+      "acceptanceCriteria": [
+        "New route `/board` in the web client renders 12 lanes from `/v1/projects/{id}/board` and updates from the event stream",
+        "Card shows title, agent, model family, branch, time in lane, last message, gate failures, ETA or \"not enough history\"",
+        "Given a posted `agent_needs_input`, When it arrives, Then the card moves to Needs you within 1 s and the lane is sorted longest wait first",
+        "`pnpm typecheck && pnpm test` pass",
+        "Verify in the browser: replay `examples/events.jsonl` and compare with `jarvisctl board` output line by line"
+      ],
+      "priority": 13,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-014",
+      "title": "Answer a Needs-you card from the board",
+      "description": "As a fleet operator I want to approve or reply inline so that I never hunt for the right terminal.",
+      "acceptanceCriteria": [
+        "Needs-you cards show the request text and Approve, Deny, Reply buttons",
+        "Given Approve, When clicked, Then the approval is sent to the agent through the sidecar and `agent_resumed` is emitted",
+        "Given the agent already exited, When Approve is clicked, Then the UI shows `agent no longer running` and no event is emitted",
+        "`pnpm typecheck && pnpm test` pass",
+        "Verify in the browser: approve a real Claude Code permission prompt and see the card return to its previous lane"
+      ],
+      "priority": 14,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-015",
+      "title": "Show rejected events",
+      "description": "As a tech lead I want to see what the board refused so that rule breaks are visible.",
+      "acceptanceCriteria": [
+        "An \"Audit\" drawer lists rejections with time, card, event type and reason",
+        "Given a same-family review posted, Then it appears in the drawer within 1 s",
+        "`pnpm typecheck && pnpm test` pass",
+        "Verify in the browser: drawer shows the sample log's `SameFamilyReview`"
+      ],
+      "priority": 15,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-016",
+      "title": "Card inspector with live terminal and diff",
+      "description": "As a fleet operator I want one place for a card's details so that I can step in fast.",
+      "acceptanceCriteria": [
+        "Clicking a card opens the inspector with tabs: Terminal (xterm.js attached to the card's PTY), Diff (worktree vs base commit), Timeline (events)",
+        "Given a card with no workspace yet, Then Terminal and Diff tabs show \"no workspace yet\"",
+        "`pnpm typecheck && pnpm test` pass",
+        "Verify in the browser: type in the inspector terminal and see it echo; diff updates after the agent writes a file"
+      ],
+      "priority": 16,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-017",
+      "title": "Capture ideas and approve specs",
+      "description": "As a fleet operator I want to add ideas and turn them into specs so that the backlog lives on the same board.",
+      "acceptanceCriteria": [
+        "\"New idea\" (N key) creates `idea_captured`; ideas can be edited and dropped",
+        "\"Approve spec\" requires a spec file path under `openspec/changes/` or `specs/` (Spec Kit) and a size S, M or L; emits `spec_approved`",
+        "Given a spec path that does not exist in the repo, When approving, Then the UI shows `spec file not found` and no event is emitted",
+        "`pnpm typecheck && pnpm test` pass",
+        "Verify in the browser: idea \u2192 spec \u2192 Ready \u2192 start Claude Code, all from the board"
+      ],
+      "priority": 17,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-018",
+      "title": "Run gates from gates.json",
+      "description": "As a tech lead I want the factory's gates run on finish so that \"done\" means checked.",
+      "acceptanceCriteria": [
+        "When `agent_finished` is posted, `jarvisd` runs each `commands[]` entry from the repo's `gates.json` in the worktree and emits `gate_result` with exit status and an evidence path holding stdout and stderr",
+        "Advisory gates (`\"advisory\": true`) emit results but never fail the card",
+        "Given a gate command missing on the machine, Then `gate_result` is failed with evidence `command not found: <argv0>` and the gate's `install` hint",
+        "Given a repo without `gates.json`, Then the card shows \"no gates configured\" and stays In review",
+        "Quality gate passes"
+      ],
+      "priority": 18,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-019",
+      "title": "Record a cross-family review",
+      "description": "As a tech lead I want the second agent to review the first agent's head SHA so that the two-family law holds.",
+      "acceptanceCriteria": [
+        "\"Request review\" on an In-review card starts a reviewer agent of a different family on a read-only checkout of the head SHA, with the factory's review prompt",
+        "The reviewer's verdict posts `review_verdict` with its family and the SHA",
+        "Given no agent of another family is registered, Then the button is disabled with tooltip `no reviewer from another model family`",
+        "Quality gate passes; Verify in the browser: Codex reviews a Claude Code card and it moves to QA"
+      ],
+      "priority": 19,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-020",
+      "title": "Approve and record a merge",
+      "description": "As a fleet operator I want merges to need my click and green CI so that nothing ships unseen.",
+      "acceptanceCriteria": [
+        "Ready-to-merge cards show \"Approve merge\" only when CI is green; clicking posts `merge_approved {by}`",
+        "Merge executes via the GitHub API (squash by default) and posts `merged {sha}`",
+        "Given branch protection rejects the merge, Then the card shows the GitHub error and stays in Ready to merge",
+        "Quality gate passes; Verify in the browser: merge a real test PR on a sandbox repo"
+      ],
+      "priority": 20,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-021",
+      "title": "Estimate ETA in the UI",
+      "description": "As a fleet operator I want honest ETAs so that I can plan my day.",
+      "acceptanceCriteria": [
+        "Cards in Working, In review and QA show p50 and p80 from `Estimator`, or \"not enough history\"",
+        "Tooltip states the sample count and that waiting-on-you time is excluded",
+        "`pnpm typecheck && pnpm test` pass; Verify in the browser with the sample log"
+      ],
+      "priority": 21,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-022",
+      "title": "Desktop shell",
+      "description": "As a fleet operator I want a Mac app so that Jarvis feels native.",
+      "acceptanceCriteria": [
+        "Tauri 2 app bundles the web client and starts `jarvisd` if it is not running",
+        "Given `jarvisd` is already running (started by another client), Then the app connects to it instead of starting a second one",
+        "Cold start to interactive measured and recorded in the PR (target < 1.5 s)",
+        "Rebranded: no upstream-editor names or logos anywhere (grep check in CI)"
+      ],
+      "priority": 22,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-023",
+      "title": "Stage 1 gate run",
+      "description": "As a fleet operator I want proof the slice works so that Stage 2 starts on solid ground.",
+      "acceptanceCriteria": [
+        "Recorded run (screen capture plus event log) of: create project, connect a repo, two ideas to specs, Claude Code on one card and Codex on the other in separate worktrees, a permission prompt answered from the board, gates run, cross-family review, merge approved",
+        "Event log replays to the same final board through `jarvisctl board`",
+        "KNOWN_ISSUES.md lists every failure seen during the run"
+      ],
+      "priority": 23,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-024",
+      "title": "Pick the editor component by benchmark",
+      "description": "As a Jarvis developer I want the editor chosen on numbers so that the choice is not taste.",
+      "acceptanceCriteria": [
+        "Benchmark CodeMirror 6 and Monaco in the client: open a 50k-line file, type 1,000 characters, measure keystroke-to-paint p95 and memory",
+        "Decision recorded as an ADR with the numbers",
+        "Typecheck passes"
+      ],
+      "priority": 24,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-025",
+      "title": "Read factory tickets as board cards",
+      "description": "As a fleet operator I want my existing `RM-*.md` tickets on the board so that the factory and Jarvis show the same work.",
+      "acceptanceCriteria": [
+        "A ticket adapter calls the factory's `apps.roadmap_items()` through the Python sidecar and emits `idea_captured` for each new ticket and one event per new log line, with the card id equal to the RM id",
+        "Status changes made in Jarvis go through `apps.roadmap_update` with the ticket's version token; Jarvis never writes ticket files directly",
+        "Given a stale version token, When Jarvis writes, Then the write is refused, the card shows \"changed elsewhere, reload\" and no event is emitted",
+        "Given the factory checkout is missing, Then the board shows \"factory not connected\" and keeps Jarvis-native cards working",
+        "Quality gate passes"
+      ],
+      "priority": 25,
+      "passes": false,
+      "notes": ""
+    }
+  ]
+}

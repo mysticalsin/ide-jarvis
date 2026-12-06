@@ -1,0 +1,13 @@
+name: branding
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  no-upstream-editor-brand:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reject upstream editor names and logos
+        run: python3 scripts/check_branding.py

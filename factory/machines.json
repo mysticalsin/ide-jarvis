@@ -1,0 +1,1531 @@
+{
+ "source": "mysticalsin/software-factory@1eb2060 code/machines.py + code/harness/machines.py",
+ "machines": {
+  "AUTOPILOT": {
+   "states": [
+    "picked",
+    "claimed",
+    "worktree",
+    "lane",
+    "design",
+    "packet-check",
+    "awaiting-approval",
+    "research",
+    "plan",
+    "plan-check",
+    "debate",
+    "execute",
+    "verify",
+    "qa",
+    "qa-check",
+    "review-check",
+    "review",
+    "failed",
+    "parked",
+    "qa-blocked"
+   ],
+   "initial": "picked",
+   "terminal": [
+    "review",
+    "failed",
+    "parked",
+    "qa-blocked"
+   ],
+   "transitions": [
+    {
+     "src": "picked",
+     "dst": "claimed",
+     "event": "claim",
+     "source": "autopilot_pick.py:pick:179; autopilot.py:work:188"
+    },
+    {
+     "src": "awaiting-approval",
+     "dst": "claimed",
+     "event": "resume_pass",
+     "source": "autopilot_pick.py:_housekeeping:232; autopilot.py:work:187"
+    },
+    {
+     "src": "awaiting-approval",
+     "dst": "awaiting-approval",
+     "event": "still_waiting",
+     "source": "autopilot_pick.py:_housekeeping:235"
+    },
+    {
+     "src": "claimed",
+     "dst": "worktree",
+     "event": "worktree_add",
+     "source": "autopilot.py:work:195"
+    },
+    {
+     "src": "claimed",
+     "dst": "failed",
+     "event": "worktree_add_failed",
+     "source": "autopilot.py:work:197"
+    },
+    {
+     "src": "worktree",
+     "dst": "lane",
+     "event": "drive",
+     "source": "autopilot.py:work:202"
+    },
+    {
+     "src": "lane",
+     "dst": "research",
+     "event": "auto",
+     "source": "pilot.py:_lane:181"
+    },
+    {
+     "src": "lane",
+     "dst": "design",
+     "event": "packet",
+     "source": "pilot.py:_lane:180"
+    },
+    {
+     "src": "lane",
+     "dst": "awaiting-approval",
+     "event": "resume",
+     "source": "pilot.py:_lane:180"
+    },
+    {
+     "src": "lane",
+     "dst": "parked",
+     "event": "tony",
+     "source": "pilot.py:_lane:177"
+    },
+    {
+     "src": "design",
+     "dst": "packet-check",
+     "event": "designed",
+     "source": "pilot.py:_design:189"
+    },
+    {
+     "src": "packet-check",
+     "dst": "awaiting-approval",
+     "event": "pass",
+     "source": "pilot.py:_packet_check:196; pilot.py:_on:160"
+    },
+    {
+     "src": "packet-check",
+     "dst": "design",
+     "event": "fail",
+     "source": "pilot.py:_packet_check:196; pilot.py:_on:168"
+    },
+    {
+     "src": "packet-check",
+     "dst": "failed",
+     "event": "exhausted",
+     "source": "pilot.py:_on:167"
+    },
+    {
+     "src": "packet-check",
+     "dst": "parked",
+     "event": "needs_tony",
+     "source": "pilot.py:_on:163"
+    },
+    {
+     "src": "awaiting-approval",
+     "dst": "research",
+     "event": "pick",
+     "source": "pilot.py:_awaiting:202"
+    },
+    {
+     "src": "awaiting-approval",
+     "dst": "failed",
+     "event": "reject",
+     "source": "pilot.py:_awaiting:205"
+    },
+    {
+     "src": "awaiting-approval",
+     "dst": "design",
+     "event": "changes",
+     "source": "pilot.py:_awaiting:211"
+    },
+    {
+     "src": "awaiting-approval",
+     "dst": "failed",
+     "event": "exhausted",
+     "source": "pilot.py:_awaiting:209"
+    },
+    {
+     "src": "research",
+     "dst": "plan",
+     "event": "done",
+     "source": "pilot.py:_research:217; pilot_phases.py:_research:168"
+    },
+    {
+     "src": "plan",
+     "dst": "plan-check",
+     "event": "planned",
+     "source": "pilot.py:_plan:229; pilot_phases.py:_plan:176"
+    },
+    {
+     "src": "plan-check",
+     "dst": "execute",
+     "event": "low_risk",
+     "source": "pilot.py:_plan_check:235; autopilot.py:plan_check:171"
+    },
+    {
+     "src": "plan-check",
+     "dst": "debate",
+     "event": "high_risk",
+     "source": "pilot.py:_plan_check:235; autopilot.py:plan_check:171"
+    },
+    {
+     "src": "plan-check",
+     "dst": "plan",
+     "event": "fail",
+     "source": "pilot.py:_plan_check:236; autopilot.py:plan_check:163"
+    },
+    {
+     "src": "plan-check",
+     "dst": "failed",
+     "event": "exhausted",
+     "source": "pilot.py:_on:167"
+    },
+    {
+     "src": "plan-check",
+     "dst": "parked",
+     "event": "needs_tony",
+     "source": "autopilot.py:plan_check:161"
+    },
+    {
+     "src": "debate",
+     "dst": "execute",
+     "event": "agree",
+     "source": "pilot.py:_debate:247; pilot_phases.py:_execute:212"
+    },
+    {
+     "src": "debate",
+     "dst": "plan",
+     "event": "objection",
+     "source": "pilot.py:_debate:252"
+    },
+    {
+     "src": "debate",
+     "dst": "failed",
+     "event": "exhausted",
+     "source": "pilot.py:_debate:250; autopilot.py:finish:210"
+    },
+    {
+     "src": "execute",
+     "dst": "verify",
+     "event": "executed",
+     "source": "pilot.py:_execute:259; pilot_phases.py:_execute:210"
+    },
+    {
+     "src": "verify",
+     "dst": "qa",
+     "event": "pass",
+     "source": "pilot.py:_verify:264; pilot_phases.py:verify:299"
+    },
+    {
+     "src": "verify",
+     "dst": "execute",
+     "event": "fail",
+     "source": "pilot.py:_verify:264; pilot.py:_on:168"
+    },
+    {
+     "src": "verify",
+     "dst": "failed",
+     "event": "exhausted",
+     "source": "pilot.py:_on:167"
+    },
+    {
+     "src": "verify",
+     "dst": "parked",
+     "event": "needs_tony",
+     "source": "pilot.py:_on:163"
+    },
+    {
+     "src": "qa",
+     "dst": "qa-check",
+     "event": "qa_done",
+     "source": "pilot.py:_qa:269"
+    },
+    {
+     "src": "qa-check",
+     "dst": "review-check",
+     "event": "pass",
+     "source": "pilot.py:_qa_check:278; pilot_phases.py:verify:301"
+    },
+    {
+     "src": "qa-check",
+     "dst": "execute",
+     "event": "fail",
+     "source": "pilot.py:_qa_check:278; pilot.py:_on:168"
+    },
+    {
+     "src": "qa-check",
+     "dst": "failed",
+     "event": "exhausted",
+     "source": "pilot.py:_on:167"
+    },
+    {
+     "src": "qa-check",
+     "dst": "qa-blocked",
+     "event": "not_run",
+     "source": "pilot.py:_qa_check:276; autopilot.py:finish:225"
+    },
+    {
+     "src": "qa-check",
+     "dst": "parked",
+     "event": "needs_tony",
+     "source": "pilot.py:_on:163"
+    },
+    {
+     "src": "review-check",
+     "dst": "review",
+     "event": "pass",
+     "source": "pilot.py:_review_check:283; autopilot.py:finish:218"
+    },
+    {
+     "src": "review-check",
+     "dst": "execute",
+     "event": "fail",
+     "source": "pilot.py:_review_check:283; pilot.py:_on:168"
+    },
+    {
+     "src": "review-check",
+     "dst": "failed",
+     "event": "exhausted",
+     "source": "pilot.py:_on:167"
+    },
+    {
+     "src": "review-check",
+     "dst": "parked",
+     "event": "needs_tony",
+     "source": "pilot.py:_on:163"
+    },
+    {
+     "src": "claimed",
+     "dst": "failed",
+     "event": "crash",
+     "source": "autopilot.py:_run:313"
+    },
+    {
+     "src": "worktree",
+     "dst": "failed",
+     "event": "crash",
+     "source": "autopilot.py:_run:313"
+    },
+    {
+     "src": "lane",
+     "dst": "failed",
+     "event": "crash",
+     "source": "autopilot.py:_run:313"
+    },
+    {
+     "src": "design",
+     "dst": "failed",
+     "event": "crash",
+     "source": "autopilot.py:_run:313"
+    },
+    {
+     "src": "packet-check",
+     "dst": "failed",
+     "event": "crash",
+     "source": "autopilot.py:_run:313"
+    },
+    {
+     "src": "research",
+     "dst": "failed",
+     "event": "crash",
+     "source": "autopilot.py:_run:313"
+    },
+    {
+     "src": "plan",
+     "dst": "failed",
+     "event": "crash",
+     "source": "autopilot.py:_run:313"
+    },
+    {
+     "src": "plan-check",
+     "dst": "failed",
+     "event": "crash",
+     "source": "autopilot.py:_run:313"
+    },
+    {
+     "src": "debate",
+     "dst": "failed",
+     "event": "crash",
+     "source": "autopilot.py:_run:313"
+    },
+    {
+     "src": "execute",
+     "dst": "failed",
+     "event": "crash",
+     "source": "autopilot.py:_run:313"
+    },
+    {
+     "src": "verify",
+     "dst": "failed",
+     "event": "crash",
+     "source": "autopilot.py:_run:313"
+    },
+    {
+     "src": "qa",
+     "dst": "failed",
+     "event": "crash",
+     "source": "autopilot.py:_run:313"
+    },
+    {
+     "src": "qa-check",
+     "dst": "failed",
+     "event": "crash",
+     "source": "autopilot.py:_run:313"
+    },
+    {
+     "src": "review-check",
+     "dst": "failed",
+     "event": "crash",
+     "source": "autopilot.py:_run:313"
+    }
+   ],
+   "invariants": [
+    "only a code verdict moves the ticket forward: verify, qa-check and review-check read pilot_verify, never model text (pilot.py:_verify:264)",
+    "review is written only from drive's review state (autopilot.py:finish:218)",
+    "one autopilot ticket in flight per app; a ticket waiting for Tony's go does not hold its app (autopilot_pick.py:is_busy:108)",
+    "never pushes, never touches main; checked after the fact by comparing HEAD (autopilot.py:_run:320)",
+    "headless builds load user settings only with every hook disabled, so no Stop hook runs a test command (autopilot.py:SANDBOX:54)"
+   ]
+  },
+  "CONTEXT": {
+   "states": [
+    "working",
+    "compacting",
+    "checkpointed",
+    "checkpoint-failed",
+    "recovering",
+    "rebuilding",
+    "resumed"
+   ],
+   "initial": "working",
+   "terminal": [],
+   "transitions": [
+    {
+     "src": "working",
+     "dst": "compacting",
+     "event": "pre_compact",
+     "source": "context.py:pre_compact:754"
+    },
+    {
+     "src": "compacting",
+     "dst": "checkpointed",
+     "event": "checkpoint_saved",
+     "source": "context.py:pre_compact:754"
+    },
+    {
+     "src": "compacting",
+     "dst": "checkpoint-failed",
+     "event": "checkpoint_failed",
+     "source": "context.py:_fail:705"
+    },
+    {
+     "src": "checkpointed",
+     "dst": "recovering",
+     "event": "session_start_compact",
+     "source": "context.py:compact_recovery:817; relay_hook.py:session_start:288"
+    },
+    {
+     "src": "checkpoint-failed",
+     "dst": "recovering",
+     "event": "session_start_compact",
+     "source": "context.py:compact_recovery:817"
+    },
+    {
+     "src": "recovering",
+     "dst": "resumed",
+     "event": "reconcile:resumable",
+     "source": "context.py:reconcile:452"
+    },
+    {
+     "src": "recovering",
+     "dst": "resumed",
+     "event": "reconcile:moved-ahead",
+     "source": "context.py:reconcile:452"
+    },
+    {
+     "src": "recovering",
+     "dst": "resumed",
+     "event": "reconcile:diverged",
+     "source": "context.py:reconcile:452"
+    },
+    {
+     "src": "recovering",
+     "dst": "resumed",
+     "event": "reconcile:branch-changed",
+     "source": "context.py:reconcile:452"
+    },
+    {
+     "src": "recovering",
+     "dst": "resumed",
+     "event": "reconcile:worktree-changed",
+     "source": "context.py:reconcile:452"
+    },
+    {
+     "src": "recovering",
+     "dst": "rebuilding",
+     "event": "reconcile:no-checkpoint",
+     "source": "context.py:reconcile:452"
+    },
+    {
+     "src": "recovering",
+     "dst": "rebuilding",
+     "event": "reconcile:corrupt",
+     "source": "context.py:reconcile:452"
+    },
+    {
+     "src": "recovering",
+     "dst": "rebuilding",
+     "event": "reconcile:stale",
+     "source": "context.py:reconcile:452"
+    },
+    {
+     "src": "resumed",
+     "dst": "working",
+     "event": "continue",
+     "source": "context.py:recovery_text:488"
+    },
+    {
+     "src": "rebuilding",
+     "dst": "working",
+     "event": "rebuilt",
+     "source": "context.py:recovery_text:488"
+    },
+    {
+     "src": "checkpointed",
+     "dst": "working",
+     "event": "compaction_without_recovery",
+     "source": "context.py:compact_recovery:817"
+    },
+    {
+     "src": "checkpoint-failed",
+     "dst": "working",
+     "event": "compaction_without_recovery",
+     "source": "context.py:compact_recovery:817"
+    }
+   ],
+   "invariants": [
+    "the hooks never block compaction: pre_compact and post_compact always return 0 (context.py:pre_compact:754)",
+    "a checkpoint failure is never silent: status.json, stderr and the preserve text carry it (context.py:_fail:705)",
+    "a corrupt checkpoint never replaces a good .prev (context.py:save:305)",
+    "nothing is invented: unknown fields are listed in missing (context.py:build_checkpoint:105)"
+   ]
+  },
+  "EXECUTION": {
+   "states": [
+    "research",
+    "plan",
+    "challenge",
+    "execute",
+    "validate",
+    "qa",
+    "qa-blocked",
+    "review-ready",
+    "returned-ready"
+   ],
+   "initial": "research",
+   "terminal": [
+    "review-ready",
+    "returned-ready"
+   ],
+   "transitions": [
+    {
+     "src": "research",
+     "dst": "plan",
+     "event": "process_log:plan",
+     "source": "process.py:check_assignment:146; process.py:check_gate:364"
+    },
+    {
+     "src": "plan",
+     "dst": "challenge",
+     "event": "process_log:challenge",
+     "source": "process.py:check_gate:346; process.py:challenge_required:319"
+    },
+    {
+     "src": "plan",
+     "dst": "execute",
+     "event": "process_log:execute",
+     "source": "process.py:check_gate:346; autopilot.py:plan_check:171"
+    },
+    {
+     "src": "challenge",
+     "dst": "execute",
+     "event": "debate_agreed",
+     "source": "process.py:check_gate:370; pilot_phases.py:_execute:212"
+    },
+    {
+     "src": "challenge",
+     "dst": "plan",
+     "event": "debate_objection",
+     "source": "pilot.py:_debate:252"
+    },
+    {
+     "src": "challenge",
+     "dst": "returned-ready",
+     "event": "debate_failed",
+     "source": "autopilot.py:finish:210"
+    },
+    {
+     "src": "execute",
+     "dst": "validate",
+     "event": "process_log:validate",
+     "source": "process.py:check_gate:366"
+    },
+    {
+     "src": "execute",
+     "dst": "execute",
+     "event": "unblock",
+     "source": "pilot_phases.py:_escalate:207"
+    },
+    {
+     "src": "validate",
+     "dst": "qa",
+     "event": "process_log:qa",
+     "source": "process.py:check_gate:368; process.py:check_gate:372; pilot_phases.py:verify:299"
+    },
+    {
+     "src": "validate",
+     "dst": "execute",
+     "event": "validator_fail",
+     "source": "pilot.py:_verify:264"
+    },
+    {
+     "src": "validate",
+     "dst": "returned-ready",
+     "event": "validator_fail_3",
+     "source": "pilot.py:_on:167"
+    },
+    {
+     "src": "qa",
+     "dst": "review-ready",
+     "event": "qa_pass",
+     "source": "process.py:check_gate:374; autopilot.py:finish:218"
+    },
+    {
+     "src": "qa",
+     "dst": "execute",
+     "event": "qa_fail",
+     "source": "pilot.py:_qa_check:278"
+    },
+    {
+     "src": "qa",
+     "dst": "returned-ready",
+     "event": "qa_fail_3",
+     "source": "pilot.py:_on:167"
+    },
+    {
+     "src": "qa",
+     "dst": "qa-blocked",
+     "event": "qa_blocked",
+     "source": "autopilot.py:finish:225"
+    },
+    {
+     "src": "qa-blocked",
+     "dst": "qa",
+     "event": "interactive_qa",
+     "source": "autopilot.py:finish:225"
+    },
+    {
+     "src": "research",
+     "dst": "returned-ready",
+     "event": "research_error",
+     "source": "pilot.py:_drive:321"
+    },
+    {
+     "src": "plan",
+     "dst": "returned-ready",
+     "event": "plan_error",
+     "source": "pilot.py:_drive:321; autopilot.py:plan_check:161"
+    },
+    {
+     "src": "execute",
+     "dst": "returned-ready",
+     "event": "execute_error",
+     "source": "pilot.py:_drive:321"
+    }
+   ],
+   "invariants": [
+    "challenge is required only when challenge_required(ticket); a logged challenge must still end CONSENSUS: AGREED",
+    "the plan comes from a frontier-tier model (process.py:check_gate:364)",
+    "validate and qa models differ from the execute model by string (RM-0051 owns the family check)",
+    "the last qa line must carry QA: PASS and no FAIL or BLOCKED token"
+   ]
+  },
+  "PROPOSAL": {
+   "states": [
+    "pending",
+    "approved",
+    "held",
+    "rejected",
+    "retired"
+   ],
+   "initial": "pending",
+   "terminal": [
+    "rejected",
+    "retired"
+   ],
+   "transitions": [
+    {
+     "src": "pending",
+     "dst": "approved",
+     "event": "factory_decide:approve",
+     "source": "factory.py:factory_decide:768"
+    },
+    {
+     "src": "pending",
+     "dst": "rejected",
+     "event": "factory_decide:reject",
+     "source": "factory.py:factory_decide:774"
+    },
+    {
+     "src": "approved",
+     "dst": "retired",
+     "event": "factory_decide:retire",
+     "source": "factory.py:factory_decide:764"
+    },
+    {
+     "src": "approved",
+     "dst": "approved",
+     "event": "factory_decide:approve",
+     "source": "factory.py:factory_decide:766"
+    },
+    {
+     "src": "approved",
+     "dst": "held",
+     "event": "skill_file_changed",
+     "source": "factory.py:stage_skills:332"
+    },
+    {
+     "src": "held",
+     "dst": "approved",
+     "event": "skill_file_restored",
+     "source": "factory.py:stage_skills:332"
+    },
+    {
+     "src": "held",
+     "dst": "approved",
+     "event": "factory_decide:approve",
+     "source": "factory.py:factory_decide:773"
+    },
+    {
+     "src": "held",
+     "dst": "retired",
+     "event": "factory_decide:retire",
+     "source": "factory.py:factory_decide:764"
+    }
+   ],
+   "invariants": [
+    "only Tony decides (the function takes no actor; it is not offered over MCP, factory.py:factory_decide:753)",
+    "an approved rule can be retired but never rejected (factory.py:factory_decide:766)",
+    "rejected and retired are final"
+   ]
+  },
+  "REFRESH_LOCK": {
+   "states": [
+    "free",
+    "held",
+    "stale"
+   ],
+   "initial": "free",
+   "terminal": [],
+   "transitions": [
+    {
+     "src": "free",
+     "dst": "held",
+     "event": "spawn_once",
+     "source": "factory.py:spawn_once:1127"
+    },
+    {
+     "src": "free",
+     "dst": "free",
+     "event": "spawn_once_popen_error",
+     "source": "factory.py:spawn_once:1137"
+    },
+    {
+     "src": "held",
+     "dst": "held",
+     "event": "spawn_once_refused",
+     "source": "factory.py:spawn_once:1121"
+    },
+    {
+     "src": "held",
+     "dst": "free",
+     "event": "child_exit",
+     "source": "factory.py:release_spawn_lock:1094; relay_hook.py:project_refresh:252"
+    },
+    {
+     "src": "held",
+     "dst": "stale",
+     "event": "age_over_120s",
+     "source": "factory.py:spawn_once:1121"
+    },
+    {
+     "src": "stale",
+     "dst": "held",
+     "event": "spawn_once_replace",
+     "source": "factory.py:spawn_once:1123"
+    },
+    {
+     "src": "stale",
+     "dst": "free",
+     "event": "child_exit",
+     "source": "factory.py:release_spawn_lock:1094"
+    }
+   ],
+   "invariants": [
+    "callers never wait for the child (factory.py:spawn_once:1112)",
+    "a lock older than 120 s is stale (factory.py:spawn_once:1121)",
+    "only the holder of the token in the lock removes it (factory.py:release_spawn_lock:1094)"
+   ]
+  },
+  "RELAY": {
+   "states": [
+    "no-checkpoint",
+    "checkpointed",
+    "baton-written"
+   ],
+   "initial": "no-checkpoint",
+   "terminal": [],
+   "transitions": [
+    {
+     "src": "no-checkpoint",
+     "dst": "checkpointed",
+     "event": "stop_hook",
+     "source": "relay_hook.py:checkpoint:54; relay_hook.py:main:324"
+    },
+    {
+     "src": "no-checkpoint",
+     "dst": "checkpointed",
+     "event": "after_file_edit",
+     "source": "relay_hook.py:checkpoint:54"
+    },
+    {
+     "src": "checkpointed",
+     "dst": "checkpointed",
+     "event": "stop_hook",
+     "source": "relay_hook.py:checkpoint:54"
+    },
+    {
+     "src": "checkpointed",
+     "dst": "checkpointed",
+     "event": "after_file_edit",
+     "source": "relay_hook.py:checkpoint:54"
+    },
+    {
+     "src": "checkpointed",
+     "dst": "checkpointed",
+     "event": "session_start",
+     "source": "relay_hook.py:session_start:288"
+    },
+    {
+     "src": "no-checkpoint",
+     "dst": "no-checkpoint",
+     "event": "session_start",
+     "source": "relay_hook.py:session_start:288"
+    },
+    {
+     "src": "no-checkpoint",
+     "dst": "baton-written",
+     "event": "relay_handoff",
+     "source": "relay_hook.py:checkpoint:54"
+    },
+    {
+     "src": "checkpointed",
+     "dst": "baton-written",
+     "event": "relay_handoff",
+     "source": "relay_hook.py:checkpoint:54"
+    },
+    {
+     "src": "baton-written",
+     "dst": "baton-written",
+     "event": "relay_handoff",
+     "source": "relay_hook.py:checkpoint:54"
+    },
+    {
+     "src": "baton-written",
+     "dst": "checkpointed",
+     "event": "stop_hook",
+     "source": "relay_hook.py:checkpoint:54"
+    },
+    {
+     "src": "baton-written",
+     "dst": "baton-written",
+     "event": "session_start",
+     "source": "relay_hook.py:session_start:288"
+    }
+   ],
+   "invariants": [
+    "every hook exits 0 and swallows its exceptions (relay_hook.py:main:324)",
+    "autopilot children set TOTO_RELAY_QUIET=1 (autopilot.py:ENV:46) and, since RM-0287, run with every hook disabled (T1): no relay hook runs inside a headless build",
+    "credentials are redacted before anything is written (relay_hook.py:redact:28)"
+   ]
+  },
+  "ROADMAP": {
+   "states": [
+    "wanted",
+    "ready",
+    "in-progress",
+    "review",
+    "done",
+    "dropped"
+   ],
+   "initial": "wanted",
+   "terminal": [],
+   "transitions": [
+    {
+     "src": "wanted",
+     "dst": "ready",
+     "event": "roadmap_update:status",
+     "source": "apps.py:roadmap_update:295; process.py:check_gate:333"
+    },
+    {
+     "src": "wanted",
+     "dst": "ready",
+     "event": "groom",
+     "source": "factory.py:groom:850"
+    },
+    {
+     "src": "ready",
+     "dst": "wanted",
+     "event": "roadmap_update:status",
+     "source": "apps.py:roadmap_update:295"
+    },
+    {
+     "src": "wanted",
+     "dst": "in-progress",
+     "event": "roadmap_update:claim",
+     "source": "apps.py:roadmap_update:290"
+    },
+    {
+     "src": "ready",
+     "dst": "in-progress",
+     "event": "roadmap_update:claim",
+     "source": "apps.py:roadmap_update:290"
+    },
+    {
+     "src": "in-progress",
+     "dst": "ready",
+     "event": "roadmap_update:status",
+     "source": "apps.py:roadmap_update:295"
+    },
+    {
+     "src": "in-progress",
+     "dst": "ready",
+     "event": "release_stalled",
+     "source": "factory.py:release_stalled:869; flow.py:stalled_claims:80"
+    },
+    {
+     "src": "in-progress",
+     "dst": "ready",
+     "event": "autopilot_fail",
+     "source": "autopilot.py:fail:235"
+    },
+    {
+     "src": "in-progress",
+     "dst": "wanted",
+     "event": "roadmap_update:status",
+     "source": "apps.py:roadmap_update:295"
+    },
+    {
+     "src": "in-progress",
+     "dst": "review",
+     "event": "roadmap_update:status",
+     "source": "apps.py:roadmap_update:290; process.py:check_gate:323"
+    },
+    {
+     "src": "in-progress",
+     "dst": "review",
+     "event": "tony_status",
+     "source": "apps.py:roadmap_update:269; process.py:check_gate:333"
+    },
+    {
+     "src": "review",
+     "dst": "done",
+     "event": "accept",
+     "source": "apps.py:roadmap_update:271; process.py:check_gate:332"
+    },
+    {
+     "src": "review",
+     "dst": "ready",
+     "event": "tony_status",
+     "source": "apps.py:roadmap_update:286"
+    },
+    {
+     "src": "review",
+     "dst": "in-progress",
+     "event": "tony_status",
+     "source": "apps.py:roadmap_update:286"
+    },
+    {
+     "src": "review",
+     "dst": "wanted",
+     "event": "tony_status",
+     "source": "apps.py:roadmap_update:286"
+    },
+    {
+     "src": "review",
+     "dst": "dropped",
+     "event": "tony_status",
+     "source": "apps.py:roadmap_update:286"
+    },
+    {
+     "src": "done",
+     "dst": "in-progress",
+     "event": "tony_status",
+     "source": "apps.py:roadmap_update:285"
+    },
+    {
+     "src": "wanted",
+     "dst": "dropped",
+     "event": "roadmap_update:status",
+     "source": "apps.py:roadmap_update:294"
+    },
+    {
+     "src": "ready",
+     "dst": "dropped",
+     "event": "roadmap_update:status",
+     "source": "apps.py:roadmap_update:294"
+    },
+    {
+     "src": "in-progress",
+     "dst": "dropped",
+     "event": "roadmap_update:status",
+     "source": "apps.py:roadmap_update:294"
+    },
+    {
+     "src": "dropped",
+     "dst": "wanted",
+     "event": "roadmap_update:status",
+     "source": "apps.py:roadmap_update:295"
+    },
+    {
+     "src": "dropped",
+     "dst": "ready",
+     "event": "roadmap_update:status",
+     "source": "apps.py:roadmap_update:295"
+    },
+    {
+     "src": "dropped",
+     "dst": "in-progress",
+     "event": "roadmap_update:claim",
+     "source": "apps.py:roadmap_update:290"
+    }
+   ],
+   "invariants": [
+    "an AI never writes done (process.check_gate:222)",
+    "a ticket in review or done accepts only notes from an AI (apps.py:roadmap_update:286)",
+    "review needs evidence unless the caller is named tony (apps.py:roadmap_update:269)",
+    "wanted and ready always have no claimed_by (apps.py:roadmap_update:295)"
+   ]
+  },
+  "SHIP": {
+   "states": [
+    "merge",
+    "deploy",
+    "live"
+   ],
+   "initial": "merge",
+   "terminal": [
+    "live"
+   ],
+   "transitions": [
+    {
+     "src": "merge",
+     "dst": "deploy",
+     "event": "factory_ship:merged",
+     "source": "factory.py:factory_ship:784; factory.py:_ship_marks:347"
+    },
+    {
+     "src": "merge",
+     "dst": "merge",
+     "event": "factory_ship:merged_again",
+     "source": "factory.py:factory_ship:784"
+    },
+    {
+     "src": "deploy",
+     "dst": "live",
+     "event": "factory_ship:deployed",
+     "source": "factory.py:factory_ship:793; factory.py:pull_next:950"
+    },
+    {
+     "src": "deploy",
+     "dst": "live",
+     "event": "factory_ship:no-deploy",
+     "source": "factory.py:factory_ship:802"
+    },
+    {
+     "src": "merge",
+     "dst": "live",
+     "event": "legacy_no_phases",
+     "source": "factory.py:ticket_stage:374"
+    }
+   ],
+   "invariants": [
+    "marks count only when written by author tony (factory.py:_ship_marks:347)",
+    "deployed needs a rollback command (factory.py:factory_ship:793)",
+    "the merged mark is required before deployed and no-deploy (factory.py:factory_ship:802)"
+   ]
+  },
+  "WORKTREE": {
+   "states": [
+    "absent",
+    "active",
+    "parked",
+    "branch-only",
+    "leftover"
+   ],
+   "initial": "absent",
+   "terminal": [],
+   "transitions": [
+    {
+     "src": "absent",
+     "dst": "active",
+     "event": "worktree_add",
+     "source": "autopilot.py:work:195"
+    },
+    {
+     "src": "absent",
+     "dst": "absent",
+     "event": "worktree_add_failed",
+     "source": "autopilot.py:work:197"
+    },
+    {
+     "src": "active",
+     "dst": "parked",
+     "event": "review_ready",
+     "source": "autopilot.py:finish:218"
+    },
+    {
+     "src": "active",
+     "dst": "parked",
+     "event": "qa_blocked",
+     "source": "autopilot.py:finish:228"
+    },
+    {
+     "src": "active",
+     "dst": "branch-only",
+     "event": "fail_keep",
+     "source": "autopilot.py:fail:238"
+    },
+    {
+     "src": "active",
+     "dst": "absent",
+     "event": "fail_clean",
+     "source": "autopilot.py:fail:242"
+    },
+    {
+     "src": "active",
+     "dst": "branch-only",
+     "event": "crash_keep",
+     "source": "autopilot.py:_run:313"
+    },
+    {
+     "src": "active",
+     "dst": "absent",
+     "event": "crash_clean",
+     "source": "autopilot.py:_run:313"
+    },
+    {
+     "src": "active",
+     "dst": "leftover",
+     "event": "remove_failed",
+     "source": "autopilot.py:fail:238"
+    },
+    {
+     "src": "leftover",
+     "dst": "active",
+     "event": "reuse",
+     "source": "autopilot.py:work:191"
+    },
+    {
+     "src": "branch-only",
+     "dst": "active",
+     "event": "worktree_add",
+     "source": "autopilot.py:work:195"
+    },
+    {
+     "src": "branch-only",
+     "dst": "absent",
+     "event": "manual_cleanup",
+     "source": "autopilot.py:fail:244"
+    },
+    {
+     "src": "parked",
+     "dst": "absent",
+     "event": "manual_cleanup",
+     "source": "autopilot.py:finish:218"
+    }
+   ],
+   "invariants": [
+    "autopilot never deletes a branch git does not confirm has zero commits (autopilot.py:fail:241)",
+    "worktrees live under <repo>/../worktrees named <project>-<ticket> (autopilot.py:WORKTREES:45)"
+   ]
+  },
+  "FAILOVER": {
+   "states": [
+    "tier-1",
+    "tier-2",
+    "tier-3",
+    "tier-4",
+    "suspended"
+   ],
+   "initial": "tier-1",
+   "terminal": [
+    "suspended"
+   ],
+   "transitions": [
+    {
+     "src": "tier-1",
+     "dst": "tier-2",
+     "event": "quota",
+     "source": "pipelinedata.py FAILOVER_TIERS"
+    },
+    {
+     "src": "tier-2",
+     "dst": "tier-3",
+     "event": "quota",
+     "source": "pipelinedata.py FAILOVER_TIERS"
+    },
+    {
+     "src": "tier-3",
+     "dst": "tier-4",
+     "event": "quota",
+     "source": "pipelinedata.py FAILOVER_TIERS"
+    },
+    {
+     "src": "tier-4",
+     "dst": "suspended",
+     "event": "quota",
+     "source": "pipelinedata.py FAILOVER_TIERS"
+    },
+    {
+     "src": "tier-1",
+     "dst": "tier-1",
+     "event": "recover",
+     "source": "pipeline.py on_recover"
+    },
+    {
+     "src": "tier-2",
+     "dst": "tier-2",
+     "event": "recover",
+     "source": "pipeline.py on_recover"
+    },
+    {
+     "src": "tier-3",
+     "dst": "tier-3",
+     "event": "recover",
+     "source": "pipeline.py on_recover"
+    },
+    {
+     "src": "tier-4",
+     "dst": "tier-4",
+     "event": "recover",
+     "source": "pipeline.py on_recover"
+    },
+    {
+     "src": "tier-2",
+     "dst": "tier-1",
+     "event": "recover",
+     "source": "pipeline.py on_recover"
+    },
+    {
+     "src": "tier-3",
+     "dst": "tier-1",
+     "event": "recover",
+     "source": "pipeline.py on_recover"
+    },
+    {
+     "src": "tier-3",
+     "dst": "tier-2",
+     "event": "recover",
+     "source": "pipeline.py on_recover"
+    },
+    {
+     "src": "tier-4",
+     "dst": "tier-1",
+     "event": "recover",
+     "source": "pipeline.py on_recover"
+    },
+    {
+     "src": "tier-4",
+     "dst": "tier-2",
+     "event": "recover",
+     "source": "pipeline.py on_recover"
+    },
+    {
+     "src": "tier-4",
+     "dst": "tier-3",
+     "event": "recover",
+     "source": "pipeline.py on_recover"
+    }
+   ],
+   "invariants": []
+  },
+  "LESSON": {
+   "states": [
+    "candidate",
+    "active",
+    "encoded",
+    "retracted"
+   ],
+   "initial": "candidate",
+   "terminal": [
+    "retracted"
+   ],
+   "transitions": [
+    {
+     "src": "candidate",
+     "dst": "active",
+     "event": "second_sighting",
+     "source": "docs/proposals/harness-core.md:80"
+    },
+    {
+     "src": "candidate",
+     "dst": "active",
+     "event": "approve",
+     "source": "docs/proposals/harness-core.md:80"
+    },
+    {
+     "src": "candidate",
+     "dst": "encoded",
+     "event": "encode",
+     "source": "docs/proposals/harness-core.md:80"
+    },
+    {
+     "src": "active",
+     "dst": "encoded",
+     "event": "encode",
+     "source": "docs/proposals/harness-core.md:80"
+    },
+    {
+     "src": "encoded",
+     "dst": "active",
+     "event": "check_lost",
+     "source": "docs/proposals/harness-core.md:80"
+    },
+    {
+     "src": "candidate",
+     "dst": "retracted",
+     "event": "evidence_gone",
+     "source": "docs/proposals/harness-core.md:80"
+    },
+    {
+     "src": "active",
+     "dst": "retracted",
+     "event": "evidence_gone",
+     "source": "docs/proposals/harness-core.md:80"
+    },
+    {
+     "src": "encoded",
+     "dst": "retracted",
+     "event": "evidence_gone",
+     "source": "docs/proposals/harness-core.md:80"
+    }
+   ],
+   "invariants": []
+  },
+  "LOOP_RUN": {
+   "states": [
+    "running",
+    "waiting-human",
+    "done",
+    "halted",
+    "ended"
+   ],
+   "initial": "running",
+   "terminal": [
+    "done",
+    "halted",
+    "ended"
+   ],
+   "transitions": [
+    {
+     "src": "running",
+     "dst": "running",
+     "event": "tick",
+     "source": "docs/proposals/harness-core.md:80"
+    },
+    {
+     "src": "running",
+     "dst": "waiting-human",
+     "event": "tick_ask",
+     "source": "docs/proposals/harness-core.md:80"
+    },
+    {
+     "src": "waiting-human",
+     "dst": "running",
+     "event": "tick",
+     "source": "docs/proposals/harness-core.md:80"
+    },
+    {
+     "src": "running",
+     "dst": "done",
+     "event": "tick_done",
+     "source": "docs/proposals/harness-core.md:80"
+    },
+    {
+     "src": "running",
+     "dst": "halted",
+     "event": "budget",
+     "source": "docs/proposals/harness-core.md:80"
+    },
+    {
+     "src": "running",
+     "dst": "halted",
+     "event": "stalled",
+     "source": "docs/proposals/harness-core.md:80"
+    },
+    {
+     "src": "running",
+     "dst": "halted",
+     "event": "no_progress",
+     "source": "docs/proposals/harness-core.md:80"
+    },
+    {
+     "src": "running",
+     "dst": "halted",
+     "event": "host_halt",
+     "source": "docs/proposals/harness-core.md:80"
+    },
+    {
+     "src": "waiting-human",
+     "dst": "done",
+     "event": "host_done",
+     "source": "docs/proposals/harness-core.md:80"
+    },
+    {
+     "src": "waiting-human",
+     "dst": "halted",
+     "event": "budget",
+     "source": "docs/proposals/harness-core.md:80"
+    },
+    {
+     "src": "waiting-human",
+     "dst": "halted",
+     "event": "host_halt",
+     "source": "docs/proposals/harness-core.md:80"
+    },
+    {
+     "src": "running",
+     "dst": "ended",
+     "event": "end",
+     "source": "docs/proposals/harness-core.md:80"
+    },
+    {
+     "src": "waiting-human",
+     "dst": "ended",
+     "event": "end",
+     "source": "docs/proposals/harness-core.md:80"
+    }
+   ],
+   "invariants": []
+  },
+  "MODEL_PAIR": {
+   "states": [
+    "gemini-4-neon-high",
+    "gemini-4-hydrogen-high",
+    "suspended"
+   ],
+   "initial": "gemini-4-neon-high",
+   "terminal": [
+    "suspended"
+   ],
+   "transitions": [
+    {
+     "src": "gemini-4-neon-high",
+     "dst": "gemini-4-hydrogen-high",
+     "event": "quota",
+     "source": "pipeline.py on_model_drain"
+    },
+    {
+     "src": "gemini-4-neon-high",
+     "dst": "gemini-4-hydrogen-high",
+     "event": "suspended",
+     "source": "pipeline.py on_model_drain"
+    },
+    {
+     "src": "gemini-4-neon-high",
+     "dst": "gemini-4-hydrogen-high",
+     "event": "unavailable",
+     "source": "pipeline.py on_model_drain"
+    },
+    {
+     "src": "gemini-4-hydrogen-high",
+     "dst": "gemini-4-neon-high",
+     "event": "quota",
+     "source": "pipeline.py on_model_drain"
+    },
+    {
+     "src": "gemini-4-hydrogen-high",
+     "dst": "gemini-4-neon-high",
+     "event": "suspended",
+     "source": "pipeline.py on_model_drain"
+    },
+    {
+     "src": "gemini-4-hydrogen-high",
+     "dst": "gemini-4-neon-high",
+     "event": "unavailable",
+     "source": "pipeline.py on_model_drain"
+    },
+    {
+     "src": "gemini-4-neon-high",
+     "dst": "suspended",
+     "event": "exhausted",
+     "source": "pipeline.py on_model_drain"
+    },
+    {
+     "src": "gemini-4-hydrogen-high",
+     "dst": "suspended",
+     "event": "exhausted",
+     "source": "pipeline.py on_model_drain"
+    }
+   ],
+   "invariants": []
+  },
+  "SKILL_LOOP": {
+   "states": [
+    "intent",
+    "impeccable",
+    "laws-of-ux",
+    "rendered-check",
+    "completion-audit"
+   ],
+   "initial": "intent",
+   "terminal": [],
+   "transitions": [
+    {
+     "src": "intent",
+     "dst": "impeccable",
+     "event": "rendered",
+     "source": "pipelinedata.py SKILL_STAGES"
+    },
+    {
+     "src": "impeccable",
+     "dst": "laws-of-ux",
+     "event": "rendered",
+     "source": "pipelinedata.py SKILL_STAGES"
+    },
+    {
+     "src": "laws-of-ux",
+     "dst": "rendered-check",
+     "event": "rendered",
+     "source": "pipelinedata.py SKILL_STAGES"
+    },
+    {
+     "src": "rendered-check",
+     "dst": "completion-audit",
+     "event": "rendered",
+     "source": "pipelinedata.py SKILL_STAGES"
+    },
+    {
+     "src": "completion-audit",
+     "dst": "intent",
+     "event": "rendered",
+     "source": "pipelinedata.py SKILL_STAGES"
+    }
+   ],
+   "invariants": []
+  }
+ }
+}
