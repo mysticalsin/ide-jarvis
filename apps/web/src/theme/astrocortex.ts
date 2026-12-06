@@ -10,6 +10,10 @@
 
 export const ASTROCORTEX_THEME_ID = "astrocortex";
 
+/** DESIGN_SYSTEM.md motion. Reduced motion uses 0. */
+export const MOTION_CARD_MS = 180;
+export const MOTION_FOLD_MS = 900;
+
 export type AstrocortexAppearance = "dark" | "light";
 
 export const ASTROCORTEX_ROLES = [
