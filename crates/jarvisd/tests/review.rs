@@ -226,6 +226,7 @@ fn prefix(repo: &Path) -> String {
         EventKind::SpecApproved {
             spec_ref: "openspec/changes/review".into(),
             size: TaskSize::S,
+            touched_paths: vec![],
         },
         EventKind::TaskReady,
         EventKind::AgentStarted {

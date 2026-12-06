@@ -6,6 +6,10 @@
   --ink: #e6ebf0;
   --muted: #9aa6b2;
   --accent: #4ca8e8;
+  --pass: #6dcea0;
+  --fail: #ffb4ab;
+  --wait: #e6c07a;
+  --panel-2: #11141b;
   font-family: system-ui, -apple-system, sans-serif;
 }
 
@@ -222,4 +226,66 @@ h1 {
 
 .card button:disabled {
   opacity: 0.45;
+}
+
+.merge-intel {
+  margin: 12px 0;
+  padding: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+}
+
+.merge-intel h2 {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.merge-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+  margin-top: 8px;
+}
+
+.merge-id {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+
+.signal-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 6px 0 0;
+}
+
+.signal {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 1px 6px;
+}
+
+.signal[data-state="recorded"],
+.signal[data-state="clear"] {
+  color: var(--pass);
+  border-color: var(--pass);
+}
+
+.signal[data-state="failed"],
+.signal[data-state="risk"] {
+  color: var(--fail);
+  border-color: var(--fail);
+}
+
+.signal[data-state="unknown"],
+.signal[data-state="not_recorded"] {
+  color: var(--muted);
 }

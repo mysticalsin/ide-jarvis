@@ -284,6 +284,7 @@ fn prefix(card: &str) -> String {
         EventKind::SpecApproved {
             spec_ref: "openspec/changes/x".into(),
             size: TaskSize::S,
+            touched_paths: vec![],
         },
         EventKind::TaskReady,
     ];
