@@ -1,3 +1,9 @@
+import {
+  FACTORY_CONNECTED,
+  factoryDisconnectedBanner,
+  factoryTicketsNote,
+  FACTORY_DISCONNECTED,
+} from "./factoryStatus";
 import { conflictText, evidenceWord, intelOf } from "./format";
 import type { Card, Evidence, MergeIntel } from "./types";
 
@@ -60,6 +66,21 @@ export function MergePanel({ cards }: { cards: Card[] }) {
   );
 }
 
+export function FactoryConnectionBanner({
+  status,
+  surface,
+}: {
+  status: string | null;
+  surface: "board" | "factory";
+}) {
+  if (status !== FACTORY_DISCONNECTED) return null;
+  return (
+    <p className="banner banner-fail" data-factory-banner="disconnected" role="status">
+      {factoryDisconnectedBanner(surface)}
+    </p>
+  );
+}
+
 export function FactoryMergePanel({
   status,
   tickets,
@@ -70,14 +91,29 @@ export function FactoryMergePanel({
   cards: Card[];
 }) {
   const byId = new Map(cards.map((card) => [card.id, card]));
+  const liveTickets = status === FACTORY_CONNECTED ? tickets : [];
+  const note = factoryTicketsNote(status, liveTickets.length);
   return (
     <section className="merge-intel" data-factory-merge="">
       <h2>Factory</h2>
-      <p className="muted" data-factory-panel-status={status}>
-        {status}
-      </p>
-      {tickets.length === 0 ? <p data-factory-tickets="none">No factory tickets on the board</p> : null}
-      {tickets.map((ticket) => {
+      {status === FACTORY_DISCONNECTED ? (
+        <p
+          className="factory-connection-banner"
+          data-factory-banner="disconnected"
+          data-factory-panel-status={status}
+          role="status"
+        >
+          {factoryDisconnectedBanner("board")}
+        </p>
+      ) : (
+        <p className="muted" data-factory-panel-status={status}>
+          {status}
+        </p>
+      )}
+      {note ? (
+        <p data-factory-tickets={status === FACTORY_CONNECTED ? "none" : "unread"}>{note}</p>
+      ) : null}
+      {liveTickets.map((ticket) => {
         const card = byId.get(ticket.id);
         return (
           <div key={ticket.id} className="merge-row" data-factory-ticket={ticket.id}>

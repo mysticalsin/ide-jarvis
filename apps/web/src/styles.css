@@ -1021,6 +1021,12 @@ button:disabled {
   font-weight: 600;
 }
 
+.factory-connection-banner {
+  margin: 0;
+  color: var(--fail);
+  font-size: var(--text-xs);
+}
+
 .merge-row {
   display: flex;
   flex-wrap: wrap;
@@ -1176,6 +1182,10 @@ button:disabled {
   grid-row: 2;
   overflow: auto;
   padding: 0.75rem;
+}
+
+.factory-canvas > .banner {
+  margin-bottom: 12px;
 }
 
 .factory-inspector {

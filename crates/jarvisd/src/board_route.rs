@@ -592,6 +592,7 @@ async fn get_factory(
     let board = guard.boards.get(&project_id).unwrap_or(&empty);
     Json(FactoryResponse {
         project_id,
+        factory_status: crate::factory::status_label(),
         canvas: jarvis_board::canvas::project(board, now_ms()),
     })
 }
@@ -832,6 +833,7 @@ fn error_response(status: StatusCode, message: impl Into<String>) -> axum::respo
 #[derive(Serialize)]
 struct FactoryResponse {
     project_id: String,
+    factory_status: String,
     #[serde(flatten)]
     canvas: jarvis_board::canvas::FactoryCanvas,
 }

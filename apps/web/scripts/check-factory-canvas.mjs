@@ -208,6 +208,11 @@ try {
     `http://127.0.0.1:${webPort}/factory?project=jarvis&stream=${encodeURIComponent(streamUrl)}`,
   );
   await page.waitForSelector('[data-stage="needs_you"][data-state="waiting"] [data-card-id="pty-pool"]');
+  const disconnectedBanner = await page.locator("[data-factory-banner]").innerText();
+  const expectedBanner =
+    "factory not connected. The software factory checkout was not read. No live roadmap was loaded. This canvas is the event log, not factory tickets.";
+  if (disconnectedBanner !== expectedBanner) fail(`factory banner ${disconnectedBanner}`);
+  if (disconnectedBanner.includes("MOCK")) fail("event-log canvas labeled MOCK");
 
   const compared = await page.evaluate(async () => {
     const [boardResponse, factoryResponse] = await Promise.all([

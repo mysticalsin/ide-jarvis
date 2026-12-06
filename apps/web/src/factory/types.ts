@@ -33,6 +33,7 @@ export interface CanvasEdge {
 
 export interface FactoryResponse {
   project_id: string;
+  factory_status?: string;
   template: string;
   source: string;
   stages: StageNode[];

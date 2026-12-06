@@ -13,6 +13,11 @@ const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const repoRoot = path.resolve(webRoot, "../..");
 const criterion =
   'Given the factory checkout is missing, Then the board shows "factory not connected" and keeps Jarvis-native cards working';
+const bannerCriterion =
+  'Given the factory checkout is missing, Then the board and the factory page say the checkout was not read and do not present an empty live roadmap';
+const boardBanner = "factory not connected. The software factory checkout was not read.";
+const factoryBanner =
+  "factory not connected. The software factory checkout was not read. No live roadmap was loaded. This canvas is the event log, not factory tickets.";
 
 function fail(detail) {
   console.error(`FAIL: ${criterion}`);
@@ -80,9 +85,28 @@ try {
   await page.waitForSelector('[data-card-id="native"]');
   const status = await page.locator("[data-factory-status]").innerText();
   if (status !== "factory not connected") fail(status);
+  const banner = await page.locator("[data-factory-banner]").innerText();
+  if (banner !== boardBanner) fail(banner);
+  if (banner.includes("MOCK")) fail("missing checkout is not a MOCK fixture");
+  const unread = await page.locator("[data-factory-tickets]").innerText();
+  if (unread !== "Factory tickets were not read.") fail(unread);
+  const panel = await page.locator("[data-factory-merge]").innerText();
+  if (panel.includes("No factory tickets")) fail(panel);
   const title = await page.locator('[data-card-id="native"] [data-title]').innerText();
   if (!title.includes("Native idea")) fail(title);
+  await page.goto(
+    `http://127.0.0.1:4173/factory?project=jarvis&stream=${encodeURIComponent(`ws://127.0.0.1:${apiPort}`)}`,
+  );
+  await page.waitForSelector("[data-factory-canvas] [data-factory-banner]");
+  const canvasStatus = await page.locator("[data-factory-status]").innerText();
+  if (canvasStatus !== "factory not connected") fail(canvasStatus);
+  const canvasBanner = await page.locator("[data-factory-banner]").innerText();
+  if (canvasBanner !== factoryBanner) fail(canvasBanner);
+  if (canvasBanner.includes("MOCK")) fail("factory canvas banner invented a MOCK");
+  const canvasText = await page.locator(".factory-shell").innerText();
+  if (canvasText.includes("No factory tickets")) fail(canvasText);
   console.log(`PASS: ${criterion}`);
+  console.log(`PASS: ${bannerCriterion}`);
   await browser.close();
 } finally {
   daemon.kill();

@@ -356,6 +356,16 @@ fn given_the_factory_checkout_is_missing_then_the_board_shows_factory_not_connec
     assert_eq!(status, 200, "{body}");
     let board = board(&daemon);
     assert_eq!(board["factory_status"], "factory not connected");
+    assert!(
+        board["factory_tickets"]
+            .as_array()
+            .expect("tickets")
+            .is_empty(),
+        "a missing checkout must not look like an empty live roadmap: {board}"
+    );
+    let canvas = factory(&daemon);
+    assert_eq!(canvas["factory_status"], "factory not connected");
+    assert_eq!(canvas["source"], "event_log");
     let native = board["lanes"]
         .as_array()
         .unwrap()
@@ -363,6 +373,32 @@ fn given_the_factory_checkout_is_missing_then_the_board_shows_factory_not_connec
         .flat_map(|lane| lane["cards"].as_array().unwrap().clone())
         .any(|card| card["id"] == "native" && card["title"] == "Native idea");
     assert!(native, "{board}");
+}
+
+/// Given a factory checkout is present and no sync has run, Then the board does not claim "factory not connected".
+#[test]
+fn given_a_factory_checkout_is_present_and_unsynced_then_the_board_does_not_claim_factory_not_connected(
+) {
+    let dir = tempfile();
+    let factory_root = dir.join("factory");
+    write_factory(&factory_root, "v1");
+    let daemon = Daemon::spawn(&dir.join("data"), Some(&factory_root));
+    let before = board(&daemon);
+    assert_eq!(before["factory_status"], "factory not checked");
+    assert!(before["factory_tickets"].as_array().unwrap().is_empty());
+    assert_eq!(factory(&daemon)["factory_status"], "factory not checked");
+    let synced = sync(&daemon);
+    assert_eq!(synced["connected"].as_bool(), Some(true));
+    let after = board(&daemon);
+    assert_eq!(after["factory_status"], "connected");
+    assert_eq!(after["factory_tickets"][0]["id"], "RM-9");
+    assert_eq!(factory(&daemon)["factory_status"], "connected");
+}
+
+fn factory(daemon: &Daemon) -> Value {
+    let (status, body) = daemon.http("GET", "/v1/projects/jarvis/factory", None);
+    assert_eq!(status, 200, "{body}");
+    serde_json::from_str(&body).unwrap()
 }
 
 fn tempfile() -> std::path::PathBuf {

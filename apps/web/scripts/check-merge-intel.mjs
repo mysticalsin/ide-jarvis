@@ -233,7 +233,10 @@ try {
   if (!deltaText.includes("failed")) fail(`delta gates text ${deltaText}`);
 
   const factory = await page.locator("[data-factory-merge]").innerText();
-  if (!factory.includes("No factory tickets on the board")) fail(factory);
+  if (!factory.includes("Factory tickets were not read.")) fail(factory);
+  if (factory.includes("No factory tickets")) fail(factory);
+  const factoryBanner = await page.locator("[data-factory-banner]").innerText();
+  if (!factoryBanner.includes("The software factory checkout was not read.")) fail(factoryBanner);
   const factoryStatus = await page.locator("[data-factory-status]").innerText();
   if (factoryStatus !== "factory not connected") fail(factoryStatus);
 

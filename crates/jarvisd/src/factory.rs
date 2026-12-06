@@ -39,17 +39,38 @@ pub fn status_label() -> String {
     let guard = STATUS
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    if guard.is_empty() {
-        DISCONNECTED.to_owned()
-    } else {
-        guard.clone()
+    if !guard.is_empty() {
+        return guard.clone();
     }
+    // No sync has run. A missing checkout is a fact. A checkout that is
+    // present has not been read yet, so it is not "factory not connected".
+    if checkout_present() {
+        "factory not checked".to_owned()
+    } else {
+        DISCONNECTED.to_owned()
+    }
+}
+
+fn checkout_present() -> bool {
+    let Ok(root) = std::env::var("JARVIS_FACTORY_ROOT") else {
+        return false;
+    };
+    let root = std::path::Path::new(root.trim());
+    if root.as_os_str().is_empty() {
+        return false;
+    }
+    root.is_dir() && (root.join("code").join("apps.py").is_file() || root.join("apps.py").is_file())
 }
 
 fn set_status(label: &str) {
     *STATUS
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = label.to_owned();
+    if label == DISCONNECTED {
+        *TICKETS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Vec::new();
+    }
 }
 
 pub fn router() -> Router {
@@ -141,7 +162,6 @@ fn sync_blocking(org_id: &str, project_id: &str) -> Result<Value, String> {
     for item in &items {
         imported += import_item(org_id, project_id, item)?;
     }
-    set_status("connected");
     let remembered = items
         .iter()
         .filter_map(|item| {
@@ -155,6 +175,7 @@ fn sync_blocking(org_id: &str, project_id: &str) -> Result<Value, String> {
     *TICKETS
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = remembered;
+    set_status("connected");
     Ok(json!({"connected": true, "imported": imported}))
 }
 

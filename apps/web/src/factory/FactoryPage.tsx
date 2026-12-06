@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { familyLabel, formatMs, notRecordedIntel } from "../board/format";
-import { SignalRow } from "../board/MergeIntel";
+import { FactoryConnectionBanner, SignalRow } from "../board/MergeIntel";
 import { MockBadge } from "../chrome/MockBadge";
 import { ThemeSwitch } from "../theme/ThemeSwitch";
 import type { FactoryResponse, StageNode } from "./types";
@@ -125,6 +125,11 @@ function CanvasPage({ search }: FactoryPageProps) {
         <p className="muted" data-source={canvas?.source ?? ""}>
           {canvas ? "Event log projection" : ""}
         </p>
+        {canvas?.factory_status ? (
+          <p className="status-pill" data-factory-status={canvas.factory_status}>
+            {canvas.factory_status}
+          </p>
+        ) : null}
       </header>
       <section
         className="factory-canvas"
@@ -140,6 +145,7 @@ function CanvasPage({ search }: FactoryPageProps) {
         ) : null}
         {canvas ? (
           <>
+            <FactoryConnectionBanner status={canvas.factory_status ?? null} surface="factory" />
             <div className="stage-row" data-row="main">
               {MAIN_ROW.map((id, index) => {
                 const stage = byId.get(id);

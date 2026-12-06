@@ -3,6 +3,7 @@
 //! The daemon is the real `jarvisd` binary. A fake provider emits
 //! `agent_finished`. Gates run in a real git checkout.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
@@ -238,9 +239,7 @@ fn finish_card(root: &Path, work: &Path, card: &str) -> Fixture {
     fs::create_dir_all(&data).unwrap();
     let script = root.join("provider.py");
     fs::write(&script, PROVIDER).unwrap();
-    let port = ephemeral_port();
-    let mut daemon = Daemon::spawn(&data, &script, port);
-    daemon.wait_until_listening();
+    let mut daemon = Daemon::spawn_owning(&data, &script);
     let imported = daemon.post_import(&prefix(card));
     assert_eq!(imported["stored"], 3, "{imported}");
     assert_eq!(imported["rejections"], 0, "{imported}");
@@ -451,19 +450,43 @@ impl Daemon {
         }
     }
 
-    fn wait_until_listening(&mut self) {
+    /// Bind a free port and return only after this child owns the listen socket.
+    ///
+    /// Another `jarvisd` test can take the port in the gap between releasing the
+    /// probe listener and this child calling `bind`. A TCP connect is not proof
+    /// that this child is the listener.
+    fn spawn_owning(data: &Path, script: &Path) -> Self {
+        let mut failure = String::new();
+        for _ in 0..20 {
+            let port = ephemeral_port();
+            let mut daemon = Self::spawn(data, script, port);
+            match daemon.wait_until_owning() {
+                Ok(()) => return daemon,
+                Err(message) => failure = message,
+            }
+        }
+        panic!("jarvisd did not listen on its own port\n{failure}");
+    }
+
+    fn wait_until_owning(&mut self) -> Result<(), String> {
         let start = Instant::now();
+        let want = format!("127.0.0.1:{}", self.port);
         loop {
             if self.try_wait().is_some() {
                 let (stdout, stderr) = self.output();
-                panic!("jarvisd exited before listen\nstdout:\n{stdout}\nstderr:\n{stderr}");
+                return Err(format!(
+                    "jarvisd exited before listen\nstdout:\n{stdout}\nstderr:\n{stderr}"
+                ));
             }
-            if TcpStream::connect((Ipv4Addr::LOCALHOST, self.port)).is_ok() {
-                return;
+            let pid = self.child.as_ref().expect("child").id();
+            if child_listens_on(pid, &want) {
+                return Ok(());
             }
             if start.elapsed() > Duration::from_secs(10) {
                 let (stdout, stderr) = self.output();
-                panic!("jarvisd did not listen\nstdout:\n{stdout}\nstderr:\n{stderr}");
+                return Err(format!(
+                    "jarvisd did not listen\nstdout:\n{stdout}\nstderr:\n{stderr}"
+                ));
             }
             thread::sleep(Duration::from_millis(30));
         }
@@ -471,13 +494,25 @@ impl Daemon {
 
     fn post_import(&mut self, body: &str) -> Value {
         let path = format!("/v1/projects/{PROJECT}/import");
-        let (status, raw) =
-            http(self.port, "POST", &path, Some(body.as_bytes())).unwrap_or_else(|err| {
-                let (stdout, stderr) = self.output();
-                panic!("import failed ({err})\nstdout:\n{stdout}\nstderr:\n{stderr}");
-            });
-        assert_eq!(status, 200, "{raw}");
-        serde_json::from_str(&raw).unwrap_or_else(|err| panic!("import json ({err}): {raw}"))
+        let mut last = String::from("no attempt");
+        for _ in 0..20 {
+            if self.try_wait().is_some() {
+                break;
+            }
+            match http(self.port, "POST", &path, Some(body.as_bytes())) {
+                Ok((status, raw)) => {
+                    assert_eq!(status, 200, "{raw}");
+                    return serde_json::from_str(&raw)
+                        .unwrap_or_else(|err| panic!("import json ({err}): {raw}"));
+                }
+                Err(err) => {
+                    last = err;
+                    thread::sleep(Duration::from_millis(50));
+                }
+            }
+        }
+        let (stdout, stderr) = self.output();
+        panic!("import failed ({last})\nstdout:\n{stdout}\nstderr:\n{stderr}");
     }
 
     fn board(&mut self) -> Value {
@@ -531,6 +566,57 @@ impl Drop for Daemon {
             let _ = handle.join();
         }
     }
+}
+
+fn child_listens_on(pid: u32, want: &str) -> bool {
+    let inodes = socket_inodes(pid);
+    if inodes.is_empty() {
+        return false;
+    }
+    let Ok(table) = fs::read_to_string("/proc/net/tcp") else {
+        return false;
+    };
+    for line in table.lines().skip(1) {
+        let fields: Vec<&str> = line.split_whitespace().collect();
+        if fields.len() < 10 || fields[3] != "0A" || !inodes.contains(fields[9]) {
+            continue;
+        }
+        if decode_v4(fields[1]).as_deref() == Some(want) {
+            return true;
+        }
+    }
+    false
+}
+
+fn socket_inodes(pid: u32) -> BTreeSet<String> {
+    let mut inodes = BTreeSet::new();
+    let Ok(entries) = fs::read_dir(format!("/proc/{pid}/fd")) else {
+        return inodes;
+    };
+    for entry in entries.flatten() {
+        let Ok(target) = fs::read_link(entry.path()) else {
+            continue;
+        };
+        let text = target.to_string_lossy();
+        if let Some(inode) = text
+            .strip_prefix("socket:[")
+            .and_then(|rest| rest.strip_suffix(']'))
+        {
+            inodes.insert(inode.to_owned());
+        }
+    }
+    inodes
+}
+
+fn decode_v4(local: &str) -> Option<String> {
+    let (ip_hex, port_hex) = local.split_once(':')?;
+    let ip = u32::from_str_radix(ip_hex, 16).ok()?;
+    let octets = ip.to_le_bytes();
+    let port = u16::from_str_radix(port_hex, 16).ok()?;
+    Some(format!(
+        "{}.{}.{}.{}:{port}",
+        octets[0], octets[1], octets[2], octets[3]
+    ))
 }
 
 fn pipe(mut reader: impl Read + Send + 'static) -> JoinHandle<String> {
