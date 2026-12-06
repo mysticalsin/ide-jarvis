@@ -291,8 +291,8 @@
         "Quality gate passes; Verify in the browser: merge a real test PR on a sandbox repo"
       ],
       "priority": 20,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified by Composer (composer-2.5) at b16237342cb6f6edc7ad0039fc1485f178f294d1"
     },
     {
       "id": "US-021",
