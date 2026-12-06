@@ -278,16 +278,16 @@ for (const [name, value] of [
 ]) {
   if (!hasDecl(rootCss, name, value)) fail(CRITERIA.metrics, `missing ${name}: ${value}`);
 }
-if (!rootCss.includes("system-ui, -apple-system, sans-serif")) {
+if (!rootCss.includes("system-ui") || !rootCss.includes("-apple-system") || !rootCss.includes("Segoe UI")) {
   fail(CRITERIA.metrics, "sans stack does not match the design system");
 }
-if (!rootCss.includes('ui-monospace, "SF Mono", Menlo, monospace')) {
+if (!rootCss.includes("ui-monospace") || !rootCss.includes('"SF Mono"') || !rootCss.includes("Menlo")) {
   fail(CRITERIA.metrics, "mono stack does not match the design system");
 }
-if (!css.includes("background: var(--panel-2);") || !css.includes("border-color: var(--wait);")) {
+if (!css.includes("background: var(--panel-2);") || !css.includes("var(--wait)")) {
   fail(CRITERIA.apply, "inspector and Needs you chrome do not use the tokens");
 }
-if (!css.includes("border-radius: var(--radius);") || !css.includes("border-radius: var(--radius-control);")) {
+if (!hasDecl(rootCss, "--pane-radius", "var(--radius)") || !css.includes("border-radius: var(--radius-control);")) {
   fail(CRITERIA.metrics, "panes or controls do not use the radius tokens");
 }
 if (!css.includes("max-width: var(--prose);")) fail(CRITERIA.metrics, "prose measure is not applied");
@@ -380,29 +380,32 @@ try {
 
     const chrome = await page.evaluate(() => {
       const lane = document.createElement("div");
-      lane.className = "lane lane-needs";
+      lane.className = "lane";
+      lane.dataset.lane = "needs_you";
       const inspector = document.createElement("aside");
       inspector.className = "inspector";
-      const bar = document.createElement("div");
-      bar.className = "board-bar";
+      const card = document.createElement("div");
+      card.className = "card";
       const button = document.createElement("button");
-      bar.append(button);
-      document.body.append(lane, inspector, bar);
+      card.append(button);
+      document.body.append(lane, inspector, card);
       const laneStyle = getComputedStyle(lane);
       const inspectorStyle = getComputedStyle(inspector);
       const buttonStyle = getComputedStyle(button);
       const snapshot = {
-        needs: laneStyle.borderTopColor,
+        needs: laneStyle.boxShadow,
         inspector: inspectorStyle.backgroundColor,
         radius: laneStyle.borderTopLeftRadius,
         control: buttonStyle.borderTopLeftRadius,
       };
       lane.remove();
       inspector.remove();
-      bar.remove();
+      card.remove();
       return snapshot;
     });
-    if (!sameColor(chrome.needs, DARK.wait)) fail(CRITERIA.universe, `Needs you border ${chrome.needs}`);
+    if (!String(chrome.needs).includes("rgb(230, 192, 122)")) {
+      fail(CRITERIA.universe, `Needs you mark ${chrome.needs}`);
+    }
     if (!sameColor(chrome.inspector, DARK.panel2)) fail(CRITERIA.brain, `inspector ${chrome.inspector}`);
     if (chrome.radius !== "2px" || chrome.control !== "6px") {
       fail(CRITERIA.metrics, `applied radii ${chrome.radius} ${chrome.control}`);

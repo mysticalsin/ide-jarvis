@@ -88,7 +88,7 @@ export function MonacoPane({ lineCount }: Props) {
 
   return (
     <main className="shell" data-editor="monaco">
-      <header>
+      <header className="topbar" data-topbar="">
         <h1>Monaco</h1>
         <p className="status">{status}</p>
       </header>
