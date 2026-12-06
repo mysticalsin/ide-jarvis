@@ -19,7 +19,7 @@ Source of truth: `scaffold/crates/jarvis-events/src/lib.rs`. This page explains 
 | `type` | Payload | Emitted by |
 |---|---|---|
 | `idea_captured` | `title` | User, voice, Slack or GitHub intake, replica-entrepreneur |
-| `spec_approved` | `spec_ref`, `size` (s, m, l) | User |
+| `spec_approved` | `spec_ref`, `size` (s, m, l), optional `touched_paths` (empty when omitted) | User |
 | `task_ready` | none | Planner or user |
 | `agent_started` | `family`, `workspace` (worktree, container, micro_vm, remote), `branch` | Workspace manager + adapter |
 | `agent_needs_input` | `reason` | Adapter permission request, terminal heuristic |

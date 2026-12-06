@@ -177,6 +177,7 @@ fn scenario(project_id: &str) -> Vec<Envelope> {
         EventKind::SpecApproved {
             spec_ref: "openspec/live".into(),
             size: TaskSize::S,
+            touched_paths: vec![],
         },
     )
     .push("live", 9_000_002, EventKind::TaskReady)
@@ -214,6 +215,7 @@ fn scenario(project_id: &str) -> Vec<Envelope> {
         EventKind::SpecApproved {
             spec_ref: "openspec/same-fam".into(),
             size: TaskSize::S,
+            touched_paths: vec![],
         },
     )
     .push("same-fam", 102, EventKind::TaskReady)
@@ -244,6 +246,7 @@ fn happy(feed: &mut Feed, card: &str, t0: i64, step: i64) {
             EventKind::SpecApproved {
                 spec_ref: format!("openspec/{card}"),
                 size: TaskSize::S,
+                touched_paths: vec![],
             },
         )
         .push(card, t0 + 2, EventKind::TaskReady)
@@ -276,6 +279,7 @@ fn needs_you(feed: &mut Feed, card: &str, entered_ms: i64) {
             EventKind::SpecApproved {
                 spec_ref: format!("openspec/{card}"),
                 size: TaskSize::S,
+                touched_paths: vec![],
             },
         )
         .push(card, 3, EventKind::TaskReady)

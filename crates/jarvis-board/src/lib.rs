@@ -6,6 +6,11 @@
 
 pub mod canvas;
 pub mod factory;
+pub mod merge_intel;
+
+pub use merge_intel::{
+    format_intel_line, normalize_paths, parse_touched_paths, Evidence, MergeIntel, OVERLAP_WARN_AT,
+};
 
 #[cfg(test)]
 mod acceptance;
@@ -114,6 +119,17 @@ pub struct Card {
     pub gate_failures: u32,
     pub lessons: Vec<String>,
     pub history: Vec<LaneVisit>,
+    /// Files the spec said this card will touch. Empty means the log never said.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub touched_paths: Vec<String>,
+    #[serde(skip)]
+    pub(crate) saw_agent_finished: bool,
+    #[serde(skip)]
+    pub(crate) gate_snaps: BTreeMap<String, merge_intel::GateSnap>,
+    #[serde(skip)]
+    pub(crate) review_passed: Option<bool>,
+    #[serde(skip)]
+    pub(crate) qa_passed: Option<bool>,
     /// Set when the repo has no `gates.json`. The card stays in its lane.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gates_note: Option<String>,
@@ -141,6 +157,11 @@ impl Card {
             merge_approved_by: None,
             gate_failures: 0,
             lessons: vec![],
+            touched_paths: Vec::new(),
+            saw_agent_finished: false,
+            gate_snaps: BTreeMap::new(),
+            review_passed: None,
+            qa_passed: None,
             history: vec![LaneVisit {
                 lane: Lane::Ideas,
                 entered_ms: ts,
@@ -231,8 +252,16 @@ impl Board {
         use Lane::*;
         match (&e.kind, card.lane) {
             (_, l) if l.is_terminal() => return Err(illegal(card)),
-            (SpecApproved { size, .. }, Ideas) => {
+            (
+                SpecApproved {
+                    size,
+                    touched_paths,
+                    ..
+                },
+                Ideas,
+            ) => {
                 card.size = Some(*size);
+                card.touched_paths = merge_intel::normalize_paths(touched_paths);
                 card.move_to(Specced, ts);
             }
             (TaskReady, Specced) => card.move_to(Ready, ts),
@@ -266,15 +295,29 @@ impl Board {
             }
             (AgentFinished, Working) => {
                 card.ci_passed = None;
+                card.gate_snaps.clear();
+                card.review_passed = None;
+                card.qa_passed = None;
+                card.saw_agent_finished = true;
                 card.move_to(Review, ts);
             }
             (
                 GateResult {
-                    passed, advisory, ..
+                    gate,
+                    passed,
+                    advisory,
+                    ..
                 },
                 Working | Review | Qa | ReadyToMerge,
             ) => {
                 card.gates_note = None;
+                card.gate_snaps.insert(
+                    gate.clone(),
+                    merge_intel::GateSnap {
+                        passed: *passed,
+                        advisory: *advisory,
+                    },
+                );
                 // Advisory gates record a result and leave the lane alone.
                 if !passed && !advisory {
                     card.gate_failures += 1;
@@ -285,9 +328,11 @@ impl Board {
                 if card.author_family.as_ref() == Some(family) {
                     return Err(Rejection::SameFamilyReview);
                 }
+                card.review_passed = Some(*passed);
                 card.move_to(if *passed { Qa } else { Working }, ts);
             }
             (QaResult { passed, .. }, Qa) => {
+                card.qa_passed = Some(*passed);
                 card.move_to(if *passed { ReadyToMerge } else { Working }, ts)
             }
             (PrOpened { url, .. }, Working | Review | Qa | ReadyToMerge | NeedsYou) => {
@@ -469,6 +514,7 @@ mod tests {
                 SpecApproved {
                     spec_ref: "openspec/x".into(),
                     size: TaskSize::M,
+                    touched_paths: vec![],
                 },
             )
             .push(card, t0 + 2, TaskReady)
@@ -529,6 +575,7 @@ mod tests {
                 SpecApproved {
                     spec_ref: "s".into(),
                     size: TaskSize::S,
+                    touched_paths: vec![],
                 },
             )
             .push("c", 2, TaskReady)
@@ -560,6 +607,7 @@ mod tests {
                 SpecApproved {
                     spec_ref: "s".into(),
                     size: TaskSize::S,
+                    touched_paths: vec![],
                 },
             )
             .push("c", 2, TaskReady)
@@ -605,6 +653,7 @@ mod tests {
                 SpecApproved {
                     spec_ref: "s".into(),
                     size: TaskSize::S,
+                    touched_paths: vec![],
                 },
             )
             .push("c", 2, TaskReady)
@@ -661,6 +710,7 @@ mod tests {
                 SpecApproved {
                     spec_ref: "s".into(),
                     size: TaskSize::S,
+                    touched_paths: vec![],
                 },
             )
             .push("c", 2, TaskReady)
@@ -713,6 +763,7 @@ mod tests {
                     SpecApproved {
                         spec_ref: "s".into(),
                         size: TaskSize::S,
+                        touched_paths: vec![],
                     },
                 )
                 .push(card, 2, TaskReady)
@@ -751,6 +802,7 @@ mod tests {
             SpecApproved {
                 spec_ref: "s".into(),
                 size: TaskSize::M,
+                touched_paths: vec![],
             },
         )
         .push("live", 900_002, TaskReady)
@@ -787,6 +839,7 @@ mod tests {
                 SpecApproved {
                     spec_ref: "s".into(),
                     size: TaskSize::S,
+                    touched_paths: vec![],
                 },
             )
             .push("c", 2, TaskReady)

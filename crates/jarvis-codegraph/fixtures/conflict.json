@@ -1,0 +1,8 @@
+{
+  "label": "MOCK",
+  "note": "MOCK conflict fixture. No rebase ran and no agent was started.",
+  "path": "src/auth/login.rs",
+  "base": "fn login() {}\n",
+  "ours": "fn login() { audit(); }\n",
+  "theirs": "fn login() { trace(); }\n"
+}

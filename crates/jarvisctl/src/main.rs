@@ -91,6 +91,10 @@ fn main() -> ExitCode {
             println!("{line}");
         }
     }
+    println!("\nMerge intelligence");
+    for (id, intel) in board.intel() {
+        println!("{}", jarvis_board::format_intel_line(&id, &intel));
+    }
     if !board.rejected.is_empty() {
         println!("\nRejected events ({}):", board.rejected.len());
         for (id, why) in &board.rejected {

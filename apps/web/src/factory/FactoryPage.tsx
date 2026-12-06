@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { familyLabel, formatMs } from "../board/format";
+import { familyLabel, formatMs, notRecordedIntel } from "../board/format";
+import { SignalRow } from "../board/MergeIntel";
 import type { FactoryResponse, StageNode } from "./types";
 
 interface FactoryPageProps {
@@ -178,6 +179,11 @@ export function FactoryPage({ search }: FactoryPageProps) {
                     {card.needs_input ? <span>Waiting {card.needs_input}</span> : null}
                     {card.blocked ? <span>Blocked {card.blocked}</span> : null}
                     <span>Gate failures {card.gate_failures}</span>
+                    <SignalRow
+                      cardId={card.id}
+                      intel={card.merge_intel ?? notRecordedIntel()}
+                      scope="factory"
+                    />
                   </li>
                 ))}
               </ul>

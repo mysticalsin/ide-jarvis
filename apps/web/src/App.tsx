@@ -3,6 +3,7 @@ import { BoardPage } from "./board/BoardPage";
 import { AppShell } from "./chrome/Shell";
 import { lineCountFromLocation } from "./document";
 import { FactoryPage } from "./factory/FactoryPage";
+import { RegistryPage } from "./registry/RegistryPage";
 import { universePrepHref } from "./universe/flags";
 import { UniversePage } from "./universe/UniversePage";
 
@@ -13,13 +14,14 @@ const MonacoPane = lazy(() =>
   import("./editors/MonacoPane").then((mod) => ({ default: mod.MonacoPane })),
 );
 
-type EditorRoute = "codemirror" | "monaco" | "board" | "factory" | "universe" | "brain" | "home";
+type EditorRoute = "codemirror" | "monaco" | "board" | "factory" | "registry" | "universe" | "brain" | "home";
 
 function editorFromLocation(pathname: string, hash: string): EditorRoute {
   const hashed = hash.startsWith("#/") ? hash.slice(1) : "";
   const path = (hashed || pathname).replace(/\/+$/, "") || "/";
   if (path.endsWith("/board")) return "board";
   if (path.endsWith("/factory")) return "factory";
+  if (path.endsWith("/registry")) return "registry";
   if (path.endsWith("/codemirror")) return "codemirror";
   if (path.endsWith("/monaco")) return "monaco";
   if (path.endsWith("/universe")) return "universe";
@@ -41,6 +43,9 @@ function Home({ prepHref }: { prepHref: string | null }) {
           </li>
           <li>
             <a href="/factory">Factory</a>
+          </li>
+          <li>
+            <a href="/registry">Runtime registry</a>
           </li>
           <li>
             <a href="/codemirror">CodeMirror 6</a>
@@ -72,6 +77,10 @@ export function App() {
 
   if (route === "factory") {
     return <FactoryPage search={window.location.search} />;
+  }
+
+  if (route === "registry") {
+    return <RegistryPage />;
   }
 
   return (

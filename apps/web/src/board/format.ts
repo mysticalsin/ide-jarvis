@@ -1,4 +1,4 @@
-import type { BoardResponse, Card } from "./types";
+import type { BoardResponse, Card, Evidence, MergeIntel } from "./types";
 
 /** Same labels `jarvisctl board` prints. */
 export const LANE_LABEL: Record<string, string> = {
@@ -50,6 +50,43 @@ export function lastMessage(card: Card, streamed: string | undefined): string {
   return card.needs_input ?? streamed ?? "—";
 }
 
+/** Silence in the log. Never a pass. */
+export function notRecordedIntel(): MergeIntel {
+  const missing: Evidence = "not_recorded";
+  return {
+    conflict: { level: "unknown", overlaps: [] },
+    review: {
+      agent_finished: missing,
+      gates: missing,
+      cross_family_review: missing,
+      qa: missing,
+      ci: missing,
+    },
+  };
+}
+
+export function intelOf(card: Card): MergeIntel {
+  return card.merge_intel ?? notRecordedIntel();
+}
+
+export function evidenceWord(state: string): string {
+  if (state === "recorded") return "recorded";
+  if (state === "failed") return "failed";
+  return "not recorded";
+}
+
+export function conflictText(conflict: MergeIntel["conflict"]): string {
+  if (conflict.level !== "risk") return conflict.level;
+  const parts = conflict.overlaps.map((overlap) => `${overlap.card_id} ${overlap.paths.join(",")}`);
+  return `risk ${parts.join("; ")}`;
+}
+
+/** Same line `jarvisctl` prints for one card. */
+export function formatIntelLine(id: string, intel: MergeIntel): string {
+  const review = intel.review;
+  return `  ${pad(id, 14)} conflict ${conflictText(intel.conflict)} | agent ${evidenceWord(review.agent_finished)} | gates ${evidenceWord(review.gates)} | review ${evidenceWord(review.cross_family_review)} | qa ${evidenceWord(review.qa)} | ci ${evidenceWord(review.ci)}`;
+}
+
 /** Lines that match `jarvisctl board`, including the trailing newline. */
 export function formatBoardLines(board: BoardResponse, nowMs: number): string {
   const lines: string[] = [];
@@ -59,6 +96,13 @@ export function formatBoardLines(board: BoardResponse, nowMs: number): string {
     for (const card of column.cards) {
       lines.push(cardLine(column.lane, card, nowMs));
     }
+  }
+  lines.push("");
+  lines.push("Merge intelligence");
+  const cards = board.lanes.flatMap((column) => column.cards);
+  cards.sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0));
+  for (const card of cards) {
+    lines.push(formatIntelLine(card.id, intelOf(card)));
   }
   if (board.rejected.length > 0) {
     lines.push("");

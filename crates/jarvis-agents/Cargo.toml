@@ -12,3 +12,7 @@ publish = false
 jarvis-events = { path = "../jarvis-events" }
 serde_json.workspace = true
 tokio = { version = "=1.54.1", features = ["io-util", "macros", "process", "rt", "sync", "time"] }
+# agent-client-protocol-schema 1.22.0 Apache-2.0. Checked 2026-12-06.
+# crates.io latest is 1.22.0 (published 2026-11-23). Protocol version stays 1.
+# default-features off: only the v1 wire types are deserialized.
+agent-client-protocol-schema = { version = "=1.22.0", default-features = false }

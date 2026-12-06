@@ -57,6 +57,7 @@ pub struct StageCard {
     pub gate_failures: u32,
     pub blocked: Option<String>,
     pub needs_input: Option<String>,
+    pub merge_intel: crate::MergeIntel,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -191,11 +192,21 @@ fn role(lane: Lane) -> &'static str {
 /// Project one board (the event log) into the 12-stage canvas.
 pub fn project(board: &Board, now_ms: i64) -> FactoryCanvas {
     let grouped = board.lanes(now_ms);
+    let intel = board.intel();
     let stages = Lane::ALL
         .into_iter()
         .map(|lane| {
             let refs = grouped.get(&lane).map(Vec::as_slice).unwrap_or(&[]);
-            let cards: Vec<StageCard> = refs.iter().map(|card| stage_card(card, now_ms)).collect();
+            let cards: Vec<StageCard> = refs
+                .iter()
+                .map(|card| {
+                    let merge_intel = intel
+                        .get(&card.id)
+                        .cloned()
+                        .unwrap_or_else(crate::MergeIntel::not_recorded);
+                    stage_card(card, now_ms, merge_intel)
+                })
+                .collect();
             let elapsed_ms = cards.iter().map(|card| card.elapsed_ms).max().unwrap_or(0);
             StageNode {
                 id: lane,
@@ -215,7 +226,7 @@ pub fn project(board: &Board, now_ms: i64) -> FactoryCanvas {
     }
 }
 
-fn stage_card(card: &Card, now_ms: i64) -> StageCard {
+fn stage_card(card: &Card, now_ms: i64, merge_intel: crate::MergeIntel) -> StageCard {
     StageCard {
         id: card.id.clone(),
         title: card.title.clone(),
@@ -227,6 +238,7 @@ fn stage_card(card: &Card, now_ms: i64) -> StageCard {
         gate_failures: card.gate_failures,
         blocked: card.blocked.clone(),
         needs_input: card.needs_input.clone(),
+        merge_intel,
     }
 }
 
@@ -318,6 +330,7 @@ mod tests {
                 EventKind::SpecApproved {
                     spec_ref: format!("openspec/changes/{card}"),
                     size: TaskSize::M,
+                    touched_paths: vec![],
                 },
             ),
         );

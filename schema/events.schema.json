@@ -1,456 +1,34 @@
 {
-  "$defs": {
-    "EventKind": {
-      "oneOf": [
-        {
-          "description": "A raw idea lands in the backlog (typed, spoken, or from Slack/GitHub).",
-          "properties": {
-            "title": {
-              "type": "string"
-            },
-            "type": {
-              "const": "idea_captured",
-              "type": "string"
-            }
-          },
-          "required": [
-            "type",
-            "title"
-          ],
-          "type": "object"
-        },
-        {
-          "description": "A spec (OpenSpec change or Spec Kit spec) was approved by a human.",
-          "properties": {
-            "size": {
-              "$ref": "#/$defs/TaskSize"
-            },
-            "spec_ref": {
-              "type": "string"
-            },
-            "type": {
-              "const": "spec_approved",
-              "type": "string"
-            }
-          },
-          "required": [
-            "type",
-            "spec_ref",
-            "size"
-          ],
-          "type": "object"
-        },
-        {
-          "description": "Planning finished; the card can be picked up by an agent.",
-          "properties": {
-            "type": {
-              "const": "task_ready",
-              "type": "string"
-            }
-          },
-          "required": [
-            "type"
-          ],
-          "type": "object"
-        },
-        {
-          "description": "An agent started work in an isolated workspace.",
-          "properties": {
-            "branch": {
-              "type": "string"
-            },
-            "family": {
-              "$ref": "#/$defs/ModelFamily"
-            },
-            "type": {
-              "const": "agent_started",
-              "type": "string"
-            },
-            "workspace": {
-              "$ref": "#/$defs/Workspace"
-            }
-          },
-          "required": [
-            "type",
-            "family",
-            "workspace",
-            "branch"
-          ],
-          "type": "object"
-        },
-        {
-          "description": "The agent is blocked on a human: permission prompt, question, approval.",
-          "properties": {
-            "reason": {
-              "type": "string"
-            },
-            "type": {
-              "const": "agent_needs_input",
-              "type": "string"
-            }
-          },
-          "required": [
-            "type",
-            "reason"
-          ],
-          "type": "object"
-        },
-        {
-          "description": "The human answered; work resumes in the lane it left.",
-          "properties": {
-            "type": {
-              "const": "agent_resumed",
-              "type": "string"
-            }
-          },
-          "required": [
-            "type"
-          ],
-          "type": "object"
-        },
-        {
-          "description": "The agent says it is done. A claim only: gates decide what happens next.",
-          "properties": {
-            "type": {
-              "const": "agent_finished",
-              "type": "string"
-            }
-          },
-          "required": [
-            "type"
-          ],
-          "type": "object"
-        },
-        {
-          "description": "A deterministic gate ran (lint, typecheck, tests, laws...). Evidence is a pointer.\n\n`advisory` gates still record the exit status. The board does not send\nthe card back to Working when an advisory gate fails. Omitted means false.",
-          "properties": {
-            "advisory": {
-              "type": "boolean"
-            },
-            "evidence": {
-              "type": "string"
-            },
-            "gate": {
-              "type": "string"
-            },
-            "passed": {
-              "type": "boolean"
-            },
-            "type": {
-              "const": "gate_result",
-              "type": "string"
-            }
-          },
-          "required": [
-            "type",
-            "gate",
-            "passed",
-            "evidence"
-          ],
-          "type": "object"
-        },
-        {
-          "description": "Independent review verdict on an exact head SHA.",
-          "properties": {
-            "family": {
-              "$ref": "#/$defs/ModelFamily"
-            },
-            "head_sha": {
-              "type": "string"
-            },
-            "passed": {
-              "type": "boolean"
-            },
-            "type": {
-              "const": "review_verdict",
-              "type": "string"
-            }
-          },
-          "required": [
-            "type",
-            "family",
-            "passed",
-            "head_sha"
-          ],
-          "type": "object"
-        },
-        {
-          "description": "QA ran the real app like a user.",
-          "properties": {
-            "evidence": {
-              "type": "string"
-            },
-            "passed": {
-              "type": "boolean"
-            },
-            "type": {
-              "const": "qa_result",
-              "type": "string"
-            }
-          },
-          "required": [
-            "type",
-            "passed",
-            "evidence"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
-            "number": {
-              "format": "uint64",
-              "minimum": 0,
-              "type": "integer"
-            },
-            "type": {
-              "const": "pr_opened",
-              "type": "string"
-            },
-            "url": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "type",
-            "number",
-            "url"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
-            "passed": {
-              "type": "boolean"
-            },
-            "type": {
-              "const": "ci_result",
-              "type": "string"
-            }
-          },
-          "required": [
-            "type",
-            "passed"
-          ],
-          "type": "object"
-        },
-        {
-          "description": "A human approved the merge (one-way door).",
-          "properties": {
-            "by": {
-              "type": "string"
-            },
-            "type": {
-              "const": "merge_approved",
-              "type": "string"
-            }
-          },
-          "required": [
-            "type",
-            "by"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
-            "sha": {
-              "type": "string"
-            },
-            "type": {
-              "const": "merged",
-              "type": "string"
-            }
-          },
-          "required": [
-            "type",
-            "sha"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
-            "env": {
-              "type": "string"
-            },
-            "type": {
-              "const": "deployed",
-              "type": "string"
-            }
-          },
-          "required": [
-            "type",
-            "env"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
-            "lesson_id": {
-              "type": "string"
-            },
-            "type": {
-              "const": "lesson_captured",
-              "type": "string"
-            }
-          },
-          "required": [
-            "type",
-            "lesson_id"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
-            "reason": {
-              "type": "string"
-            },
-            "type": {
-              "const": "blocked",
-              "type": "string"
-            }
-          },
-          "required": [
-            "type",
-            "reason"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
-            "type": {
-              "const": "unblocked",
-              "type": "string"
-            }
-          },
-          "required": [
-            "type"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
-            "reason": {
-              "type": "string"
-            },
-            "type": {
-              "const": "dropped",
-              "type": "string"
-            }
-          },
-          "required": [
-            "type",
-            "reason"
-          ],
-          "type": "object"
-        }
-      ]
-    },
-    "ModelFamily": {
-      "description": "Model family, used to enforce \"the reviewer is not the author's family\".",
-      "oneOf": [
-        {
-          "enum": [
-            "anthropic",
-            "open_ai",
-            "google",
-            "open_weights"
-          ],
-          "type": "string"
-        },
-        {
-          "additionalProperties": false,
-          "properties": {
-            "other": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "other"
-          ],
-          "type": "object"
-        }
-      ]
-    },
-    "TaskSize": {
-      "enum": [
-        "s",
-        "m",
-        "l"
-      ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Envelope",
+  "description": "One event. `seq` is strictly increasing per card; `ts_ms` is wall clock.",
+  "type": "object",
+  "properties": {
+    "id": {
       "type": "string"
     },
-    "Workspace": {
-      "oneOf": [
-        {
-          "properties": {
-            "kind": {
-              "const": "worktree",
-              "type": "string"
-            },
-            "path": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "kind",
-            "path"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
-            "id": {
-              "type": "string"
-            },
-            "kind": {
-              "const": "container",
-              "type": "string"
-            }
-          },
-          "required": [
-            "kind",
-            "id"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
-            "id": {
-              "type": "string"
-            },
-            "kind": {
-              "const": "micro_vm",
-              "type": "string"
-            }
-          },
-          "required": [
-            "kind",
-            "id"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
-            "host": {
-              "type": "string"
-            },
-            "kind": {
-              "const": "remote",
-              "type": "string"
-            }
-          },
-          "required": [
-            "kind",
-            "host"
-          ],
-          "type": "object"
-        }
+    "seq": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "ts_ms": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "org_id": {
+      "type": "string"
+    },
+    "project_id": {
+      "type": "string"
+    },
+    "repo_id": {
+      "type": [
+        "string",
+        "null"
       ]
-    }
-  },
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "One event. `seq` is strictly increasing per card; `ts_ms` is wall clock.",
-  "properties": {
-    "agent_id": {
+    },
+    "mission_id": {
       "type": [
         "string",
         "null"
@@ -460,37 +38,13 @@
       "description": "The board card (one task / ticket). Required: every event belongs to a card.",
       "type": "string"
     },
-    "harness_version": {
+    "agent_id": {
       "type": [
         "string",
         "null"
       ]
     },
-    "id": {
-      "type": "string"
-    },
-    "kind": {
-      "$ref": "#/$defs/EventKind"
-    },
-    "mission_id": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
-    "org_id": {
-      "type": "string"
-    },
-    "parent_run_id": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
-    "project_id": {
-      "type": "string"
-    },
-    "repo_id": {
+    "session_id": {
       "type": [
         "string",
         "null"
@@ -502,20 +56,20 @@
         "null"
       ]
     },
-    "seq": {
-      "format": "uint64",
-      "minimum": 0,
-      "type": "integer"
-    },
-    "session_id": {
+    "parent_run_id": {
       "type": [
         "string",
         "null"
       ]
     },
-    "ts_ms": {
-      "format": "int64",
-      "type": "integer"
+    "harness_version": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "kind": {
+      "$ref": "#/$defs/EventKind"
     }
   },
   "required": [
@@ -527,6 +81,458 @@
     "card_id",
     "kind"
   ],
-  "title": "Envelope",
-  "type": "object"
+  "$defs": {
+    "EventKind": {
+      "oneOf": [
+        {
+          "description": "A raw idea lands in the backlog (typed, spoken, or from Slack/GitHub).",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "idea_captured"
+            },
+            "title": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "title"
+          ]
+        },
+        {
+          "description": "A spec (OpenSpec change or Spec Kit spec) was approved by a human.\n\n`touched_paths` is the spec's file list used for conflict prediction.\nOmitted or empty means the log did not declare paths. Callers must not\ntreat that as \"no overlap\".",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "spec_approved"
+            },
+            "spec_ref": {
+              "type": "string"
+            },
+            "size": {
+              "$ref": "#/$defs/TaskSize"
+            },
+            "touched_paths": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "spec_ref",
+            "size"
+          ]
+        },
+        {
+          "description": "Planning finished; the card can be picked up by an agent.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "task_ready"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "An agent started work in an isolated workspace.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "agent_started"
+            },
+            "family": {
+              "$ref": "#/$defs/ModelFamily"
+            },
+            "workspace": {
+              "$ref": "#/$defs/Workspace"
+            },
+            "branch": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "family",
+            "workspace",
+            "branch"
+          ]
+        },
+        {
+          "description": "The agent is blocked on a human: permission prompt, question, approval.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "agent_needs_input"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "reason"
+          ]
+        },
+        {
+          "description": "The human answered; work resumes in the lane it left.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "agent_resumed"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The agent says it is done. A claim only: gates decide what happens next.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "agent_finished"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "A deterministic gate ran (lint, typecheck, tests, laws...). Evidence is a pointer.\n\n`advisory` gates still record the exit status. The board does not send\nthe card back to Working when an advisory gate fails. Omitted means false.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "gate_result"
+            },
+            "gate": {
+              "type": "string"
+            },
+            "passed": {
+              "type": "boolean"
+            },
+            "evidence": {
+              "type": "string"
+            },
+            "advisory": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "gate",
+            "passed",
+            "evidence"
+          ]
+        },
+        {
+          "description": "Independent review verdict on an exact head SHA.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "review_verdict"
+            },
+            "family": {
+              "$ref": "#/$defs/ModelFamily"
+            },
+            "passed": {
+              "type": "boolean"
+            },
+            "head_sha": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "family",
+            "passed",
+            "head_sha"
+          ]
+        },
+        {
+          "description": "QA ran the real app like a user.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "qa_result"
+            },
+            "passed": {
+              "type": "boolean"
+            },
+            "evidence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "passed",
+            "evidence"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "pr_opened"
+            },
+            "number": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "url": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "number",
+            "url"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "ci_result"
+            },
+            "passed": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "passed"
+          ]
+        },
+        {
+          "description": "A human approved the merge (one-way door).",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "merge_approved"
+            },
+            "by": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "by"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "merged"
+            },
+            "sha": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "sha"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "deployed"
+            },
+            "env": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "env"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "lesson_captured"
+            },
+            "lesson_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "lesson_id"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "blocked"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "reason"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "unblocked"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "dropped"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "reason"
+          ]
+        }
+      ]
+    },
+    "TaskSize": {
+      "type": "string",
+      "enum": [
+        "s",
+        "m",
+        "l"
+      ]
+    },
+    "ModelFamily": {
+      "description": "Model family, used to enforce \"the reviewer is not the author's family\".",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "anthropic",
+            "open_ai",
+            "google",
+            "open_weights"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "other": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "other"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Workspace": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "worktree"
+            },
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "path"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "container"
+            },
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "micro_vm"
+            },
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "remote"
+            },
+            "host": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "host"
+          ]
+        }
+      ]
+    }
+  }
 }

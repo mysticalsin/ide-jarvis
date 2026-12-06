@@ -182,6 +182,7 @@ fn to_ready(script: &mut Script, card: &str) {
         EventKind::SpecApproved {
             spec_ref: "s".into(),
             size: TaskSize::M,
+            touched_paths: vec![],
         },
     );
     script.ok(card, 2, EventKind::TaskReady);
@@ -631,6 +632,7 @@ fn assert_dropped_from_any_non_terminal_lane() {
         EventKind::SpecApproved {
             spec_ref: "s".into(),
             size: TaskSize::S,
+            touched_paths: vec![],
         },
     );
     assert_eq!(script.lane("specced"), Lane::Specced);

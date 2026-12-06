@@ -3,11 +3,13 @@ resolver = "2"
 members = [
     "crates/jarvis-events",
     "crates/jarvis-board",
+    "crates/jarvis-codegraph",
     "crates/jarvis-store",
     "crates/jarvis-pty",
     "crates/jarvisctl",
     "crates/jarvis-workspace",
     "crates/jarvis-agents",
+    "crates/jarvis-plugins",
     "crates/jarvis-memory",
     "crates/jarvis-rbac",
     "crates/jarvis-voice",
@@ -22,4 +24,7 @@ version = "0.1.0"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# preserve_order is required by agent-client-protocol-schema 1.22.0 and is
+# unified across the workspace. Pin it here so schema generation does not
+# depend on which crate is in the build.
+serde_json = { version = "1", features = ["preserve_order"] }
