@@ -9,8 +9,11 @@
 use std::path::Path;
 use std::time::Duration;
 
-use tokio::io::{AsyncBufReadExt, BufReader};
-use tokio::process::{Child, Command};
+use std::sync::Arc;
+
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::process::{Child, ChildStdin, Command};
+use tokio::sync::Mutex;
 use tokio::time::sleep;
 
 use crate::map::{map_provider_line, map_sidecar_exit, BridgeEvent, BridgeState};
@@ -25,11 +28,72 @@ pub struct SidecarCommand {
 
 const SPAWN_RETRY: Duration = Duration::from_millis(200);
 
+/// Stdin of the running provider process. `session.start` lines go here.
+#[derive(Clone)]
+pub struct SidecarIn {
+    slot: Arc<Mutex<Option<ChildStdin>>>,
+}
+
+impl Default for SidecarIn {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl SidecarIn {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            slot: Arc::new(Mutex::new(None)),
+        }
+    }
+
+    /// Write one JSON command. Waits until the process has a stdin.
+    pub async fn send_line(&self, line: &str) -> Result<(), String> {
+        let started = std::time::Instant::now();
+        loop {
+            if self.try_send(line).await? {
+                return Ok(());
+            }
+            if started.elapsed() > Duration::from_secs(2) {
+                return Err("provider sidecar not ready".to_owned());
+            }
+            sleep(Duration::from_millis(20)).await;
+        }
+    }
+
+    async fn try_send(&self, line: &str) -> Result<bool, String> {
+        let mut guard = self.slot.lock().await;
+        let Some(stdin) = guard.as_mut() else {
+            return Ok(false);
+        };
+        let mut payload = Vec::from(line.as_bytes());
+        if !line.ends_with('\n') {
+            payload.push(b'\n');
+        }
+        stdin
+            .write_all(&payload)
+            .await
+            .map_err(|err| err.to_string())?;
+        stdin.flush().await.map_err(|err| err.to_string())?;
+        Ok(true)
+    }
+
+    async fn replace(&self, stdin: ChildStdin) {
+        *self.slot.lock().await = Some(stdin);
+    }
+
+    async fn clear(&self) {
+        *self.slot.lock().await = None;
+    }
+}
+
 /// Supervise `command` until the task is dropped. `on_event` runs on the
 /// daemon's runtime; it must not await.
 pub async fn run_sidecar(
     command: SidecarCommand,
     data_dir: &Path,
+    input: SidecarIn,
     mut on_event: impl FnMut(BridgeEvent) + Send,
 ) {
     let home = t4_home(data_dir);
@@ -39,7 +103,7 @@ pub async fn run_sidecar(
     }
     let mut state = BridgeState::default();
     loop {
-        match spawn_once(&command, &home, &mut state, &mut on_event).await {
+        match spawn_once(&command, &home, &input, &mut state, &mut on_event).await {
             Step::RestartImmediately => {}
             Step::RetrySpawn => sleep(SPAWN_RETRY).await,
         }
@@ -54,6 +118,7 @@ enum Step {
 async fn spawn_once(
     command: &SidecarCommand,
     home: &Path,
+    input: &SidecarIn,
     state: &mut BridgeState,
     on_event: &mut impl FnMut(BridgeEvent),
 ) -> Step {
@@ -64,7 +129,13 @@ async fn spawn_once(
             return Step::RetrySpawn;
         }
     };
+    let Some(stdin) = child.stdin.take() else {
+        let _ = child.kill().await;
+        return Step::RetrySpawn;
+    };
+    input.replace(stdin).await;
     let Some(stdout) = child.stdout.take() else {
+        input.clear().await;
         let _ = child.kill().await;
         return Step::RetrySpawn;
     };
@@ -85,12 +156,14 @@ async fn spawn_once(
             status = child.wait() => {
                 drain(&mut lines, state, on_event).await;
                 finish(status, state, on_event);
+                input.clear().await;
                 return Step::RestartImmediately;
             }
         }
     }
     let status = child.wait().await;
     finish(status, state, on_event);
+    input.clear().await;
     Step::RestartImmediately
 }
 
@@ -101,7 +174,7 @@ fn spawn(command: &SidecarCommand, home: &Path) -> std::io::Result<Child> {
         .env("HOME", home)
         .env("T4_HOME", home)
         .env("PYTHONUNBUFFERED", "1")
-        .stdin(std::process::Stdio::null())
+        .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::inherit())
         .kill_on_drop(true)

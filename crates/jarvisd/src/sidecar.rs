@@ -4,23 +4,36 @@
 //! script). Otherwise the daemon runs `sidecars/t4/server` from this repo.
 
 use std::path::PathBuf;
+use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use jarvis_agents::{run_sidecar, BridgeEvent, SidecarCommand};
+use jarvis_agents::{run_sidecar, BridgeEvent, SidecarCommand, SidecarIn};
 use jarvis_events::{Correlation, Envelope};
 
 use crate::board_route;
 
+static INPUT: OnceLock<SidecarIn> = OnceLock::new();
+
 pub fn spawn_t4(data_dir: PathBuf) {
     let command = command_from_env();
+    let input = SidecarIn::new();
+    let _ = INPUT.set(input.clone());
     tokio::spawn(async move {
-        run_sidecar(command, &data_dir, |event| {
+        run_sidecar(command, &data_dir, input, |event| {
             if let Err(err) = record(event) {
                 eprintln!("t4 bridge: {err}");
             }
         })
         .await;
     });
+}
+
+/// Ask the provider process to start one session. It answers on stdout.
+pub async fn send_to_sidecar(line: &str) -> Result<(), String> {
+    let Some(input) = INPUT.get() else {
+        return Err("provider sidecar not ready".to_owned());
+    };
+    input.send_line(line).await
 }
 
 fn command_from_env() -> SidecarCommand {

@@ -28,6 +28,7 @@ struct App {
 }
 
 struct Inner {
+    data_dir: PathBuf,
     store: EventStore,
     boards: BTreeMap<String, Board>,
 }
@@ -64,7 +65,11 @@ impl App {
             .map_err(|err| format!("cannot open event log {}: {err}", db_path.display()))?;
         let boards = load_boards(&store).map_err(|err| format!("cannot rebuild board: {err}"))?;
         Ok(Arc::new(App {
-            inner: Mutex::new(Inner { store, boards }),
+            inner: Mutex::new(Inner {
+                data_dir,
+                store,
+                boards,
+            }),
         }))
     }
 
@@ -75,11 +80,6 @@ impl App {
     }
 }
 
-/// Replay the log into one board per project.
-///
-/// Cards are discovered with [`EventStore::card_ids`] and loaded with
-/// [`EventStore::read`], in card-id order, so a new process produces the same
-/// board the previous process served.
 /// Append one bridged event, assigning the next `seq` for its card.
 ///
 /// The provider process does not choose ids or sequence numbers. A rejection
@@ -107,6 +107,31 @@ pub(crate) fn append_assigned(mut event: Envelope) -> Result<(), String> {
     Ok(())
 }
 
+/// Directory passed to [`init`]. Worktrees live under it.
+pub(crate) fn data_dir() -> Result<PathBuf, String> {
+    let app = APP
+        .get()
+        .ok_or_else(|| "data directory was not initialized".to_owned())?;
+    Ok(app.lock().data_dir.clone())
+}
+
+/// Lane of `card_id` in `project_id`, if that card has been seen.
+pub(crate) fn card_lane(project_id: &str, card_id: &str) -> Result<Option<Lane>, String> {
+    let app = APP
+        .get()
+        .ok_or_else(|| "data directory was not initialized".to_owned())?;
+    let guard = app.lock();
+    Ok(guard
+        .boards
+        .get(project_id)
+        .and_then(|board| board.cards.get(card_id).map(|card| card.lane)))
+}
+
+/// Replay the log into one board per project.
+///
+/// Cards are discovered with [`EventStore::card_ids`] and loaded with
+/// [`EventStore::read`], in card-id order, so a new process produces the same
+/// board the previous process served.
 fn load_boards(store: &EventStore) -> Result<BTreeMap<String, Board>, StoreError> {
     let mut boards: BTreeMap<String, Board> = BTreeMap::new();
     for card_id in store.card_ids()? {
