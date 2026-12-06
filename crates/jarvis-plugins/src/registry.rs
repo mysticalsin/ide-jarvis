@@ -6,11 +6,12 @@
 //! is a stub: it requires a non-empty approver name and does not consult an
 //! identity provider.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 
 use crate::manifest::{parse_manifest, PluginManifest};
+use crate::runtime::{McpLogLine, SkillBinding};
 use crate::skill::parse_skill_md;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -40,12 +41,34 @@ pub struct HookRecord {
 #[serde(rename_all = "snake_case")]
 pub enum HealthStatus {
     NotRun,
+    /// A recorded stub result. No process was started.
+    Mock,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct HealthStub {
     pub status: HealthStatus,
     pub check: String,
+    /// `Some("MOCK")` after the stub health check. Absent until then.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// Always false. The stub does not start a process.
+    pub process_started: bool,
+    /// Empty until the stub health check. The text contains `MOCK`.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub note: String,
+}
+
+impl HealthStub {
+    pub(crate) fn not_run(check: String) -> Self {
+        Self {
+            status: HealthStatus::NotRun,
+            check,
+            label: None,
+            process_started: false,
+            note: String::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -86,6 +109,12 @@ pub struct RuntimeRegistry {
     catalog: Vec<PluginManifest>,
     installed: BTreeMap<String, RegistryEntry>,
     hook_log: Vec<HookRecord>,
+    /// MOCK log lines for installed MCP servers. Cleared on remove.
+    pub(crate) mcp_logs: BTreeMap<String, Vec<McpLogLine>>,
+    /// Skill library bindings. Not the marketplace catalog.
+    pub(crate) skill_library: Vec<SkillBinding>,
+    /// Skill ids this library installed into the registry.
+    pub(crate) library_owned: BTreeSet<String>,
 }
 
 impl RuntimeRegistry {
@@ -94,6 +123,9 @@ impl RuntimeRegistry {
             catalog: Vec::new(),
             installed: BTreeMap::new(),
             hook_log: Vec::new(),
+            mcp_logs: BTreeMap::new(),
+            skill_library: Vec::new(),
+            library_owned: BTreeSet::new(),
         }
     }
 
@@ -121,6 +153,9 @@ impl RuntimeRegistry {
             catalog: vec![notes, mcp, skill],
             installed: BTreeMap::new(),
             hook_log: Vec::new(),
+            mcp_logs: BTreeMap::new(),
+            skill_library: Vec::new(),
+            library_owned: BTreeSet::new(),
         }
     }
 
@@ -159,10 +194,7 @@ impl RuntimeRegistry {
         }
         let privileged = manifest.is_privileged();
         let entry = RegistryEntry {
-            health: HealthStub {
-                status: HealthStatus::NotRun,
-                check: manifest.health_check.clone(),
-            },
+            health: HealthStub::not_run(manifest.health_check.clone()),
             approval: if privileged {
                 Approval::Pending
             } else {
@@ -206,8 +238,17 @@ impl RuntimeRegistry {
         Ok(entry.clone())
     }
 
+    pub(crate) fn set_health(&mut self, id: &str, health: HealthStub) -> Result<(), RegistryError> {
+        let entry = self.installed.get_mut(id).ok_or(RegistryError::NotFound)?;
+        entry.health = health;
+        Ok(())
+    }
+
     pub fn remove(&mut self, id: &str) -> Result<HookRecord, RegistryError> {
         let entry = self.installed.remove(id).ok_or(RegistryError::NotFound)?;
+        self.mcp_logs.remove(id);
+        self.skill_library.retain(|binding| binding.skill_id != id);
+        self.library_owned.remove(id);
         let record = self.record(
             &entry.manifest.id,
             &entry.manifest.remove_hook,

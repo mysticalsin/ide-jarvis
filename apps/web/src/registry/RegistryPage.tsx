@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ThemeSwitch } from "../theme/ThemeSwitch";
 
 type Capability = { capability: string };
@@ -23,12 +23,40 @@ type Approval =
   | { state: "approved"; by: string }
   | { state: "denied"; by: string };
 
+type Health = {
+  status: string;
+  check: string;
+  label?: string;
+  process_started?: boolean;
+  note?: string;
+};
+
 type Entry = {
   manifest: Manifest;
   enabled: boolean;
   approval: Approval;
-  health: { status: string; check: string };
+  health: Health;
 };
+
+type McpLog = { label: string; text: string };
+
+type SkillSource =
+  | { kind: "skill_md" }
+  | { kind: "folder"; locator: string }
+  | { kind: "catalog" };
+
+type SkillBinding = {
+  label: string;
+  user: string;
+  project: string;
+  skill_id: string;
+  title: string;
+  source: SkillSource;
+  executed: boolean;
+  note: string;
+};
+
+type Scope = { user: string; project: string };
 
 const PRIVILEGED = new Set(["shell_on_host", "network_any_host", "secrets"]);
 
@@ -63,31 +91,60 @@ async function readError(response: Response): Promise<string> {
 export function RegistryPage() {
   const [catalog, setCatalog] = useState<Manifest[]>([]);
   const [entries, setEntries] = useState<Entry[]>([]);
+  const [logs, setLogs] = useState<Record<string, McpLog[]>>({});
+  const [bindings, setBindings] = useState<SkillBinding[]>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "unavailable">("loading");
+  const [libraryStatus, setLibraryStatus] = useState<"loading" | "ready">("loading");
   const [error, setError] = useState("");
+  const [draftUser, setDraftUser] = useState("owner");
+  const [draftProject, setDraftProject] = useState("jarvis");
+  const [scope, setScope] = useState<Scope>({ user: "owner", project: "jarvis" });
+  const [skillMd, setSkillMd] = useState("");
+  const [folderLocator, setFolderLocator] = useState("");
+  const [gitUrl, setGitUrl] = useState("");
+  const [zipName, setZipName] = useState("");
+  const [toolNotes, setToolNotes] = useState<Record<string, string>>({});
+  const [invokeNotes, setInvokeNotes] = useState<Record<string, string>>({});
+  const request = useRef(0);
 
   const reload = useCallback(async () => {
+    const requestId = ++request.current;
+    setLibraryStatus("loading");
     try {
-      const [marketResponse, registryResponse] = await Promise.all([
+      const skillsQuery = new URLSearchParams({ user: scope.user, project: scope.project });
+      const [marketResponse, registryResponse, skillsResponse] = await Promise.all([
         fetch("/v1/marketplace", { cache: "no-store" }),
         fetch("/v1/registry", { cache: "no-store" }),
+        fetch(`/v1/skills?${skillsQuery}`, { cache: "no-store" }),
       ]);
-      if (!marketResponse.ok || !registryResponse.ok) {
+      if (requestId !== request.current) return;
+      if (!marketResponse.ok || !registryResponse.ok || !skillsResponse.ok) {
         setStatus("unavailable");
+        setLibraryStatus("ready");
         setError("Registry unavailable");
         return;
       }
       const market = (await marketResponse.json()) as { entries: Manifest[] };
-      const registry = (await registryResponse.json()) as { entries: Entry[] };
+      const registry = (await registryResponse.json()) as {
+        entries: Entry[];
+        mcp_logs?: Record<string, McpLog[]>;
+      };
+      const skills = (await skillsResponse.json()) as { entries: SkillBinding[] };
+      if (requestId !== request.current) return;
       setCatalog(market.entries);
       setEntries(registry.entries);
+      setLogs(registry.mcp_logs ?? {});
+      setBindings(skills.entries);
       setStatus("ready");
+      setLibraryStatus("ready");
       setError("");
     } catch {
+      if (requestId !== request.current) return;
       setStatus("unavailable");
+      setLibraryStatus("ready");
       setError("Registry unavailable");
     }
-  }, []);
+  }, [scope]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -95,12 +152,24 @@ export function RegistryPage() {
     return () => controller.abort();
   }, [reload]);
 
-  async function act(path: string, body?: unknown) {
+  async function act(path: string, body?: unknown): Promise<{ note?: string } | null> {
     const response = await fetch(path, {
       method: "POST",
       headers: body ? { "content-type": "application/json" } : undefined,
       body: body ? JSON.stringify(body) : undefined,
     });
+    if (!response.ok) {
+      setError(await readError(response));
+      return null;
+    }
+    const parsed = (await response.json()) as { note?: string };
+    await reload();
+    return parsed;
+  }
+
+  async function removeSkill(skillId: string) {
+    const params = new URLSearchParams({ user: scope.user, project: scope.project });
+    const response = await fetch(`/v1/skills/${skillId}?${params}`, { method: "DELETE" });
     if (!response.ok) {
       setError(await readError(response));
       return;
@@ -116,6 +185,10 @@ export function RegistryPage() {
         <div>
           <h1>Runtime registry</h1>
           <p className="muted">Installed plugins, skills, and MCP servers. Approval is recorded here.</p>
+          <p className="badge badge-wait runtime-banner" data-runtime-banner="MOCK">
+            MOCK — MCP health, logs, tool calls, and skill invocation are stubs. No process is started and
+            no skill body is executed.
+          </p>
         </div>
         <div className="registry-actions">
           <ThemeSwitch />
@@ -134,6 +207,8 @@ export function RegistryPage() {
         {entries.map((entry) => {
           const state = approvalState(entry.approval);
           const privileged = isPrivileged(entry.manifest);
+          const mcp = entry.manifest.kind === "mcp";
+          const entryLogs = logs[entry.manifest.id] ?? [];
           return (
             <article
               key={entry.manifest.id}
@@ -144,6 +219,7 @@ export function RegistryPage() {
               data-enabled={entry.enabled ? "true" : "false"}
               data-privileged={privileged ? "true" : "false"}
               data-health={entry.health.status}
+              data-process-started={entry.health.process_started ? "true" : "false"}
             >
               <div>
                 <h3>{entry.manifest.title}</h3>
@@ -158,6 +234,7 @@ export function RegistryPage() {
                     ? ` · secrets ${entry.manifest.secrets.map((secret) => secret.name).join(", ")}`
                     : ""}
                   {" · "}health {entry.health.status}
+                  {entry.health.label ? ` · ${entry.health.label}` : ""}
                 </p>
                 {privileged && state === "pending" ? (
                   <p data-approval-stub>
@@ -167,6 +244,21 @@ export function RegistryPage() {
                 ) : null}
                 {state === "approved" && "by" in entry.approval ? (
                   <p className="muted">Approved by {entry.approval.by}</p>
+                ) : null}
+                {entry.health.status === "mock" && entry.health.label === "MOCK" ? (
+                  <p data-runtime-stub>{entry.health.note}</p>
+                ) : null}
+                {entryLogs.length > 0 ? (
+                  <ul data-mcp-logs>
+                    {entryLogs.map((line, index) => (
+                      <li key={`${line.text}-${index}`} data-mcp-log data-log-label={line.label}>
+                        {line.text}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                {toolNotes[entry.manifest.id] ? (
+                  <p data-tool-result>{toolNotes[entry.manifest.id]}</p>
                 ) : null}
               </div>
               <div className="row-actions">
@@ -188,6 +280,47 @@ export function RegistryPage() {
                 {!entry.enabled && state === "approved" ? (
                   <button type="button" data-action="enable" onClick={() => void act(`/v1/registry/${entry.manifest.id}/enable`)}>
                     Enable
+                  </button>
+                ) : null}
+                {mcp && entry.enabled ? (
+                  <button
+                    type="button"
+                    data-action="health"
+                    onClick={() => void act(`/v1/registry/${entry.manifest.id}/health`)}
+                  >
+                    Run health check
+                  </button>
+                ) : null}
+                {mcp && entry.enabled ? (
+                  <button
+                    type="button"
+                    data-action="call-tool"
+                    onClick={() =>
+                      void act(`/v1/registry/${entry.manifest.id}/call`, { tool: "ping" }).then((result) => {
+                        const note = result?.note;
+                        if (note) {
+                          setToolNotes((current) => ({ ...current, [entry.manifest.id]: note }));
+                        }
+                      })
+                    }
+                  >
+                    Call tool
+                  </button>
+                ) : null}
+                {entry.manifest.kind === "skill" ? (
+                  <button
+                    type="button"
+                    data-action="add-to-library"
+                    onClick={() =>
+                      void act("/v1/skills/import", {
+                        user: scope.user,
+                        project: scope.project,
+                        source: "catalog",
+                        id: entry.manifest.id,
+                      })
+                    }
+                  >
+                    Add to library
                   </button>
                 ) : null}
               </div>
@@ -230,6 +363,178 @@ export function RegistryPage() {
             </article>
           );
         })}
+      </section>
+
+      <section
+        className="settings-section"
+        data-section="skills-library"
+        data-scope={`${scope.user}/${scope.project}`}
+        data-library={libraryStatus}
+        aria-label="Skills library"
+      >
+        <h2>Skills library</h2>
+        <p className="muted settings-empty">
+          MOCK library for {scope.user} / {scope.project}. Bindings are stored. Skill bodies are not executed.
+          Git URLs are not fetched. Zip archives are not unpacked. A folder locator is recorded and the
+          directory is not walked.
+        </p>
+        <form
+          className="skill-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setLibraryStatus("loading");
+            setBindings([]);
+            setScope({ user: draftUser.trim(), project: draftProject.trim() });
+          }}
+        >
+          <label>
+            User
+            <input
+              type="text"
+              data-field="skill-user"
+              value={draftUser}
+              onChange={(event) => setDraftUser(event.target.value)}
+            />
+          </label>
+          <label>
+            Project
+            <input
+              type="text"
+              data-field="skill-project"
+              value={draftProject}
+              onChange={(event) => setDraftProject(event.target.value)}
+            />
+          </label>
+          <button type="submit" data-action="show-library">
+            Show library
+          </button>
+          <label>
+            SKILL.md
+            <textarea
+              data-field="skill-md"
+              rows={5}
+              value={skillMd}
+              onChange={(event) => setSkillMd(event.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            data-action="import-skill-md"
+            onClick={() =>
+              void act("/v1/skills/import", {
+                user: scope.user,
+                project: scope.project,
+                source: "skill_md",
+                skill_md: skillMd,
+              })
+            }
+          >
+            Import SKILL.md
+          </button>
+          <label>
+            Folder locator
+            <input
+              type="text"
+              data-field="folder-locator"
+              value={folderLocator}
+              onChange={(event) => setFolderLocator(event.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            data-action="import-folder"
+            onClick={() =>
+              void act("/v1/skills/import", {
+                user: scope.user,
+                project: scope.project,
+                source: "folder",
+                locator: folderLocator,
+                skill_md: skillMd,
+              })
+            }
+          >
+            Import folder
+          </button>
+          <label>
+            Git URL
+            <input type="text" data-field="git-url" value={gitUrl} onChange={(event) => setGitUrl(event.target.value)} />
+          </label>
+          <button
+            type="button"
+            data-action="import-git"
+            onClick={() =>
+              void act("/v1/skills/import", {
+                user: scope.user,
+                project: scope.project,
+                source: "git",
+                locator: gitUrl,
+              })
+            }
+          >
+            Import git
+          </button>
+          <label>
+            Zip name
+            <input type="text" data-field="zip-name" value={zipName} onChange={(event) => setZipName(event.target.value)} />
+          </label>
+          <button
+            type="button"
+            data-action="import-zip"
+            onClick={() =>
+              void act("/v1/skills/import", {
+                user: scope.user,
+                project: scope.project,
+                source: "zip",
+                locator: zipName,
+              })
+            }
+          >
+            Import zip
+          </button>
+        </form>
+        {bindings.length === 0 ? <p className="muted settings-empty">No skills in this library.</p> : null}
+        {bindings.map((binding) => (
+          <article
+            key={`${binding.user}/${binding.project}/${binding.skill_id}`}
+            className="settings-row"
+            data-skill-id={binding.skill_id}
+            data-label={binding.label}
+            data-executed={binding.executed ? "true" : "false"}
+          >
+            <div>
+              <h3>{binding.title}</h3>
+              <p className="mono">
+                {binding.skill_id} · {binding.label}
+              </p>
+              <p data-skill-note>{binding.note}</p>
+              {invokeNotes[binding.skill_id] ? (
+                <p data-invoke-result>{invokeNotes[binding.skill_id]}</p>
+              ) : null}
+            </div>
+            <div className="row-actions">
+              <button
+                type="button"
+                data-action="invoke-skill"
+                onClick={() =>
+                  void act(`/v1/skills/${binding.skill_id}/invoke`, {
+                    user: scope.user,
+                    project: scope.project,
+                  }).then((result) => {
+                    const note = result?.note;
+                    if (note) {
+                      setInvokeNotes((current) => ({ ...current, [binding.skill_id]: note }));
+                    }
+                  })
+                }
+              >
+                Invoke
+              </button>
+              <button type="button" data-action="remove-skill" onClick={() => void removeSkill(binding.skill_id)}>
+                Remove
+              </button>
+            </div>
+          </article>
+        ))}
       </section>
     </main>
   );

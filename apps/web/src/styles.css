@@ -1676,6 +1676,38 @@ html[data-theme="light"] .idea-form button:hover {
   color: var(--fail);
 }
 
+.runtime-banner {
+  display: inline-block;
+  margin-top: 8px;
+  white-space: normal;
+}
+
+.skill-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 10px 10px;
+}
+
+.skill-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.skill-form input,
+.skill-form textarea {
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  padding: 4px 8px;
+  font: inherit;
+  color: var(--ink);
+}
+
 .settings-section {
   margin-top: 16px;
   background: var(--panel);

@@ -209,3 +209,142 @@ fn fr_12_6_marketplace_get_is_unchanged_when_the_runtime_registry_gains_an_entry
     let (_, market) = daemon.http("GET", "/v1/marketplace", None);
     assert_eq!(market, before);
 }
+
+/// FR-12.3 and FR-12.1 over HTTP: MCP health, logs, and tool calls are MOCK and
+/// start no process. Git and zip skill import install nothing. A skill library
+/// binding is per user and project and does not execute.
+#[test]
+fn mcp_and_skill_runtime_stubs_are_labeled_mock_and_do_not_start_a_process() {
+    let daemon = Daemon::spawn();
+    let install = json!({ "source": "catalog", "id": "local-mcp" }).to_string();
+    let (code, _) = daemon.http("POST", "/v1/registry/install", Some(&install));
+    assert_eq!(code, 201);
+    let (code, refused) = daemon.http("POST", "/v1/registry/local-mcp/health", None);
+    assert_eq!(code, 409, "{refused}");
+    assert_eq!(refused["error"], "not_enabled");
+
+    let approve = json!({ "decision": "approve", "by": "owner" }).to_string();
+    let (code, _) = daemon.http("POST", "/v1/registry/local-mcp/approval", Some(&approve));
+    assert_eq!(code, 200);
+    let (code, _) = daemon.http("POST", "/v1/registry/local-mcp/enable", None);
+    assert_eq!(code, 200);
+
+    let (code, health) = daemon.http("POST", "/v1/registry/local-mcp/health", None);
+    assert_eq!(code, 200, "{health}");
+    assert_eq!(health["label"], "MOCK");
+    assert_eq!(health["status"], "mock");
+    assert_eq!(health["process_started"], false);
+    assert!(health["note"]
+        .as_str()
+        .unwrap()
+        .contains("did not start a process"));
+
+    let (code, logs) = daemon.http("GET", "/v1/registry/local-mcp/logs", None);
+    assert_eq!(code, 200, "{logs}");
+    assert_eq!(logs["label"], "MOCK");
+    assert_eq!(logs["process_started"], false);
+    let line = logs["lines"][0]["text"].as_str().unwrap();
+    assert!(line.starts_with("MOCK "), "{line}");
+
+    let tool = json!({ "tool": "ping" }).to_string();
+    let (code, call) = daemon.http("POST", "/v1/registry/local-mcp/call", Some(&tool));
+    assert_eq!(code, 200, "{call}");
+    assert_eq!(call["label"], "MOCK");
+    assert_eq!(call["process_started"], false);
+    assert!(call["note"].as_str().unwrap().contains("did not dispatch"));
+
+    let shell = json!({ "tool": "rm -rf /" }).to_string();
+    let (code, bad) = daemon.http("POST", "/v1/registry/local-mcp/call", Some(&shell));
+    assert_eq!(code, 400, "{bad}");
+    assert_eq!(bad["error"], "invalid_locator");
+
+    let (code, registry) = daemon.http("GET", "/v1/registry", None);
+    assert_eq!(code, 200, "{registry}");
+    assert_eq!(registry["entries"][0]["health"]["status"], "mock");
+    assert_eq!(registry["entries"][0]["health"]["process_started"], false);
+    assert!(registry["mcp_logs"]["local-mcp"][0]["text"]
+        .as_str()
+        .unwrap()
+        .starts_with("MOCK "));
+
+    let git = json!({
+        "user": "owner",
+        "project": "jarvis",
+        "source": "git",
+        "locator": "https://example.com/skills.git"
+    })
+    .to_string();
+    let (code, refused) = daemon.http("POST", "/v1/skills/import", Some(&git));
+    assert_eq!(code, 409, "{refused}");
+    assert_eq!(refused["error"], "git_not_fetched");
+    assert!(refused["message"].as_str().unwrap().contains("MOCK"));
+    assert!(refused["message"]
+        .as_str()
+        .unwrap()
+        .contains("does not fetch"));
+
+    let zip = json!({
+        "user": "owner",
+        "project": "jarvis",
+        "source": "zip",
+        "locator": "pack.zip"
+    })
+    .to_string();
+    let (code, refused) = daemon.http("POST", "/v1/skills/import", Some(&zip));
+    assert_eq!(code, 409, "{refused}");
+    assert_eq!(refused["error"], "zip_not_unpacked");
+    assert!(refused["message"]
+        .as_str()
+        .unwrap()
+        .contains("does not unpack"));
+
+    let skill = json!({
+        "user": "owner",
+        "project": "jarvis",
+        "source": "skill_md",
+        "skill_md": "---\nname: extra-skill\ndescription: A stub skill.\n---\nDo not run.\n"
+    })
+    .to_string();
+    let (code, binding) = daemon.http("POST", "/v1/skills/import", Some(&skill));
+    assert_eq!(code, 201, "{binding}");
+    assert_eq!(binding["label"], "MOCK");
+    assert_eq!(binding["executed"], false);
+    assert!(binding["note"]
+        .as_str()
+        .unwrap()
+        .contains("did not execute"));
+    assert!(binding.get("body").is_none());
+
+    let (code, library) = daemon.http("GET", "/v1/skills?user=owner&project=jarvis", None);
+    assert_eq!(code, 200, "{library}");
+    assert_eq!(library["entries"][0]["skill_id"], "extra-skill");
+    let (code, other) = daemon.http("GET", "/v1/skills?user=other&project=jarvis", None);
+    assert_eq!(code, 200, "{other}");
+    assert_eq!(other["entries"].as_array().unwrap().len(), 0);
+
+    let invoke = json!({ "user": "owner", "project": "jarvis" }).to_string();
+    let (code, invoked) = daemon.http("POST", "/v1/skills/extra-skill/invoke", Some(&invoke));
+    assert_eq!(code, 200, "{invoked}");
+    assert_eq!(invoked["label"], "MOCK");
+    assert_eq!(invoked["executed"], false);
+    assert!(invoked["note"]
+        .as_str()
+        .unwrap()
+        .contains("did not execute"));
+
+    let (code, removed) = daemon.http(
+        "DELETE",
+        "/v1/skills/extra-skill?user=owner&project=jarvis",
+        None,
+    );
+    assert_eq!(code, 200, "{removed}");
+    assert_eq!(removed["label"], "MOCK");
+    let (_, registry) = daemon.http("GET", "/v1/registry", None);
+    let ids: Vec<_> = registry["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["manifest"]["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, vec!["local-mcp"]);
+}
