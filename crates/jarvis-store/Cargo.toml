@@ -1,0 +1,17 @@
+[package]
+name = "jarvis-store"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Append-only SQLite log of Jarvis event envelopes"
+
+[dependencies]
+jarvis-events = { path = "../jarvis-events" }
+# rusqlite 0.43.0, MIT. License checked 2026-12-06. Pinned; do not float.
+# `bundled` compiles the vendored SQLite (public domain) into the crate.
+rusqlite = { version = "=0.43.0", features = ["bundled"] }
+serde_json.workspace = true
+
+[dev-dependencies]
+# Same pin as the library dependency so tests open the real database file.
+rusqlite = { version = "=0.43.0", features = ["bundled"] }
