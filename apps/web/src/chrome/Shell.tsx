@@ -25,6 +25,11 @@ function modeHref(id: string, href: string, project: string): string {
   return href;
 }
 
+function searchKeys(): string {
+  if (typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent)) return "⌘K";
+  return "Ctrl K";
+}
+
 function ModeList({
   modes,
   active,
@@ -76,6 +81,17 @@ export function AppShell({
         <p className="rail-project" data-project={project}>
           {project}
         </p>
+        <button
+          type="button"
+          className="palette-launch"
+          data-palette-open=""
+          aria-haspopup="dialog"
+          aria-keyshortcuts="Control+K Meta+K"
+          onClick={() => window.dispatchEvent(new Event("jarvis-palette-toggle"))}
+        >
+          Search
+          <kbd>{searchKeys()}</kbd>
+        </button>
         <p className="rail-label">Work</p>
         <ModeList modes={WORK} active={active} project={project} />
         <p className="rail-label">Editors</p>

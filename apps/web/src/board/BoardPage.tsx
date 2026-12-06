@@ -66,11 +66,13 @@ function FleetStrip({
   agents,
   nowMs,
   project,
+  focusAgent,
 }: {
   board: BoardResponse;
   agents: RegisteredAgent[];
   nowMs: number;
   project: string;
+  focusAgent: string | null;
 }) {
   const needs = laneCount(board, "needs_you");
   const working = laneCount(board, "working");
@@ -110,7 +112,13 @@ function FleetStrip({
       <p className="roster" data-fleet-agents={roster.map((agent) => agent.id).join(",")}>
         {roster.length === 0 ? "No agents" : null}
         {roster.map((agent) => (
-          <span key={agent.id} data-fleet-agent={agent.id} data-fleet-family={agent.family} data-fleet-state={agent.lane}>
+          <span
+            key={agent.id}
+            data-fleet-agent={agent.id}
+            data-fleet-family={agent.family}
+            data-fleet-state={agent.lane}
+            data-agent-focus={focusAgent === agent.id ? "yes" : "no"}
+          >
             {agent.id}
             <span>{agent.family === "—" ? "" : ` ${agent.family}`}</span>
           </span>
@@ -245,20 +253,25 @@ function query(search: string): {
   stream: string | null;
   repo: string;
   base: string;
+  card: string | null;
+  agent: string | null;
 } {
   const params = new URLSearchParams(search);
   const project = params.get("project") || "jarvis";
   const stream = params.get("stream");
   const repo = params.get("repo") || "";
   const base = params.get("base") || "";
+  const card = params.get("card");
+  const agent = params.get("agent");
   const nowRaw = params.get("now");
-  if (nowRaw == null || nowRaw === "") return { project, now: null, stream, repo, base };
+  if (nowRaw == null || nowRaw === "") return { project, now: null, stream, repo, base, card, agent };
   const now = Number(nowRaw);
-  return { project, now: Number.isFinite(now) ? now : null, stream, repo, base };
+  return { project, now: Number.isFinite(now) ? now : null, stream, repo, base, card, agent };
 }
 
 export function BoardPage({ search }: BoardPageProps) {
-  const { project, now, stream: streamBase, repo, base } = query(search);
+  const { project, now, stream: streamBase, repo, base, card: cardFromPalette, agent: agentFromPalette } =
+    query(search);
   const [board, setBoard] = useState<BoardResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [stream, setStream] = useState<"connecting" | "open" | "closed">("connecting");
@@ -299,6 +312,15 @@ export function BoardPage({ search }: BoardPageProps) {
   useEffect(() => {
     void reload();
   }, [reload]);
+
+  const focusedFromPalette = useRef<string | null>(null);
+  useEffect(() => {
+    if (!board || !cardFromPalette || focusedFromPalette.current === cardFromPalette) return;
+    const found = board.lanes.some((column) => column.cards.some((item) => item.id === cardFromPalette));
+    if (!found) return;
+    focusedFromPalette.current = cardFromPalette;
+    setSelected(cardFromPalette);
+  }, [board, cardFromPalette]);
 
   useEffect(() => {
     if (!selected) return;
@@ -532,7 +554,7 @@ export function BoardPage({ search }: BoardPageProps) {
         <div className="board-canvas" data-board-canvas="" aria-busy={!board && !error}>
           {board ? (
             <>
-            <FleetStrip board={board} agents={agents} nowMs={nowMs} project={project} />
+            <FleetStrip board={board} agents={agents} nowMs={nowMs} project={project} focusAgent={agentFromPalette} />
             <MergePanel cards={cards} />
             <FactoryMergePanel
               status={board.factory_status ?? "factory not connected"}
