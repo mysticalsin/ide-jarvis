@@ -2623,3 +2623,112 @@ html[data-theme="light"] .idea-form button:hover {
   color: var(--muted);
   font-size: 13px;
 }
+
+.topbar button,
+.board-view button,
+.card button,
+.inspector button,
+.idea-form button {
+  padding: 3px 8px;
+  cursor: pointer;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  background: var(--panel-2);
+  box-shadow: inset 0 1px rgb(255 255 255 / 12%);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+.topbar button:hover,
+.board-view button:hover,
+.card button:hover,
+.inspector button:hover,
+.idea-form button:hover {
+  background: #161b24;
+}
+
+.board-view {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.board-view-label {
+  color: var(--muted);
+  font-size: var(--text-2xs);
+}
+
+.board-view-rule {
+  width: 1px;
+  align-self: stretch;
+  margin: 4px 2px;
+  background: var(--line);
+}
+
+.board-view .zoom-readout {
+  min-width: 3.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.board-view button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.lanes-scale {
+  display: flex;
+  flex: 1 0 auto;
+  gap: 8px;
+  align-items: stretch;
+  align-self: stretch;
+  box-sizing: border-box;
+  min-height: 100%;
+  padding: 8px;
+}
+
+.board-page[data-board-density="comfortable"] .lane:not([data-collapsed="yes"]) {
+  flex-basis: 232px;
+}
+
+.board-page[data-board-density="compact"] .lane:not([data-collapsed="yes"]) {
+  flex-basis: 148px;
+}
+
+.board-page[data-board-density="spacious"] .lane:not([data-collapsed="yes"]) {
+  flex-basis: 280px;
+}
+
+.board-page[data-board-density="compact"] .card {
+  padding: 3px 6px 4px;
+}
+
+.board-page[data-board-density="compact"] .card h3 {
+  font-size: var(--text-2xs);
+}
+
+.board-page[data-board-density="compact"] .last,
+.board-page[data-board-density="compact"] .chips {
+  display: none;
+}
+
+.board-page[data-board-density="spacious"] .card {
+  padding: 12px 14px 14px;
+}
+
+.board-page[data-board-density="spacious"] .card h3 {
+  font-size: var(--text-md);
+}
+
+.board-page[data-board-zoom] .lanes {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  gap: 0;
+  overflow-y: hidden;
+  min-height: 18rem;
+}

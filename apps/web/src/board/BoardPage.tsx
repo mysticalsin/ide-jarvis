@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { BoardViewBar, useBoardView } from "./boardView";
 import { cardTone, fleetRoster, laneCount, longestWaitMs } from "./fleet";
 import {
   familyLabel,
@@ -15,6 +16,7 @@ import { LessonHook } from "../lessons/LessonHook";
 import { FactoryMergePanel, MergePanel, SignalRow } from "./MergeIntel";
 import { StickyNotesLayer, StickyNotesProvider, StickyNotesToggle } from "./StickyNotes";
 import type { BoardResponse, Card } from "./types";
+import { fitZoomPercent } from "./viewScale";
 
 interface RegisteredAgent {
   id: string;
@@ -272,6 +274,8 @@ export function BoardPage({ search }: BoardPageProps) {
   const [ideaTitle, setIdeaTitle] = useState("");
   const [commandError, setCommandError] = useState<string | null>(null);
   const [factoryError, setFactoryError] = useState<{ id: string; message: string } | null>(null);
+  const { view, setZoom, setDensity, zoomBy, resetZoom } = useBoardView();
+  const canvasRef = useRef<HTMLDivElement>(null);
 
   const requestId = useRef(0);
   const reload = useCallback(async () => {
@@ -451,6 +455,26 @@ export function BoardPage({ search }: BoardPageProps) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  useEffect(() => {
+    const node = canvasRef.current;
+    if (!node) return;
+    const onWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      zoomBy(event.deltaY > 0 ? -1 : 1);
+    };
+    node.addEventListener("wheel", onWheel, { passive: false });
+    return () => node.removeEventListener("wheel", onWheel);
+  }, [zoomBy]);
+
+  const fitLanes = useCallback(() => {
+    const scroller = document.querySelector<HTMLElement>("[data-board-lanes]");
+    if (!scroller) return;
+    const scale = view.zoom / 100;
+    const unscaled = scale > 0 ? scroller.scrollWidth / scale : scroller.scrollWidth;
+    setZoom(fitZoomPercent(unscaled, scroller.clientWidth));
+  }, [setZoom, view.zoom]);
+
   const nowMs = now ?? Date.now();
   const lines = board ? formatBoardLines(board, nowMs) : "";
   const cards = board ? board.lanes.flatMap((column) => column.cards) : [];
@@ -463,7 +487,12 @@ export function BoardPage({ search }: BoardPageProps) {
 
   return (
     <StickyNotesProvider project={project}>
-    <main className="board-page" data-board="">
+    <main
+      className="board-page"
+      data-board=""
+      data-board-zoom={view.zoom}
+      data-board-density={view.density}
+    >
       <header className="topbar" data-topbar="">
         <h1>Board</h1>
         <a href={`/factory?project=${encodeURIComponent(project)}`}>Factory</a>
@@ -522,6 +551,16 @@ export function BoardPage({ search }: BoardPageProps) {
           <button type="submit">Capture idea</button>
         </form>
       ) : null}
+      <BoardViewBar
+        zoom={view.zoom}
+        density={view.density}
+        fitDisabled={!board}
+        onZoomOut={() => zoomBy(-1)}
+        onZoomIn={() => zoomBy(1)}
+        onReset={resetZoom}
+        onFit={fitLanes}
+        onDensity={setDensity}
+      />
       {error && board ? <p className="status banner">{error}</p> : null}
       {commandError ? (
         <p className="banner banner-fail" data-command-error="">
@@ -529,7 +568,7 @@ export function BoardPage({ search }: BoardPageProps) {
         </p>
       ) : null}
       <div className="workspace-body">
-        <div className="board-canvas" data-board-canvas="" aria-busy={!board && !error}>
+        <div className="board-canvas" data-board-canvas="" ref={canvasRef} aria-busy={!board && !error}>
           {board ? (
             <>
             <FleetStrip board={board} agents={agents} nowMs={nowMs} project={project} />
@@ -544,7 +583,12 @@ export function BoardPage({ search }: BoardPageProps) {
                 No cards yet. Press N to capture an idea.
               </p>
             ) : null}
-            <div className="lanes">
+            <div className="lanes" data-board-lanes="">
+            <div
+              className="lanes-scale"
+              data-board-scale=""
+              style={{ zoom: view.zoom / 100 }}
+            >
             {board.lanes.map((column) => {
               const longest = column.lane === "needs_you" ? longestWaitMs(column.cards, nowMs) : null;
               return (
@@ -706,6 +750,7 @@ export function BoardPage({ search }: BoardPageProps) {
               </section>
               );
             })}
+            </div>
           </div>
           {auditOpen ? (
             <aside className="panel audit" data-audit="open" data-panel="audit">
