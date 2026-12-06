@@ -28,7 +28,7 @@ function query(search: string): { project: string; stream: string | null } {
   };
 }
 
-export function FactoryPage({ search }: FactoryPageProps) {
+function CanvasPage({ search }: FactoryPageProps) {
   const { project, stream: streamBase } = query(search);
   const [canvas, setCanvas] = useState<FactoryResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -255,4 +255,140 @@ function StageButton({
       </ul>
     </button>
   );
+}
+
+interface WorkflowNode {
+  id: string;
+  type: string;
+  title: string;
+  stage: number;
+  state: string;
+  elapsed_ms: number;
+  detail?: string;
+  tokens: number | null;
+  cost: number | null;
+}
+
+interface WorkflowProjection {
+  template_id: string;
+  name: string;
+  source: string;
+  active_node: string | null;
+  returned_to: string | null;
+  halted: string | null;
+  mock: string[];
+  measured: string[];
+  nodes: WorkflowNode[];
+}
+
+function workflowQuery(search: string): { project: string; card: string; now: string | null } {
+  const params = new URLSearchParams(search);
+  return {
+    project: params.get("project") || "jarvis",
+    card: params.get("card") || "",
+    now: params.get("now"),
+  };
+}
+
+function WorkflowStrip({ search }: FactoryPageProps) {
+  const { project, card, now } = workflowQuery(search);
+  const [view, setView] = useState<WorkflowProjection | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!card) {
+      setView(null);
+      setError("missing card");
+      return;
+    }
+    let cancelled = false;
+    const params = new URLSearchParams();
+    if (now) params.set("now", now);
+    const queryString = params.toString();
+    const suffix = queryString ? `?${queryString}` : "";
+    const url = `/v1/projects/${encodeURIComponent(project)}/cards/${encodeURIComponent(card)}/workflow${suffix}`;
+    const load = () => {
+      fetch(url)
+        .then(async (response) => {
+          const text = await response.text();
+          if (!response.ok) throw new Error(text || response.statusText);
+          return JSON.parse(text) as WorkflowProjection;
+        })
+        .then((body) => {
+          if (!cancelled) {
+            setView(body);
+            setError(null);
+          }
+        })
+        .catch((err: unknown) => {
+          if (!cancelled) {
+            setView(null);
+            setError(err instanceof Error ? err.message : "workflow request failed");
+          }
+        });
+    };
+    load();
+    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    const socket = new WebSocket(`${protocol}//${window.location.host}/v1/events/stream`);
+    socket.onmessage = () => {
+      if (!cancelled) load();
+    };
+    return () => {
+      cancelled = true;
+      socket.close();
+    };
+  }, [project, card, now]);
+
+  return (
+    <main className="factory-page">
+      <header className="board-bar">
+        <h1>Factory workflow</h1>
+        <a href="/board">Board</a>
+      </header>
+      <p className="muted">Node state is projected from the event log. Tokens and cost are MOCK.</p>
+      {!card ? <p className="status">Add a card query, for example ?card=ticket</p> : null}
+      {error ? <p className="status">{error}</p> : null}
+      {view ? (
+        <section
+          data-template={view.template_id}
+          data-source={view.source}
+          data-active-node={view.active_node ?? ""}
+          data-returned-to={view.returned_to ?? ""}
+        >
+          <h2>{view.name}</h2>
+          <ol className="stage-strip">
+            {view.nodes.map((node) => (
+              <li
+                key={node.id}
+                data-node-id={node.id}
+                data-state={node.state}
+                data-elapsed={node.elapsed_ms}
+                data-detail={node.detail ?? ""}
+                data-active={view.active_node === node.id ? "yes" : "no"}
+                className={`stage-node state-${node.state}`}
+              >
+                <span className="stage-index">{node.stage}</span>
+                <span className="stage-title">{node.title}</span>
+                <span className="stage-state">{node.state}</span>
+                <span className="stage-elapsed">{node.elapsed_ms} ms</span>
+                {node.detail ? <span className="stage-detail">{node.detail}</span> : null}
+                <span className="stage-measure" data-measure="tokens">
+                  tokens MOCK
+                </span>
+                <span className="stage-measure" data-measure="cost">
+                  cost MOCK
+                </span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
+    </main>
+  );
+}
+
+export function FactoryPage({ search }: FactoryPageProps) {
+  const params = new URLSearchParams(search);
+  if (params.has("card")) return <WorkflowStrip search={search} />;
+  return <CanvasPage search={search} />;
 }

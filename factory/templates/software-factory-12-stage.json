@@ -1,0 +1,132 @@
+{
+  "id": "software-factory-12-stage",
+  "name": "Software factory 12-stage",
+  "version": 1,
+  "note": "Twelve stages projected from the Jarvis event log. The build node is the factory execute stage. A QA failure follows the edge back to build, the same return the imported EXECUTION machine records as qa_fail to execute. Research, plan, and challenge stay inside the build node until the factory sidecar emits phase events. This file does not vendor software-factory.",
+  "nodes": [
+    {
+      "id": "intake",
+      "type": "agent",
+      "title": "Intake",
+      "stage": 1,
+      "activity": "wait",
+      "pass": "idea_captured"
+    },
+    {
+      "id": "spec",
+      "type": "human_approval",
+      "title": "Spec",
+      "stage": 2,
+      "activity": "wait",
+      "pass": "spec_approved"
+    },
+    {
+      "id": "ready",
+      "type": "script",
+      "title": "Ready",
+      "stage": 3,
+      "activity": "wait",
+      "pass": "task_ready"
+    },
+    {
+      "id": "build",
+      "type": "agent",
+      "title": "Build",
+      "stage": 4,
+      "activity": "wait",
+      "start": "agent_started",
+      "pass": "agent_finished"
+    },
+    {
+      "id": "gates",
+      "type": "gate",
+      "title": "Gates",
+      "stage": 5,
+      "activity": "run",
+      "pass": "gate_result",
+      "fail_on_false": true,
+      "open": true,
+      "hook": {
+        "kind": "gates_json",
+        "file": "gates.json"
+      }
+    },
+    {
+      "id": "review",
+      "type": "review_other_family",
+      "title": "Review",
+      "stage": 6,
+      "activity": "wait",
+      "pass": "review_verdict",
+      "fail_on_false": true
+    },
+    {
+      "id": "qa",
+      "type": "qa",
+      "title": "QA",
+      "stage": 7,
+      "activity": "run",
+      "pass": "qa_result",
+      "fail_on_false": true
+    },
+    {
+      "id": "pull_request",
+      "type": "script",
+      "title": "Pull request",
+      "stage": 8,
+      "activity": "wait",
+      "pass": "pr_opened"
+    },
+    {
+      "id": "ci",
+      "type": "gate",
+      "title": "CI",
+      "stage": 9,
+      "activity": "wait",
+      "pass": "ci_result",
+      "fail_on_false": true
+    },
+    {
+      "id": "merge",
+      "type": "merge",
+      "title": "Merge",
+      "stage": 10,
+      "activity": "wait",
+      "hold": "merge_approved",
+      "pass": "merged"
+    },
+    {
+      "id": "ship",
+      "type": "script",
+      "title": "Ship",
+      "stage": 11,
+      "activity": "wait",
+      "pass": "deployed"
+    },
+    {
+      "id": "learn",
+      "type": "lesson_capture",
+      "title": "Learn",
+      "stage": 12,
+      "activity": "wait",
+      "pass": "lesson_captured"
+    }
+  ],
+  "edges": [
+    { "from": "intake", "to": "spec", "when": "pass" },
+    { "from": "spec", "to": "ready", "when": "pass" },
+    { "from": "ready", "to": "build", "when": "pass" },
+    { "from": "build", "to": "gates", "when": "pass" },
+    { "from": "gates", "to": "review", "when": "pass" },
+    { "from": "gates", "to": "build", "when": "fail" },
+    { "from": "review", "to": "qa", "when": "pass" },
+    { "from": "review", "to": "build", "when": "fail" },
+    { "from": "qa", "to": "pull_request", "when": "pass" },
+    { "from": "qa", "to": "build", "when": "fail" },
+    { "from": "pull_request", "to": "ci", "when": "pass" },
+    { "from": "ci", "to": "merge", "when": "pass" },
+    { "from": "ci", "to": "build", "when": "fail" },
+    { "from": "merge", "to": "ship", "when": "pass" },
+    { "from": "ship", "to": "learn", "when": "pass" }
+  ]
+}

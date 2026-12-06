@@ -28,6 +28,7 @@ jarvis-store = { path = "../jarvis-store" }
 jarvis-agents = { path = "../jarvis-agents" }
 jarvis-rbac = { path = "../jarvis-rbac" }
 jarvis-qa = { path = "../jarvis-qa" }
+jarvis-workflow = { path = "../jarvis-workflow" }
 jarvis-workspace = { path = "../jarvis-workspace" }
 jarvis-pty = { path = "../jarvis-pty" }
 jarvis-plugins = { path = "../jarvis-plugins" }
