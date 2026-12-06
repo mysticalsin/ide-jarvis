@@ -80,6 +80,54 @@ mod tests {
         assert_eq!(placed, 6 + 9 + 20 + 3 + 5);
     }
 
+    /// The card-template picker offers these five shapes. Each initial state is
+    /// the factory machine's `initial`, and the lane is `lane_for` of that pair.
+    #[test]
+    fn card_template_initial_states_use_the_picker_lanes() {
+        let v: serde_json::Value = serde_json::from_str(MACHINES).expect("machines.json parses");
+        let picker = [
+            ("ROADMAP", "wanted", "ideas"),
+            ("EXECUTION", "research", "working"),
+            ("AUTOPILOT", "picked", "ready"),
+            ("SHIP", "merge", "ready_to_merge"),
+            ("PROPOSAL", "pending", "needs_you"),
+        ];
+        assert_eq!(
+            CARD_MACHINES.len(),
+            picker.len(),
+            "picker shapes and card machines drifted"
+        );
+        for (machine, initial, lane) in picker {
+            assert!(
+                CARD_MACHINES.contains(&machine),
+                "{machine} is not a card machine"
+            );
+            let declared = v["machines"][machine]["initial"]
+                .as_str()
+                .unwrap_or_else(|| panic!("{machine} has no initial state"));
+            assert_eq!(declared, initial, "{machine} initial state");
+            let placed = lane_for(machine, declared)
+                .unwrap_or_else(|| panic!("{machine}.{declared} has no lane"));
+            assert_eq!(
+                serde_json::to_value(placed).expect("lane serializes"),
+                serde_json::Value::String(lane.to_owned()),
+                "{machine}.{declared}"
+            );
+        }
+        let machines = v["machines"].as_object().expect("machines object");
+        for name in machines.keys() {
+            if CARD_MACHINES.contains(&name.as_str()) {
+                continue;
+            }
+            assert!(
+                !picker
+                    .iter()
+                    .any(|(machine, _, _)| *machine == name.as_str()),
+                "{name} is not a card template"
+            );
+        }
+    }
+
     #[test]
     fn tony_states_land_in_needs_you() {
         for (m, s) in [

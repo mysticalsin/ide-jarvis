@@ -2623,3 +2623,40 @@ html[data-theme="light"] .idea-form button:hover {
   color: var(--muted);
   font-size: 13px;
 }
+
+.idea-form:has(.template-picker) {
+  flex-wrap: wrap;
+}
+
+.template-picker {
+  display: flex;
+  flex: 1 0 100%;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.template-picker legend {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.template-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.idea-form .template-choices label {
+  flex: 0 1 auto;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  background: var(--bg);
+}
+
+.idea-form input[type="radio"] {
+  flex: 0 0 auto;
+}

@@ -10,10 +10,12 @@ import {
   lastMessage,
   reasonLabel,
 } from "./format";
+import { CardTemplateFields } from "./CardTemplates";
 import { Inspector } from "./Inspector";
 import { LessonHook } from "../lessons/LessonHook";
 import { FactoryMergePanel, MergePanel, SignalRow } from "./MergeIntel";
 import { StickyNotesLayer, StickyNotesProvider, StickyNotesToggle } from "./StickyNotes";
+import { isCardTemplate } from "./templates";
 import type { BoardResponse, Card } from "./types";
 
 interface RegisteredAgent {
@@ -126,6 +128,7 @@ function BoardCard({
   nowMs,
   streamed,
   selected,
+  templateMock,
   onOpen,
   children,
 }: {
@@ -134,6 +137,7 @@ function BoardCard({
   nowMs: number;
   streamed: string | undefined;
   selected: boolean;
+  templateMock?: string;
   onOpen: (cardId: string) => void;
   children?: ReactNode;
 }) {
@@ -202,6 +206,11 @@ function BoardCard({
         <span data-eta={eta} title={etaTitle} className={etaLane ? "chip" : "sr-only"}>
           {eta}
         </span>
+        {templateMock ? (
+          <span className="chip" data-card-template={templateMock} data-template-mock="MOCK">
+            {templateMock} MOCK
+          </span>
+        ) : null}
       </div>
       {card.gates_note ? <p data-gates-note={card.gates_note}>{card.gates_note}</p> : null}
       {card.factory_machine && card.factory_state ? (
@@ -270,6 +279,8 @@ export function BoardPage({ search }: BoardPageProps) {
   const [selected, setSelected] = useState<string | null>(null);
   const [ideaOpen, setIdeaOpen] = useState(false);
   const [ideaTitle, setIdeaTitle] = useState("");
+  const [templateId, setTemplateId] = useState<string | null>(null);
+  const [mockTemplates, setMockTemplates] = useState<Record<string, string>>({});
   const [commandError, setCommandError] = useState<string | null>(null);
   const [factoryError, setFactoryError] = useState<{ id: string; message: string } | null>(null);
 
@@ -445,6 +456,7 @@ export function BoardPage({ search }: BoardPageProps) {
       if (event.key.toLowerCase() !== "n" || event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.target instanceof HTMLElement && event.target.closest("input, textarea, select")) return;
       event.preventDefault();
+      setTemplateId(null);
       setIdeaOpen(true);
     };
     window.addEventListener("keydown", onKey);
@@ -472,7 +484,15 @@ export function BoardPage({ search }: BoardPageProps) {
         <p className="status-pill" data-factory-status={factoryLabel}>
           {factoryLabel}
         </p>
-        <button type="button" onClick={() => setIdeaOpen(true)} title="New idea (N)">
+        <button
+          type="button"
+          data-open-templates=""
+          onClick={() => {
+            setTemplateId(null);
+            setIdeaOpen(true);
+          }}
+          title="New idea (N)"
+        >
           New idea
         </button>
         <StickyNotesToggle />
@@ -503,14 +523,24 @@ export function BoardPage({ search }: BoardPageProps) {
                 .toLowerCase()
                 .replace(/[^a-z0-9]+/g, "-")
                 .replace(/^-|-$/g, "") || "idea";
-            void sendCommand({ action: "idea", title: ideaTitle.trim(), card_id: cardId }).then((ok) => {
+            const chosen = templateId && isCardTemplate(templateId) ? templateId : null;
+            const title = ideaTitle.trim();
+            setIdeaOpen(false);
+            void sendCommand({ action: "idea", title, card_id: cardId }).then((ok) => {
               if (ok) {
+                if (chosen) {
+                  setMockTemplates((current) => ({ ...current, [cardId]: chosen }));
+                }
                 setIdeaTitle("");
-                setIdeaOpen(false);
+                setTemplateId(null);
+              } else {
+                setTemplateId(chosen);
+                setIdeaOpen(true);
               }
             });
           }}
         >
+          <CardTemplateFields selected={templateId} onSelect={setTemplateId} />
           <label>
             New idea
             <input
@@ -574,6 +604,7 @@ export function BoardPage({ search }: BoardPageProps) {
                       nowMs={nowMs}
                       streamed={streamed[card.id]}
                       selected={selected === card.id}
+                      templateMock={mockTemplates[card.id]}
                       onOpen={setSelected}
                     >
                       <div className="card-actions" onClick={(event) => event.stopPropagation()}>

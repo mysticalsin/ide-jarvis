@@ -377,6 +377,23 @@
       "priority": 26,
       "passes": true,
       "notes": "verified by Composer (composer-2.5) at 49e4732a7d448d5a4f49f13b133429535cdb3b17. Scaffold only: manifest types, approval stub, runtime registry UI."
+    },
+    {
+      "id": "US-026",
+      "title": "Card templates picker for common factory ticket shapes",
+      "description": "As a fleet operator I want to start a card from a common factory ticket shape so that roadmap, execution, autopilot, ship, and proposal work are named the same way as the factory. Stage 2. The picker is MOCK for the factory write: it does not create an RM ticket.",
+      "acceptanceCriteria": [
+        "The picker lists the five card machines ROADMAP, EXECUTION, AUTOPILOT, SHIP, and PROPOSAL, and no other factory machine",
+        "Each template shows the factory initial state from factory/machines.json and the board lane for that state",
+        "The picker is marked MOCK and says it does not write a factory ticket",
+        "Choosing a template and capturing an idea emits idea_captured in Ideas, shows the shape as MOCK, and does not move the card to the factory lane",
+        "After reload the MOCK shape is gone and the card remains in Ideas",
+        "An unknown factory machine is not offered",
+        "scripts/check-no-t3-branding.sh passes"
+      ],
+      "priority": 27,
+      "passes": false,
+      "notes": "Implemented. A different model family has not verified this story. passes stays false."
     }
   ]
 }
