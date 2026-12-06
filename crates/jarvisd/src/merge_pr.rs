@@ -36,7 +36,7 @@ async fn approve_merge(UrlPath(card_id): UrlPath<String>, Json(body): Json<Merge
         Err(err) => return json_status(StatusCode::INTERNAL_SERVER_ERROR, json!({"error": err})),
     };
     if view.lane != Lane::ReadyToMerge {
-        return json_status(StatusCode::CONFLICT, json!({"lane": view.lane}));
+        return json_status(StatusCode::CONFLICT, lane_conflict(view.lane));
     }
     if view.ci_passed != Some(true) {
         return json_status(StatusCode::CONFLICT, json!({"error": "CiNotGreen"}));
@@ -117,6 +117,19 @@ async fn approve_merge(UrlPath(card_id): UrlPath<String>, Json(body): Json<Merge
             json!({"error": err.to_string()}),
         ),
     }
+}
+
+/// A merge click that arrives before the card is in Ready to merge.
+///
+/// Working is the case the board must explain in words: the card has not
+/// finished, so approval is refused and nothing is appended.
+fn lane_conflict(lane: Lane) -> Value {
+    let error = if lane == Lane::Working {
+        "Merge refused. This card is still Working.".to_owned()
+    } else {
+        format!("Merge refused. This card is in {}.", lane.label())
+    };
+    json!({"lane": lane, "error": error})
 }
 
 fn corr(org_id: &str, project_id: &str, card_id: &str) -> Correlation {

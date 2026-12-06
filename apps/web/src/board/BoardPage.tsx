@@ -8,6 +8,7 @@ import {
   intelOf,
   LANE_LABEL,
   lastMessage,
+  mergeRefusal,
   reasonLabel,
 } from "./format";
 import { Inspector } from "./Inspector";
@@ -261,6 +262,11 @@ export function BoardPage({ search }: BoardPageProps) {
   const { project, now, stream: streamBase, repo, base } = query(search);
   const [board, setBoard] = useState<BoardResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [mergeRefusalNotice, setMergeRefusalNotice] = useState<{
+    cardId: string;
+    lane: string;
+    message: string;
+  } | null>(null);
   const [stream, setStream] = useState<"connecting" | "open" | "closed">("connecting");
   const [streamCount, setStreamCount] = useState(0);
   const [streamed, setStreamed] = useState<Record<string, string>>({});
@@ -333,7 +339,16 @@ export function BoardPage({ search }: BoardPageProps) {
           body: JSON.stringify({ project_id: project, by: "tony" }),
         });
         if (!response.ok) {
-          setError(await response.text());
+          const raw = await response.text();
+          const refusal = mergeRefusal(response.status, raw);
+          if (response.status === 409 && refusal.lane === "working") {
+            setMergeRefusalNotice({ cardId, lane: refusal.lane, message: refusal.message });
+          } else {
+            setMergeRefusalNotice((current) => (current?.cardId === cardId ? null : current));
+            setError(refusal.message);
+          }
+        } else {
+          setMergeRefusalNotice((current) => (current?.cardId === cardId ? null : current));
         }
         await reload();
       } catch (err) {
@@ -522,6 +537,15 @@ export function BoardPage({ search }: BoardPageProps) {
           <button type="submit">Capture idea</button>
         </form>
       ) : null}
+      {mergeRefusalNotice ? (
+        <p
+          className="status banner banner-fail"
+          data-merge-refused={mergeRefusalNotice.lane}
+          data-merge-card={mergeRefusalNotice.cardId}
+        >
+          {mergeRefusalNotice.message}
+        </p>
+      ) : null}
       {error && board ? <p className="status banner">{error}</p> : null}
       {commandError ? (
         <p className="banner banner-fail" data-command-error="">
@@ -576,6 +600,11 @@ export function BoardPage({ search }: BoardPageProps) {
                       selected={selected === card.id}
                       onOpen={setSelected}
                     >
+                      {mergeRefusalNotice?.cardId === card.id ? (
+                        <p className="meta meta-fail" data-merge-refused={mergeRefusalNotice.lane}>
+                          <span className="v">{mergeRefusalNotice.message}</span>
+                        </p>
+                      ) : null}
                       <div className="card-actions" onClick={(event) => event.stopPropagation()}>
                         {column.lane === "review" ? (
                           <ReviewButton card={card} agents={agents} onRequest={requestReview} />

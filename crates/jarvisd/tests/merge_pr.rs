@@ -74,6 +74,47 @@ fn merge_executes_via_the_github_api_squash_by_default_and_posts_merged_sha() {
     assert!(lane_has(&board, "merged", "green"), "{board}");
 }
 
+/// Given a card still in Working, when merge approval is requested, then the response is 409, the body says the card is still Working, and the card stays in Working
+#[test]
+fn given_a_card_still_in_working_when_merge_approval_is_requested_then_the_response_is_409_and_the_card_stays_in_working(
+) {
+    let server = Github::spawn();
+    let mut daemon = daemon("working", &server);
+    daemon.import_raw(&log_still_working("still-working"));
+    let (status, raw) = daemon.merge("still-working");
+    assert_eq!(status, 409, "{raw}");
+    let body: Value = serde_json::from_str(&raw).unwrap();
+    assert_eq!(body["lane"], "working", "{raw}");
+    assert_eq!(
+        body["error"], "Merge refused. This card is still Working.",
+        "{raw}"
+    );
+    assert!(
+        !raw.contains("merge_approved"),
+        "the 409 body must not look like an approval: {raw}"
+    );
+    let events = daemon.events("still-working");
+    assert!(
+        events.iter().all(|event| {
+            !matches!(
+                event.kind,
+                EventKind::MergeApproved { .. } | EventKind::Merged { .. }
+            )
+        }),
+        "a Working card must not record a merge: {events:?}"
+    );
+    let board = daemon.board();
+    assert!(
+        lane_has(&board, "working", "still-working"),
+        "stays in Working: {board}"
+    );
+    assert!(
+        !lane_has(&board, "ready_to_merge", "still-working"),
+        "{board}"
+    );
+    assert!(!lane_has(&board, "merged", "still-working"), "{board}");
+}
+
 /// Given branch protection rejects the merge, Then the card shows the GitHub error and stays in Ready to merge
 #[test]
 fn given_branch_protection_rejects_the_merge_the_card_shows_the_github_error_and_stays_in_ready_to_merge(
@@ -228,7 +269,10 @@ impl Daemon {
     }
 
     fn import(&mut self, card: &str, pr: Option<&str>) {
-        let body = log_for(card, pr);
+        self.import_raw(&log_for(card, pr));
+    }
+
+    fn import_raw(&mut self, body: &str) {
         let (status, raw) = self.exchange(
             "POST",
             &format!("/v1/projects/{PROJECT}/import"),
@@ -279,6 +323,32 @@ impl Drop for Daemon {
     }
 }
 
+fn started() -> EventKind {
+    EventKind::AgentStarted {
+        family: ModelFamily::Anthropic,
+        workspace: jarvis_events::Workspace::Worktree {
+            path: "/tmp/merge".into(),
+        },
+        branch: "jarvis/merge".into(),
+    }
+}
+
+fn log_still_working(card: &str) -> String {
+    write_log(
+        card,
+        vec![
+            EventKind::IdeaCaptured { title: card.into() },
+            EventKind::SpecApproved {
+                spec_ref: "openspec/changes/merge".into(),
+                size: TaskSize::S,
+                touched_paths: vec![],
+            },
+            EventKind::TaskReady,
+            started(),
+        ],
+    )
+}
+
 fn log_for(card: &str, pr: Option<&str>) -> String {
     let mut kinds = vec![
         EventKind::IdeaCaptured { title: card.into() },
@@ -288,13 +358,7 @@ fn log_for(card: &str, pr: Option<&str>) -> String {
             touched_paths: vec![],
         },
         EventKind::TaskReady,
-        EventKind::AgentStarted {
-            family: ModelFamily::Anthropic,
-            workspace: jarvis_events::Workspace::Worktree {
-                path: "/tmp/merge".into(),
-            },
-            branch: "jarvis/merge".into(),
-        },
+        started(),
         EventKind::AgentFinished,
         EventKind::ReviewVerdict {
             family: ModelFamily::OpenAi,
@@ -313,6 +377,10 @@ fn log_for(card: &str, pr: Option<&str>) -> String {
         });
         kinds.push(EventKind::CiResult { passed: true });
     }
+    write_log(card, kinds)
+}
+
+fn write_log(card: &str, kinds: Vec<EventKind>) -> String {
     let mut lines = String::new();
     for (index, kind) in kinds.into_iter().enumerate() {
         let seq = (index as u64) + 1;

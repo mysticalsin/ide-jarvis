@@ -69,6 +69,41 @@ export function intelOf(card: Card): MergeIntel {
   return card.merge_intel ?? notRecordedIntel();
 }
 
+/** Shown when merge approval returns 409 because the card is still Working. */
+export const MERGE_REFUSED_STILL_WORKING = "Merge refused. This card is still Working.";
+
+/**
+ * Turn a merge response into a sentence.
+ * A Working-lane 409 is never the raw JSON body.
+ */
+export function mergeRefusal(
+  status: number,
+  raw: string,
+): { message: string; lane: string | null } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { message: raw.trim() || `merge refused (${status})`, lane: null };
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { message: raw.trim() || `merge refused (${status})`, lane: null };
+  }
+  const body = parsed as { lane?: unknown; error?: unknown };
+  const lane = typeof body.lane === "string" ? body.lane : null;
+  if (status === 409 && lane === "working") {
+    return { message: MERGE_REFUSED_STILL_WORKING, lane };
+  }
+  if (typeof body.error === "string" && body.error.length > 0) {
+    return { message: body.error, lane };
+  }
+  if (lane) {
+    const label = LANE_LABEL[lane] ?? lane;
+    return { message: `Merge refused. This card is in ${label}.`, lane };
+  }
+  return { message: raw.trim() || `merge refused (${status})`, lane: null };
+}
+
 export function evidenceWord(state: string): string {
   if (state === "recorded") return "recorded";
   if (state === "failed") return "failed";
