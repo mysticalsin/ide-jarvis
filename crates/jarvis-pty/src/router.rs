@@ -1,8 +1,10 @@
 //! Terminal routes mounted by `jarvisd`.
 //!
 //! `GET /v1/terminals` lists sessions. `GET /v1/terminals/{id}` is the process
-//! inspector. `GET /v1/terminals/{id}/scrollback?q=` searches the retained
-//! buffer. `GET /v1/terminals/{id}/attach` is the live socket.
+//! inspector. `GET /v1/terminals/{id}/scrollback?q=` searches the in-memory
+//! window. `GET /v1/terminals/{id}/scrollback/archive?q=` searches the
+//! seven-day file, including lines the window has dropped.
+//! `GET /v1/terminals/{id}/attach` is the live socket.
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, Query, State};
@@ -17,7 +19,8 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::session::{
-    Attached, ProcessSnapshot, PtyManager, ScrollSearch, SessionId, SessionInner,
+    ArchiveSearch, Attached, ProcessSnapshot, PtyError, PtyManager, ScrollSearch, SessionId,
+    SessionInner,
 };
 
 /// `WebSocketUpgrade::on_upgrade`, JSON, and `404` are all responses.
@@ -33,6 +36,7 @@ pub fn router(manager: PtyManager) -> Router {
         .route("/v1/terminals", get(list_terminals))
         .route("/v1/terminals/{id}", get(inspect_terminal))
         .route("/v1/terminals/{id}/scrollback", get(search_scrollback))
+        .route("/v1/terminals/{id}/scrollback/archive", get(search_archive))
         .route("/v1/terminals/{id}/attach", get(attach))
         .with_state(manager)
 }
@@ -66,6 +70,17 @@ async fn search_scrollback(
     }
 }
 
+async fn search_archive(
+    State(manager): State<PtyManager>,
+    Path(id): Path<String>,
+    Query(query): Query<ScrollQuery>,
+) -> Response {
+    match manager.search_archive(&SessionId::new(id), &query.q) {
+        Ok(search) => Json(archive_json(&query.q, &search)).into_response(),
+        Err(err) => archive_error(err),
+    }
+}
+
 fn snapshot_json(snap: &ProcessSnapshot) -> Value {
     json!({
         "id": snap.id,
@@ -82,6 +97,7 @@ fn snapshot_json(snap: &ProcessSnapshot) -> Value {
         "cols": snap.cols,
         "rows": snap.rows,
         "exit_code": snap.exit_code,
+        "archived": snap.archived,
     })
 }
 
@@ -96,6 +112,33 @@ fn search_json(query: &str, search: &ScrollSearch) -> Value {
         "hits": hits,
         "truncated": search.truncated,
     })
+}
+
+fn archive_json(query: &str, search: &ArchiveSearch) -> Value {
+    let hits: Vec<Value> = search
+        .hits
+        .iter()
+        .map(|hit| json!({ "line": hit.line, "text": hit.text, "ts_ms": hit.ts_ms }))
+        .collect();
+    json!({
+        "query": query,
+        "source": "archive",
+        "retention_days": search.retention_days,
+        "hits": hits,
+        "truncated": search.truncated,
+        "error": search.error,
+    })
+}
+
+fn archive_error(err: PtyError) -> Response {
+    let status = match err {
+        PtyError::Io(_) => StatusCode::INTERNAL_SERVER_ERROR,
+        PtyError::NotFound(_) | PtyError::NotArchived(_) | PtyError::NotPersisted => {
+            StatusCode::NOT_FOUND
+        }
+        PtyError::Spawn(_) => StatusCode::INTERNAL_SERVER_ERROR,
+    };
+    error(status, err.to_string())
 }
 
 fn error(status: StatusCode, message: String) -> Response {

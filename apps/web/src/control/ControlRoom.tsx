@@ -18,6 +18,13 @@ interface TerminalSession {
   cols: number;
   rows: number;
   exit_code: number | null;
+  archived?: boolean;
+}
+
+interface ArchiveHit {
+  line: number;
+  text: string;
+  ts_ms: number;
 }
 
 interface ScrollHit {
@@ -33,6 +40,9 @@ export function ControlRoom({ search }: { search: string }) {
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<ScrollHit[]>([]);
+  const [archiveQuery, setArchiveQuery] = useState("");
+  const [archiveHits, setArchiveHits] = useState<ArchiveHit[]>([]);
+  const [archiveDays, setArchiveDays] = useState<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -110,6 +120,40 @@ export function ControlRoom({ search }: { search: string }) {
     };
   }, [selected, query]);
 
+  useEffect(() => {
+    const needle = archiveQuery.trim();
+    if (!selected || needle === "") {
+      setArchiveHits([]);
+      setArchiveDays(null);
+      return;
+    }
+    let cancelled = false;
+    const handle = window.setTimeout(() => {
+      void (async () => {
+        const response = await fetch(
+          `/v1/terminals/${encodeURIComponent(selected)}/scrollback/archive?q=${encodeURIComponent(needle)}`,
+          { cache: "no-store" },
+        );
+        if (!response.ok) {
+          if (!cancelled) {
+            setArchiveHits([]);
+            setArchiveDays(null);
+          }
+          return;
+        }
+        const payload = (await response.json()) as { hits?: ArchiveHit[]; retention_days?: number };
+        if (!cancelled) {
+          setArchiveHits(payload.hits ?? []);
+          setArchiveDays(typeof payload.retention_days === "number" ? payload.retention_days : null);
+        }
+      })();
+    }, 120);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(handle);
+    };
+  }, [selected, archiveQuery]);
+
   return (
     <div className="control-room">
       <header className="control-bar">
@@ -149,6 +193,7 @@ export function ControlRoom({ search }: { search: string }) {
               data-label-card={session.card_id}
               data-label-agent={session.agent_id}
               data-label-owner={session.owner}
+              data-archived={session.archived ? "true" : "false"}
             >
               <header>
                 <button type="button" data-inspect={session.id} onClick={() => setSelected(session.id)}>
@@ -158,8 +203,9 @@ export function ControlRoom({ search }: { search: string }) {
                   <span>{session.owner}</span>
                 </button>
                 {session.needs_input ? <span data-waiting-label>waiting for input</span> : null}
+                {session.archived ? <span data-archived-label>archived</span> : null}
               </header>
-              <WallTerminal id={session.id} streamBase={streamBase} />
+              <WallTerminal id={session.id} streamBase={streamBase} archived={session.archived === true} />
             </article>
           ))}
         </section>
@@ -212,6 +258,23 @@ export function ControlRoom({ search }: { search: string }) {
               </li>
             ))}
           </ol>
+          <label className="scrollback-search">
+            {archiveDays === null ? "7-day archive" : `${archiveDays}-day archive`}
+            <input
+              data-archive-query=""
+              aria-label="Search 7-day scrollback archive"
+              value={archiveQuery}
+              placeholder="Search retained file"
+              onChange={(event) => setArchiveQuery(event.target.value)}
+            />
+          </label>
+          <ol data-archive-hits>
+            {archiveHits.map((hit) => (
+              <li key={`${hit.line}:${hit.text}`} data-archive-hit={hit.line}>
+                {hit.line}: {hit.text}
+              </li>
+            ))}
+          </ol>
         </aside>
       </div>
       <ControlRoomPage />
@@ -219,10 +282,19 @@ export function ControlRoom({ search }: { search: string }) {
   );
 }
 
-function WallTerminal({ id, streamBase }: { id: string; streamBase: string | null }) {
+function WallTerminal({
+  id,
+  streamBase,
+  archived,
+}: {
+  id: string;
+  streamBase: string | null;
+  archived: boolean;
+}) {
   const host = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (archived) return;
     const node = host.current;
     if (!node) return;
     const term = new Terminal({
@@ -253,7 +325,15 @@ function WallTerminal({ id, streamBase }: { id: string; streamBase: string | nul
       socket.close();
       term.dispose();
     };
-  }, [id, streamBase]);
+  }, [archived, id, streamBase]);
+
+  if (archived) {
+    return (
+      <p className="terminal-host" data-terminal={id} data-archived="true">
+        session ended
+      </p>
+    );
+  }
 
   return <div className="terminal-host" ref={host} data-terminal={id} />;
 }

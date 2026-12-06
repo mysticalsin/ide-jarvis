@@ -1880,6 +1880,7 @@ dependencies = [
  "futures-util",
  "jarvis-events",
  "portable-pty",
+ "rusqlite",
  "serde",
  "serde_json",
  "tokio",

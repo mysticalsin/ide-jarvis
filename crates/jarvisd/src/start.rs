@@ -10,7 +10,7 @@
 //! `agent_resumed` when the card's lane allows it.
 
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use axum::extract::{Json, Path as UrlPath};
@@ -29,9 +29,20 @@ use crate::sidecar;
 
 static PTY: OnceLock<PtyManager> = OnceLock::new();
 
+/// Open `data_dir/scrollback.sqlite` before the terminal routes are mounted.
+pub fn install_scrollback(data_dir: &Path) -> Result<(), String> {
+    let path = data_dir.join(jarvis_pty::SCROLLBACK_FILE);
+    let manager = PtyManager::open(&path)
+        .map_err(|err| format!("cannot open scrollback {}: {err}", path.display()))?;
+    PTY.set(manager)
+        .map_err(|_| "scrollback store was already opened".to_owned())
+}
+
 /// Process-wide terminals. Card start and the attach route share this.
 pub fn pty_manager() -> PtyManager {
-    PTY.get_or_init(PtyManager::new).clone()
+    PTY.get()
+        .cloned()
+        .expect("jarvisd::init must open the scrollback store before terminals are served")
 }
 
 pub fn router() -> Router {

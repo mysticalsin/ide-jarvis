@@ -226,6 +226,16 @@ try {
   if (!hits?.includes("SCROLLBACK-NEEDLE")) fail(`hits ${hits}`);
   console.log("searchable scrollback returns matching lines from the daemon buffer");
 
+  await page.locator("[data-archive-query]").fill("scrollback-needle");
+  await page.waitForFunction(
+    () => (document.querySelector("[data-archive-hits]")?.textContent ?? "").includes("SCROLLBACK-NEEDLE"),
+  );
+  const archive = await page.locator("[data-archive-hits]").textContent();
+  if (!archive?.includes("SCROLLBACK-NEEDLE")) fail(`archive ${archive}`);
+  const archiveLabel = await page.locator(".scrollback-search").nth(1).textContent();
+  if (!archiveLabel?.includes("7-day archive")) fail(`archive label ${archiveLabel}`);
+  console.log("FR-6.6 persisted scrollback is searchable beyond the live buffer");
+
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
   await page.waitForFunction(() => document.querySelectorAll("[data-tile]").length === 2);

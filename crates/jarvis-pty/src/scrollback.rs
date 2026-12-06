@@ -35,33 +35,48 @@ impl Scrollback {
         }
     }
 
-    pub(crate) fn push(&mut self, mut data: Bytes) {
+    /// Completed lines from this push, without the newline. A trailing partial
+    /// stays in memory until a later push or [`Self::partial_line`].
+    pub(crate) fn push(&mut self, mut data: Bytes) -> Vec<String> {
+        let mut lines = Vec::new();
         while !data.is_empty() {
             if !self.partial.is_empty() {
                 if let Some(pos) = data.iter().position(|byte| *byte == b'\n') {
                     self.partial.extend_from_slice(&data[..=pos]);
                     let line = Bytes::from(std::mem::take(&mut self.partial));
+                    lines.extend(decode_lines(&line));
                     self.push_chunk(line, 1);
                     data = data.slice(pos + 1..);
                     continue;
                 }
                 self.partial.extend_from_slice(&data);
-                return;
+                return lines;
             }
 
             let Some(last) = data.iter().rposition(|byte| *byte == b'\n') else {
                 self.partial.extend_from_slice(&data);
-                return;
+                return lines;
             };
             let complete = data.slice(..last + 1);
             let newlines = count_newlines(&complete);
+            lines.extend(decode_lines(&complete));
             let rest = data.slice(last + 1..);
             self.push_chunk(complete, newlines);
             if rest.is_empty() {
-                return;
+                return lines;
             }
             self.partial.extend_from_slice(&rest);
-            return;
+            return lines;
+        }
+        lines
+    }
+
+    /// The unfinished line, if the child has not written a newline yet.
+    pub(crate) fn partial_line(&self) -> Option<String> {
+        if self.partial.is_empty() {
+            None
+        } else {
+            Some(String::from_utf8_lossy(&self.partial).into_owned())
         }
     }
 
@@ -139,6 +154,21 @@ fn count_newlines(data: &[u8]) -> usize {
     data.iter().filter(|byte| **byte == b'\n').count()
 }
 
+/// Lines in a buffer that ends with `\n`. The empty piece after that newline
+/// is the terminator, not a stored line. A blank line in the middle is kept
+/// so archive line numbers stay aligned with the stream.
+fn decode_lines(data: &[u8]) -> Vec<String> {
+    let text = String::from_utf8_lossy(data);
+    let mut lines: Vec<String> = text
+        .split('\n')
+        .map(|line| line.trim_end_matches('\r').to_owned())
+        .collect();
+    if lines.last().is_some_and(String::is_empty) {
+        lines.pop();
+    }
+    lines
+}
+
 fn split_after_lines(data: &[u8], lines: usize) -> usize {
     let mut seen = 0usize;
     for (index, byte) in data.iter().enumerate() {
@@ -208,9 +238,11 @@ mod tests {
     #[test]
     fn a_line_split_across_pushes_is_one_line() {
         let mut scrollback = Scrollback::with_limit(10);
-        scrollback.push(Bytes::from_static(b"12"));
-        scrollback.push(Bytes::from_static(b"3\r\n4\r\n"));
-        let lines = text_lines(&scrollback.snapshot());
+        assert!(scrollback.push(Bytes::from_static(b"12")).is_empty());
+        assert_eq!(scrollback.partial_line().as_deref(), Some("12"));
+        let lines = scrollback.push(Bytes::from_static(b"3\r\n4\r\n"));
         assert_eq!(lines, vec!["123".to_string(), "4".to_string()]);
+        let stored = text_lines(&scrollback.snapshot());
+        assert_eq!(stored, vec!["123".to_string(), "4".to_string()]);
     }
 }

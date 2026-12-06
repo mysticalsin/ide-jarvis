@@ -11,6 +11,7 @@ publish = false
 # bytes 1.12.2 MIT, futures-util 0.3.34 MIT OR Apache-2.0.
 # serde 1.0.229 MIT OR Apache-2.0, serde_json 1.0.154 MIT OR Apache-2.0
 # (same versions already locked by the workspace on 2026-12-06).
+# rusqlite 0.43.0 MIT. License checked 2026-12-06. Pinned; do not float.
 # Dev: tokio-tungstenite 0.30.0 MIT.
 # jarvis-events is the in-workspace event contract (UNLICENSED).
 [dependencies]
@@ -22,6 +23,7 @@ bytes = "=1.12.2"
 futures-util = "=0.3.34"
 serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = "=1.0.154"
+rusqlite = { version = "=0.43.0", features = ["bundled"] }
 
 [dev-dependencies]
 tokio = { version = "=1.54.1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
