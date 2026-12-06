@@ -1,0 +1,34 @@
+{
+  "templates": [
+    {
+      "id": "software-factory-12-stage",
+      "file": "software-factory-12-stage.json",
+      "availability": "shipped",
+      "summary": "Twelve stages from intake through learn. A QA failure returns work to build. Node state comes from the event log."
+    },
+    {
+      "id": "seven-agent-chain",
+      "file": "seven-agent-chain.json",
+      "availability": "mock",
+      "summary": "Seven roles in one chain. A definition only: it is not projected from the event log and it does not run."
+    },
+    {
+      "id": "bug-fix-loop",
+      "file": "bug-fix-loop.json",
+      "availability": "mock",
+      "summary": "A failed gate or QA returns work to the fix node. A definition only: it is not projected from the event log and it does not run."
+    },
+    {
+      "id": "spec-to-pr-openspec",
+      "file": "spec-to-pr-openspec.json",
+      "availability": "mock",
+      "summary": "Proposal, tasks, build, then a pull request. A definition only: it is not an OpenSpec checkout and it does not run."
+    },
+    {
+      "id": "spec-to-pr-spec-kit",
+      "file": "spec-to-pr-spec-kit.json",
+      "availability": "mock",
+      "summary": "Specify, plan, tasks, implement, then a pull request. A definition only: it is not a Spec Kit checkout and it does not run."
+    }
+  ]
+}

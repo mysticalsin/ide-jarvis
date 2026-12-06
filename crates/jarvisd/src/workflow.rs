@@ -14,7 +14,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::Router;
 use jarvis_events::EventKind;
-use jarvis_workflow::{project, software_factory_12_stage};
+use jarvis_workflow::{gallery, project, software_factory_12_stage};
 use serde::Deserialize;
 
 use crate::board_route;
@@ -45,10 +45,28 @@ pub(crate) fn run_gates_hook(
 }
 
 pub(crate) fn router() -> Router {
-    Router::new().route(
-        "/v1/projects/{project_id}/cards/{card_id}/workflow",
-        get(get_workflow),
-    )
+    Router::new()
+        .route(
+            "/v1/projects/{project_id}/cards/{card_id}/workflow",
+            get(get_workflow),
+        )
+        .route("/v1/factory/templates", get(get_templates))
+}
+
+async fn get_templates() -> Response {
+    let body = match gallery() {
+        Ok(body) => body,
+        Err(err) => return error(StatusCode::INTERNAL_SERVER_ERROR, err),
+    };
+    let bytes = match serde_json::to_vec(&body) {
+        Ok(bytes) => bytes,
+        Err(err) => return error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
+    };
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(axum::body::Body::from(bytes))
+        .unwrap_or_else(|_| Response::new(axum::body::Body::empty()))
 }
 
 #[derive(Deserialize)]

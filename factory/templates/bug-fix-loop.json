@@ -1,0 +1,69 @@
+{
+  "id": "bug-fix-loop",
+  "name": "Bug fix loop",
+  "version": 1,
+  "note": "MOCK definition. A failed gate or QA follows the failure edge back to the fix node. That return is not a pass-edge cycle. This file is not projected from the event log and nothing runs it.",
+  "nodes": [
+    {
+      "id": "report",
+      "type": "agent",
+      "title": "Report",
+      "stage": 1,
+      "activity": "wait",
+      "pass": "idea_captured"
+    },
+    {
+      "id": "reproduce",
+      "type": "script",
+      "title": "Reproduce",
+      "stage": 2,
+      "activity": "run",
+      "pass": "task_ready"
+    },
+    {
+      "id": "fix",
+      "type": "agent",
+      "title": "Fix",
+      "stage": 3,
+      "activity": "run",
+      "start": "agent_started",
+      "pass": "agent_finished"
+    },
+    {
+      "id": "gates",
+      "type": "gate",
+      "title": "Gates",
+      "stage": 4,
+      "activity": "run",
+      "pass": "gate_result",
+      "fail_on_false": true,
+      "hook": { "kind": "gates_json", "file": "gates.json" }
+    },
+    {
+      "id": "qa",
+      "type": "qa",
+      "title": "QA",
+      "stage": 5,
+      "activity": "run",
+      "pass": "qa_result",
+      "fail_on_false": true
+    },
+    {
+      "id": "learn",
+      "type": "lesson_capture",
+      "title": "Learn",
+      "stage": 6,
+      "activity": "wait",
+      "pass": "lesson_captured"
+    }
+  ],
+  "edges": [
+    { "from": "report", "to": "reproduce", "when": "pass" },
+    { "from": "reproduce", "to": "fix", "when": "pass" },
+    { "from": "fix", "to": "gates", "when": "pass" },
+    { "from": "gates", "to": "qa", "when": "pass" },
+    { "from": "gates", "to": "fix", "when": "fail" },
+    { "from": "qa", "to": "learn", "when": "pass" },
+    { "from": "qa", "to": "fix", "when": "fail" }
+  ]
+}

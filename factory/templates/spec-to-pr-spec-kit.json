@@ -1,0 +1,67 @@
+{
+  "id": "spec-to-pr-spec-kit",
+  "name": "Spec to PR (Spec Kit)",
+  "version": 1,
+  "note": "MOCK definition. Specify, plan, tasks, and implement, then gates and a pull request. This file is not a Spec Kit checkout. It is not projected from the event log and nothing runs it.",
+  "nodes": [
+    {
+      "id": "specify",
+      "type": "agent",
+      "title": "Specify",
+      "stage": 1,
+      "activity": "wait",
+      "pass": "idea_captured"
+    },
+    {
+      "id": "plan",
+      "type": "human_approval",
+      "title": "Plan",
+      "stage": 2,
+      "activity": "wait",
+      "pass": "spec_approved"
+    },
+    {
+      "id": "tasks",
+      "type": "script",
+      "title": "Tasks",
+      "stage": 3,
+      "activity": "wait",
+      "pass": "task_ready"
+    },
+    {
+      "id": "implement",
+      "type": "agent",
+      "title": "Implement",
+      "stage": 4,
+      "activity": "run",
+      "start": "agent_started",
+      "pass": "agent_finished"
+    },
+    {
+      "id": "gates",
+      "type": "gate",
+      "title": "Gates",
+      "stage": 5,
+      "activity": "run",
+      "pass": "gate_result",
+      "fail_on_false": true,
+      "hook": { "kind": "gates_json", "file": "gates.json" }
+    },
+    {
+      "id": "pull_request",
+      "type": "script",
+      "title": "Pull request",
+      "stage": 6,
+      "activity": "wait",
+      "pass": "pr_opened"
+    }
+  ],
+  "edges": [
+    { "from": "specify", "to": "plan", "when": "pass" },
+    { "from": "plan", "to": "tasks", "when": "pass" },
+    { "from": "tasks", "to": "implement", "when": "pass" },
+    { "from": "implement", "to": "gates", "when": "pass" },
+    { "from": "gates", "to": "pull_request", "when": "pass" },
+    { "from": "gates", "to": "implement", "when": "fail" }
+  ]
+}

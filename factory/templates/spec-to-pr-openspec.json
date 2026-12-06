@@ -1,0 +1,69 @@
+{
+  "id": "spec-to-pr-openspec",
+  "name": "Spec to PR (OpenSpec)",
+  "version": 1,
+  "note": "MOCK definition. A proposal is approved, tasks are ready, then build, gates, review, and a pull request. This file is not an OpenSpec checkout. It is not projected from the event log and nothing runs it.",
+  "nodes": [
+    {
+      "id": "proposal",
+      "type": "human_approval",
+      "title": "Proposal",
+      "stage": 1,
+      "activity": "wait",
+      "pass": "spec_approved"
+    },
+    {
+      "id": "tasks",
+      "type": "script",
+      "title": "Tasks",
+      "stage": 2,
+      "activity": "wait",
+      "pass": "task_ready"
+    },
+    {
+      "id": "build",
+      "type": "agent",
+      "title": "Build",
+      "stage": 3,
+      "activity": "run",
+      "start": "agent_started",
+      "pass": "agent_finished"
+    },
+    {
+      "id": "gates",
+      "type": "gate",
+      "title": "Gates",
+      "stage": 4,
+      "activity": "run",
+      "pass": "gate_result",
+      "fail_on_false": true,
+      "hook": { "kind": "gates_json", "file": "gates.json" }
+    },
+    {
+      "id": "review",
+      "type": "review_other_family",
+      "title": "Review",
+      "stage": 5,
+      "activity": "wait",
+      "pass": "review_verdict",
+      "fail_on_false": true
+    },
+    {
+      "id": "pull_request",
+      "type": "script",
+      "title": "Pull request",
+      "stage": 6,
+      "activity": "wait",
+      "pass": "pr_opened"
+    }
+  ],
+  "edges": [
+    { "from": "proposal", "to": "tasks", "when": "pass" },
+    { "from": "tasks", "to": "build", "when": "pass" },
+    { "from": "build", "to": "gates", "when": "pass" },
+    { "from": "gates", "to": "review", "when": "pass" },
+    { "from": "gates", "to": "build", "when": "fail" },
+    { "from": "review", "to": "pull_request", "when": "pass" },
+    { "from": "review", "to": "build", "when": "fail" }
+  ]
+}

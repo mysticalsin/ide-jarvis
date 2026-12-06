@@ -106,6 +106,7 @@ function CanvasPage({ search }: FactoryPageProps) {
             <span>Control Room</span>
             <MockBadge />
           </a>
+          <a href={`/factory/templates?project=${encodeURIComponent(project)}`}>Templates</a>
         </nav>
         <p className="muted" data-project={project}>
           {project}
@@ -351,6 +352,7 @@ function WorkflowStrip({ search }: FactoryPageProps) {
       <header className="board-bar">
         <h1>Factory workflow</h1>
         <a href="/board">Board</a>
+        <a href={`/factory/templates?project=${encodeURIComponent(project)}`}>Templates</a>
       </header>
       <p className="muted">Node state is projected from the event log. Tokens and cost are MOCK.</p>
       {!card ? <p className="status">Add a card query, for example ?card=ticket</p> : null}

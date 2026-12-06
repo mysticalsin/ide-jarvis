@@ -103,7 +103,7 @@ pub enum NodeType {
 }
 
 impl NodeType {
-    fn as_str(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             NodeType::Agent => "agent",
             NodeType::Script => "script",

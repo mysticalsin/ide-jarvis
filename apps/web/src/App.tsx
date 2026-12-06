@@ -6,6 +6,7 @@ import { ControlRoom } from "./control/ControlRoom";
 import { ControlRoomStub } from "./control/ControlRoomStub";
 import { lineCountFromLocation } from "./document";
 import { FactoryPage } from "./factory/FactoryPage";
+import { TemplateGallery } from "./factory/TemplateGallery";
 import { LessonStudio } from "./lessons/LessonStudio";
 import { RegistryPage } from "./registry/RegistryPage";
 import { HarnessStudio } from "./studio/HarnessStudio";
@@ -24,6 +25,7 @@ type EditorRoute =
   | "monaco"
   | "board"
   | "factory"
+  | "templates"
   | "registry"
   | "studio"
   | "lessons"
@@ -41,6 +43,7 @@ function editorFromLocation(pathname: string, hash: string): EditorRoute {
   if (path.endsWith("/control-room")) return "control-room";
   if (path.endsWith("/control")) return "control";
   if (path.endsWith("/board")) return "board";
+  if (path.endsWith("/factory/templates")) return "templates";
   if (path.endsWith("/factory")) return "factory";
   if (path.endsWith("/registry")) return "registry";
   if (path.endsWith("/lessons")) return "lessons";
@@ -67,6 +70,9 @@ function Home({ prepHref }: { prepHref: string | null }) {
           </li>
           <li>
             <a href="/factory">Factory</a>
+          </li>
+          <li>
+            <a href="/factory/templates">Template gallery</a>
           </li>
           <li>
             <a href="/registry">Runtime registry</a>
@@ -121,6 +127,10 @@ export function App() {
 
   if (route === "universe" || route === "brain") {
     return <UniversePage search={search} envFlag={universeFlag} initialMode={route} />;
+  }
+
+  if (route === "templates") {
+    return <TemplateGallery search={window.location.search} />;
   }
 
   if (route === "factory") {

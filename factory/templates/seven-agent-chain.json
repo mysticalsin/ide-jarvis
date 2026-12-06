@@ -1,0 +1,77 @@
+{
+  "id": "seven-agent-chain",
+  "name": "Seven-agent chain",
+  "version": 1,
+  "note": "MOCK definition. Seven roles in a chain. This file is not a software-factory install. It is not projected from the event log and nothing runs it.",
+  "nodes": [
+    {
+      "id": "researcher",
+      "type": "agent",
+      "title": "Researcher",
+      "stage": 1,
+      "activity": "wait",
+      "pass": "idea_captured"
+    },
+    {
+      "id": "spec_writer",
+      "type": "human_approval",
+      "title": "Spec writer",
+      "stage": 2,
+      "activity": "wait",
+      "pass": "spec_approved"
+    },
+    {
+      "id": "story_writer",
+      "type": "script",
+      "title": "Story writer",
+      "stage": 3,
+      "activity": "wait",
+      "pass": "task_ready"
+    },
+    {
+      "id": "frontend_builder",
+      "type": "agent",
+      "title": "Frontend builder",
+      "stage": 4,
+      "activity": "run",
+      "start": "agent_started",
+      "pass": "agent_finished"
+    },
+    {
+      "id": "backend_builder",
+      "type": "agent",
+      "title": "Backend builder",
+      "stage": 5,
+      "activity": "run",
+      "pass": "agent_finished"
+    },
+    {
+      "id": "test_verifier",
+      "type": "qa",
+      "title": "Test verifier",
+      "stage": 6,
+      "activity": "run",
+      "pass": "qa_result",
+      "fail_on_false": true
+    },
+    {
+      "id": "validator",
+      "type": "review_other_family",
+      "title": "Validator",
+      "stage": 7,
+      "activity": "wait",
+      "pass": "review_verdict",
+      "fail_on_false": true
+    }
+  ],
+  "edges": [
+    { "from": "researcher", "to": "spec_writer", "when": "pass" },
+    { "from": "spec_writer", "to": "story_writer", "when": "pass" },
+    { "from": "story_writer", "to": "frontend_builder", "when": "pass" },
+    { "from": "frontend_builder", "to": "backend_builder", "when": "pass" },
+    { "from": "backend_builder", "to": "test_verifier", "when": "pass" },
+    { "from": "test_verifier", "to": "validator", "when": "pass" },
+    { "from": "test_verifier", "to": "frontend_builder", "when": "fail" },
+    { "from": "validator", "to": "backend_builder", "when": "fail" }
+  ]
+}
