@@ -125,6 +125,9 @@ pub struct Card {
     /// Files the spec said this card will touch. Empty means the log never said.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub touched_paths: Vec<String>,
+    /// Spec file approved for this card. Rebuilt from `spec_approved`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spec_ref: Option<String>,
     #[serde(skip)]
     pub(crate) saw_agent_finished: bool,
     #[serde(skip)]
@@ -170,6 +173,7 @@ impl Card {
             gate_failures: 0,
             lessons: vec![],
             touched_paths: Vec::new(),
+            spec_ref: None,
             saw_agent_finished: false,
             gate_snaps: BTreeMap::new(),
             review_passed: None,
@@ -286,12 +290,13 @@ impl Board {
                 SpecApproved {
                     size,
                     touched_paths,
-                    ..
+                    spec_ref,
                 },
                 Ideas,
             ) => {
                 card.size = Some(*size);
                 card.touched_paths = merge_intel::normalize_paths(touched_paths);
+                card.spec_ref = Some(spec_ref.clone());
                 card.move_to(Specced, ts);
             }
             (TaskReady, Specced) => card.move_to(Ready, ts),
@@ -1093,5 +1098,35 @@ mod tests {
         board.apply_all(&feed.out[feed.out.len() - 2..]);
         assert!(board.rejected.is_empty(), "{:?}", board.rejected);
         assert_eq!(board.cards["c"].lane, Lane::Working);
+    }
+
+    /// `spec_approved` records the spec path on the card projection.
+    #[test]
+    fn spec_approved_records_the_spec_path_on_the_card() {
+        let mut feed = Feed::new();
+        feed.push(
+            "paste",
+            1,
+            EventKind::IdeaCaptured {
+                title: "Paste".into(),
+            },
+        )
+        .push(
+            "paste",
+            2,
+            EventKind::SpecApproved {
+                spec_ref: "specs/paste.md".into(),
+                size: TaskSize::L,
+                touched_paths: vec!["src/paste.rs".into()],
+            },
+        );
+        let mut board = Board::default();
+        board.apply_all(&feed.out);
+        assert!(board.rejected.is_empty(), "{:?}", board.rejected);
+        let card = &board.cards["paste"];
+        assert_eq!(card.lane, Lane::Specced);
+        assert_eq!(card.spec_ref.as_deref(), Some("specs/paste.md"));
+        assert_eq!(card.size, Some(TaskSize::L));
+        assert_eq!(card.touched_paths, vec!["src/paste.rs".to_owned()]);
     }
 }

@@ -49,6 +49,7 @@ export interface Card {
   factory_state?: string | null;
   factory_lane?: string | null;
   gates?: GateRow[];
+  spec_ref?: string;
   history: LaneVisit[];
   eta: Eta | null;
   merge_intel?: MergeIntel;

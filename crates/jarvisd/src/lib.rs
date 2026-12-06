@@ -23,6 +23,7 @@ mod memory;
 mod merge_pr;
 mod mobile;
 mod needs_input;
+mod paste;
 mod qa;
 mod registry;
 mod review;

@@ -394,6 +394,9 @@ struct CommandBody {
     /// Explicit file list. When empty, paths are read from the spec's `touched-paths` section.
     #[serde(default)]
     touched_paths: Vec<String>,
+    /// Clipboard text for `action: "paste"`.
+    #[serde(default)]
+    text: Option<String>,
 }
 
 async fn post_command(
@@ -401,6 +404,9 @@ async fn post_command(
     Path(project_id): Path<String>,
     Json(body): Json<CommandBody>,
 ) -> axum::response::Response {
+    if body.action == "paste" {
+        return apply_paste(&app, &project_id, &body);
+    }
     if body.action == "spec" {
         let spec_ref = body.spec_ref.as_deref().unwrap_or("");
         let repo = body.repo_path.as_deref().unwrap_or("");
@@ -459,6 +465,217 @@ async fn post_command(
         StatusCode::CREATED,
         &serde_json::json!({"id": event.id, "card_id": card_id}),
     )
+}
+
+fn apply_paste(app: &App, project_id: &str, body: &CommandBody) -> axum::response::Response {
+    let text = body.text.as_deref().unwrap_or("");
+    let mut parsed = match crate::paste::parse_clipboard(text) {
+        Ok(parsed) => parsed,
+        Err(message) => return error_response(StatusCode::BAD_REQUEST, message),
+    };
+    let creating = body
+        .card_id
+        .as_ref()
+        .map(|id| id.is_empty())
+        .unwrap_or(true);
+    let card_id = if creating {
+        parsed.slug.clone()
+    } else {
+        body.card_id.clone().unwrap_or_default()
+    };
+    if let Some(spec) = parsed.spec.as_mut() {
+        if spec.generated {
+            spec.spec_ref = format!("specs/{card_id}.md");
+        }
+    }
+    if parsed.spec.is_none() && !creating {
+        return error_response(StatusCode::BAD_REQUEST, "clipboard is not a spec");
+    }
+
+    let mut guard = app.lock();
+    if let Some(message) = paste_lane_block(
+        guard.boards.get(project_id),
+        &card_id,
+        creating,
+        parsed.spec.is_some(),
+    ) {
+        return error_response(StatusCode::CONFLICT, message);
+    }
+
+    let prepared = if let Some(spec) = &parsed.spec {
+        let repo = body.repo_path.as_deref().unwrap_or("");
+        match crate::paste::materialize(std::path::Path::new(repo), spec) {
+            Ok(prepared) => Some(prepared),
+            Err(message)
+                if message == "no repo connected" && creating && spec.write_body.is_some() =>
+            {
+                return finish_paste(
+                    &mut guard,
+                    project_id,
+                    &body.org_id,
+                    PasteFinish {
+                        card_id,
+                        title: parsed.title,
+                        creating: true,
+                        prepared: None,
+                        spec_error: Some(message),
+                    },
+                );
+            }
+            Err(message) => {
+                let status = if message == "spec file already exists" {
+                    StatusCode::CONFLICT
+                } else {
+                    StatusCode::BAD_REQUEST
+                };
+                return error_response(status, message);
+            }
+        }
+    } else {
+        None
+    };
+
+    finish_paste(
+        &mut guard,
+        project_id,
+        &body.org_id,
+        PasteFinish {
+            card_id,
+            title: parsed.title,
+            creating,
+            prepared,
+            spec_error: None,
+        },
+    )
+}
+
+fn paste_lane_block(
+    board: Option<&Board>,
+    card_id: &str,
+    creating: bool,
+    has_spec: bool,
+) -> Option<String> {
+    let card = board.and_then(|board| board.cards.get(card_id));
+    if creating {
+        return card.map(|_| format!("{:?}", Rejection::DuplicateIdea));
+    }
+    match card {
+        None => Some(format!("{:?}", Rejection::UnknownCard)),
+        Some(card) if has_spec && card.lane != Lane::Ideas => Some(format!(
+            "{:?}",
+            Rejection::IllegalTransition {
+                from: card.lane,
+                event: "spec_approved".to_owned(),
+            }
+        )),
+        Some(_) => None,
+    }
+}
+
+struct PasteFinish {
+    card_id: String,
+    title: String,
+    creating: bool,
+    prepared: Option<crate::paste::MaterializedSpec>,
+    spec_error: Option<String>,
+}
+
+fn finish_paste(
+    guard: &mut Inner,
+    project_id: &str,
+    org_id: &str,
+    finish: PasteFinish,
+) -> axum::response::Response {
+    let mut idea_id = None;
+    if finish.creating {
+        match append_user_event(
+            guard,
+            project_id,
+            org_id,
+            &finish.card_id,
+            EventKind::IdeaCaptured {
+                title: finish.title,
+            },
+        ) {
+            Ok(event) => idea_id = Some(event.id),
+            Err((status, message)) => return error_response(status, message),
+        }
+    }
+    let mut spec_event_id = None;
+    let mut spec_ref = None;
+    let mut wrote_spec = false;
+    if let Some(prepared) = finish.prepared {
+        let touched_paths = jarvis_board::normalize_paths(&prepared.touched_paths);
+        match append_user_event(
+            guard,
+            project_id,
+            org_id,
+            &finish.card_id,
+            EventKind::SpecApproved {
+                spec_ref: prepared.spec_ref.clone(),
+                size: prepared.size,
+                touched_paths,
+            },
+        ) {
+            Ok(event) => {
+                spec_event_id = Some(event.id);
+                spec_ref = Some(prepared.spec_ref.clone());
+                wrote_spec = prepared.wrote;
+            }
+            Err((status, message)) => return error_response(status, message),
+        }
+    }
+    json_response(
+        StatusCode::CREATED,
+        &PasteResponse {
+            card_id: finish.card_id,
+            idea_id,
+            spec_event_id,
+            spec_ref,
+            wrote_spec,
+            spec_error: finish.spec_error,
+        },
+    )
+}
+
+fn append_user_event(
+    guard: &mut Inner,
+    project_id: &str,
+    org_id: &str,
+    card_id: &str,
+    kind: EventKind,
+) -> Result<Envelope, (StatusCode, String)> {
+    let seq = match guard.store.read(card_id) {
+        Ok(events) => events
+            .last()
+            .map(|event| event.seq.saturating_add(1))
+            .unwrap_or(1),
+        Err(err) => return Err((StatusCode::INTERNAL_SERVER_ERROR, err.to_string())),
+    };
+    let event = Envelope {
+        id: format!("user-{card_id}-{seq}"),
+        seq,
+        ts_ms: now_ms(),
+        corr: Correlation {
+            org_id: org_id.to_owned(),
+            project_id: project_id.to_owned(),
+            card_id: card_id.to_owned(),
+            ..Correlation::default()
+        },
+        kind,
+    };
+    let board = guard.boards.entry(project_id.to_owned()).or_default();
+    if let Err(rejection) = board.apply(&event) {
+        board.rejected.push((event.id.clone(), rejection.clone()));
+        return Err((StatusCode::CONFLICT, format!("{rejection:?}")));
+    }
+    if let Err(err) = guard.store.append(&event) {
+        return Err((store_status(&err), err.to_string()));
+    }
+    if let Ok(frame) = serde_json::to_string(&event) {
+        crate::events::publish(&frame);
+    }
+    Ok(event)
 }
 
 fn command_kind(body: &CommandBody) -> Result<EventKind, String> {
@@ -783,6 +1000,7 @@ fn card_json(card: &Card, estimator: &Estimator, intel: Option<&MergeIntel>) -> 
         factory_state: card.factory_state.clone(),
         factory_lane,
         gates: jarvis_board::bridge::map_gates(gates_file(card), &card.gate_results),
+        spec_ref: card.spec_ref.clone(),
         eta,
         merge_intel: intel.cloned().unwrap_or_else(MergeIntel::not_recorded),
     }
@@ -827,6 +1045,20 @@ fn error_response(status: StatusCode, message: impl Into<String>) -> axum::respo
             error: message.into(),
         },
     )
+}
+
+#[derive(Serialize)]
+struct PasteResponse {
+    card_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    idea_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    spec_event_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    spec_ref: Option<String>,
+    wrote_spec: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    spec_error: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -926,6 +1158,8 @@ struct CardResponse {
     factory_lane: Option<Lane>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     gates: Vec<jarvis_board::bridge::ProjectedGate>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    spec_ref: Option<String>,
     eta: Option<EtaResponse>,
     merge_intel: MergeIntel,
 }

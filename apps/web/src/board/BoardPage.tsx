@@ -189,6 +189,7 @@ function BoardCard({
         data-branch={card.branch ?? ""}
       >
         {metaParts.join(" · ")}
+        {card.spec_ref ? <span data-pasted-spec={card.spec_ref}>{` · ${card.spec_ref}`}</span> : null}
       </p>
       {card.blocked ? (
         <p className="meta meta-fail" data-blocked={card.blocked}>
@@ -271,6 +272,8 @@ export function BoardPage({ search }: BoardPageProps) {
   const [ideaOpen, setIdeaOpen] = useState(false);
   const [ideaTitle, setIdeaTitle] = useState("");
   const [commandError, setCommandError] = useState<string | null>(null);
+  const [pasteNote, setPasteNote] = useState<string | null>(null);
+  const ideaSelection = useRef<string | null>(null);
   const [factoryError, setFactoryError] = useState<{ id: string; message: string } | null>(null);
 
   const requestId = useRef(0);
@@ -416,6 +419,81 @@ export function BoardPage({ search }: BoardPageProps) {
     [project, reload],
   );
 
+  const sendPaste = useCallback(
+    async (text: string, cardId?: string) => {
+      if (!text.trim()) {
+        setPasteNote(null);
+        setCommandError("clipboard empty");
+        return false;
+      }
+      try {
+        const response = await fetch(`/v1/projects/${encodeURIComponent(project)}/commands`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            action: "paste",
+            org_id: "amaris",
+            text,
+            repo_path: repo,
+            ...(cardId ? { card_id: cardId } : {}),
+          }),
+        });
+        const payload = (await response.json().catch(() => ({}))) as {
+          error?: string;
+          spec_ref?: string;
+          spec_error?: string;
+          wrote_spec?: boolean;
+        };
+        if (!response.ok) {
+          setPasteNote(null);
+          setCommandError(payload.error ?? response.statusText);
+          return false;
+        }
+        setCommandError(payload.spec_error ?? null);
+        if (payload.spec_ref && payload.wrote_spec) {
+          setPasteNote(`Wrote ${payload.spec_ref}`);
+        } else if (payload.spec_ref) {
+          setPasteNote(`Approved ${payload.spec_ref}`);
+        } else if (!payload.spec_error) {
+          setPasteNote("Idea captured");
+        } else {
+          setPasteNote(null);
+        }
+        await reload();
+        return true;
+      } catch (err) {
+        setPasteNote(null);
+        setCommandError(err instanceof Error ? err.message : "paste failed");
+        return false;
+      }
+    },
+    [project, reload, repo],
+  );
+
+  useEffect(() => {
+    const onPaste = (event: ClipboardEvent) => {
+      if (event.defaultPrevented) return;
+      const target = event.target;
+      if (!(target instanceof HTMLElement)) return;
+      if (target.closest("input, textarea, select, [contenteditable='true']")) return;
+      const text = event.clipboardData?.getData("text/plain") ?? "";
+      if (!text.trim()) return;
+      event.preventDefault();
+      if (target.closest("[data-paste-board]")) {
+        void sendPaste(text);
+        return;
+      }
+      const specCard = ideaSelection.current;
+      if (specCard) {
+        void sendPaste(text, specCard);
+        return;
+      }
+      void sendPaste(text);
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [sendPaste]);
+
   const startClaude = useCallback(
     async (cardId: string) => {
       const response = await fetch(`/v1/cards/${encodeURIComponent(cardId)}/start`, {
@@ -478,6 +556,20 @@ export function BoardPage({ search }: BoardPageProps) {
         <StickyNotesToggle />
         <button
           type="button"
+          data-paste-board=""
+          aria-label="Paste an idea or spec"
+          title="Paste an idea or spec"
+          onPaste={(event) => {
+            const text = event.clipboardData.getData("text/plain");
+            event.preventDefault();
+            event.stopPropagation();
+            void sendPaste(text);
+          }}
+        >
+          Paste
+        </button>
+        <button
+          type="button"
           data-audit-toggle=""
           aria-pressed={auditOpen}
           onClick={() => setAuditOpen((open) => !open)}
@@ -517,6 +609,18 @@ export function BoardPage({ search }: BoardPageProps) {
               data-idea-title=""
               value={ideaTitle}
               onChange={(event) => setIdeaTitle(event.target.value)}
+              onPaste={(event) => {
+                const text = event.clipboardData.getData("text/plain");
+                if (!text.includes("\n")) return;
+                event.preventDefault();
+                event.stopPropagation();
+                void sendPaste(text).then((ok) => {
+                  if (ok) {
+                    setIdeaTitle("");
+                    setIdeaOpen(false);
+                  }
+                });
+              }}
             />
           </label>
           <button type="submit">Capture idea</button>
@@ -526,6 +630,11 @@ export function BoardPage({ search }: BoardPageProps) {
       {commandError ? (
         <p className="banner banner-fail" data-command-error="">
           {commandError}
+        </p>
+      ) : null}
+      {pasteNote ? (
+        <p className="banner" data-paste-note="">
+          {pasteNote}
         </p>
       ) : null}
       <div className="workspace-body">
@@ -574,7 +683,10 @@ export function BoardPage({ search }: BoardPageProps) {
                       nowMs={nowMs}
                       streamed={streamed[card.id]}
                       selected={selected === card.id}
-                      onOpen={setSelected}
+                      onOpen={(cardId) => {
+                        setSelected(cardId);
+                        ideaSelection.current = column.lane === "ideas" ? cardId : null;
+                      }}
                     >
                       <div className="card-actions" onClick={(event) => event.stopPropagation()}>
                         {column.lane === "review" ? (

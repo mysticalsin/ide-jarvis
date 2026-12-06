@@ -455,6 +455,7 @@ button:disabled {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
+  scroll-padding-top: 2.75rem;
   padding-bottom: 12px;
   scrollbar-color: rgb(255 255 255 / 36%) transparent;
   scrollbar-width: thin;
@@ -663,7 +664,7 @@ button:disabled {
 
 .projection {
   display: flex;
-  flex: 0 0 10rem;
+  flex: 0 1 10rem;
   flex-direction: column;
   min-height: 0;
 }
