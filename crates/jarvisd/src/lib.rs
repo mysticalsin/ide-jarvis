@@ -5,6 +5,8 @@
 
 use std::net::{Ipv4Addr, SocketAddr};
 
+mod events;
+
 use axum::body::Body;
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::Response;
@@ -19,9 +21,11 @@ pub fn listen_addr(port: Option<u16>) -> SocketAddr {
     SocketAddr::from((Ipv4Addr::LOCALHOST, port.unwrap_or(DEFAULT_PORT)))
 }
 
-/// Routes served by the daemon. Only the health check is mounted.
+/// Routes served by the daemon: health, plus the event API.
 pub fn router() -> Router {
-    Router::new().route("/v1/health", get(health))
+    Router::new()
+        .route("/v1/health", get(health))
+        .merge(events::router())
 }
 
 async fn health() -> Response {
