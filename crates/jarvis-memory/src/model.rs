@@ -308,6 +308,137 @@ impl EffectWindow {
     }
 }
 
+/// Which side of the effect comparison a sample belongs to.
+///
+/// `Before` is the baseline, taken while the lesson is not in the prompt.
+/// `After` is taken while the lesson is in the prompt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EffectPhase {
+    Before,
+    After,
+}
+
+/// One caller-supplied sample. This is not a live fleet measurement.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EffectSample {
+    pub phase: EffectPhase,
+    pub failure_happened: bool,
+    pub ts_ms: i64,
+}
+
+/// On-screen label for an effect that has no live fleet behind it.
+pub const EFFECT_STUB_LABEL: &str = "MOCK";
+
+/// Failure rates before and after the lesson was in the prompt, in thousandths.
+///
+/// `delta_millis` is the baseline failure rate minus the in-prompt failure rate.
+/// A positive delta means the warned failure happened less often after.
+/// `stub` is always true: the counts are the samples that were recorded.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EffectMetric {
+    pub lesson_id: String,
+    pub before_observations: u32,
+    pub before_failures: u32,
+    pub after_observations: u32,
+    pub after_failures: u32,
+    pub before_failure_millis: Option<u32>,
+    pub after_failure_millis: Option<u32>,
+    pub delta_millis: Option<i32>,
+    pub stub: bool,
+    pub label: String,
+}
+
+impl EffectMetric {
+    pub fn from_counts(
+        lesson_id: impl Into<String>,
+        before_observations: u32,
+        before_failures: u32,
+        after_observations: u32,
+        after_failures: u32,
+    ) -> Result<Self> {
+        if before_failures > before_observations || after_failures > after_observations {
+            return Err(MemoryError::Invalid {
+                reason: "failures exceed observations",
+            });
+        }
+        let before_failure_millis = failure_rate_millis(before_failures, before_observations);
+        let after_failure_millis = failure_rate_millis(after_failures, after_observations);
+        let delta_millis = match (before_failure_millis, after_failure_millis) {
+            (Some(before), Some(after)) => Some(millis_delta(before)? - millis_delta(after)?),
+            _ => None,
+        };
+        Ok(Self {
+            lesson_id: lesson_id.into(),
+            before_observations,
+            before_failures,
+            after_observations,
+            after_failures,
+            before_failure_millis,
+            after_failure_millis,
+            delta_millis,
+            stub: true,
+            label: EFFECT_STUB_LABEL.to_owned(),
+        })
+    }
+}
+
+fn millis_delta(rate: u32) -> Result<i32> {
+    let rate = u16::try_from(rate).map_err(|_| MemoryError::Invalid {
+        reason: "failure rate is above 1000 millis",
+    })?;
+    Ok(i32::from(rate))
+}
+
+fn failure_rate_millis(failures: u32, observations: u32) -> Option<u32> {
+    if observations == 0 {
+        return None;
+    }
+    Some(u32::try_from(u64::from(failures) * 1000 / u64::from(observations)).unwrap_or(0))
+}
+
+/// One line in the append-only lesson log.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LessonLogEntry {
+    pub seq: u64,
+    pub org_id: String,
+    pub project_id: String,
+    pub lesson_id: String,
+    pub ts_ms: i64,
+    pub kind: LessonLogKind,
+}
+
+/// Facts the lesson log stores. Later lines do not rewrite earlier ones.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum LessonLogKind {
+    Recorded {
+        lesson: Box<Lesson>,
+    },
+    Baseline {
+        failure_happened: bool,
+        before_observations: u32,
+        before_failures: u32,
+    },
+    InPrompt {
+        failure_happened: bool,
+        observations: u32,
+        failures_in_prompt: u32,
+        status: LessonStatus,
+        version: u32,
+    },
+}
+
+impl LessonLogKind {
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Recorded { .. } => "recorded",
+            Self::Baseline { .. } => "baseline",
+            Self::InPrompt { .. } => "in_prompt",
+        }
+    }
+}
+
 #[derive(Debug)]
 pub enum MemoryError {
     Invalid { reason: &'static str },

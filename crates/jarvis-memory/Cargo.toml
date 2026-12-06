@@ -13,3 +13,7 @@ serde_json.workspace = true
 # `bundled` compiles the vendored SQLite (public domain) into the crate.
 # Same pin as jarvis-store. This crate does not call out to a memory service.
 rusqlite = { version = "=0.43.0", features = ["bundled"] }
+
+[dev-dependencies]
+# Same pin as the library. Used to prove the lesson log rejects updates.
+rusqlite = { version = "=0.43.0", features = ["bundled"] }

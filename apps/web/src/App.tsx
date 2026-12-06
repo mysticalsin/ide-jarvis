@@ -5,6 +5,7 @@ import { ControlRoom } from "./control/ControlRoom";
 import { ControlRoomStub } from "./control/ControlRoomStub";
 import { lineCountFromLocation } from "./document";
 import { FactoryPage } from "./factory/FactoryPage";
+import { LessonStudio } from "./lessons/LessonStudio";
 import { RegistryPage } from "./registry/RegistryPage";
 import { HarnessStudio } from "./studio/HarnessStudio";
 import { universePrepHref } from "./universe/flags";
@@ -24,6 +25,7 @@ type EditorRoute =
   | "factory"
   | "registry"
   | "studio"
+  | "lessons"
   | "universe"
   | "brain"
   | "control-room"
@@ -38,6 +40,7 @@ function editorFromLocation(pathname: string, hash: string): EditorRoute {
   if (path.endsWith("/board")) return "board";
   if (path.endsWith("/factory")) return "factory";
   if (path.endsWith("/registry")) return "registry";
+  if (path.endsWith("/lessons")) return "lessons";
   if (path.endsWith("/studio")) return "studio";
   if (path.endsWith("/codemirror")) return "codemirror";
   if (path.endsWith("/monaco")) return "monaco";
@@ -69,6 +72,9 @@ function Home({ prepHref }: { prepHref: string | null }) {
           </li>
           <li>
             <a href="/studio">Harness Studio</a>
+          </li>
+          <li>
+            <a href="/lessons">Lessons</a>
           </li>
           <li>
             <a href="/codemirror">CodeMirror 6</a>
@@ -121,6 +127,8 @@ export function App() {
     <AppShell active={route} project={project}>
       {route === "home" ? (
         <Home prepHref={prepHref} />
+      ) : route === "lessons" ? (
+        <LessonStudio search={window.location.search} />
       ) : route === "board" ? (
         <BoardPage search={window.location.search} />
       ) : route === "control" ? (

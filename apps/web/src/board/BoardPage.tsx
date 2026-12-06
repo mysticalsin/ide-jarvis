@@ -11,6 +11,7 @@ import {
   reasonLabel,
 } from "./format";
 import { Inspector } from "./Inspector";
+import { LessonHook } from "../lessons/LessonHook";
 import { FactoryMergePanel, MergePanel, SignalRow } from "./MergeIntel";
 import { StickyNotesLayer, StickyNotesProvider, StickyNotesToggle } from "./StickyNotes";
 import type { BoardResponse, Card } from "./types";
@@ -64,10 +65,12 @@ function FleetStrip({
   board,
   agents,
   nowMs,
+  project,
 }: {
   board: BoardResponse;
   agents: RegisteredAgent[];
   nowMs: number;
+  project: string;
 }) {
   const needs = laneCount(board, "needs_you");
   const working = laneCount(board, "working");
@@ -85,6 +88,7 @@ function FleetStrip({
 
   return (
     <div className="fleet" data-fleet="">
+      <LessonHook project={project} />
       {active.map(([lane, count, label]) => {
         const wait = lane === "needs_you" && longest != null ? ` · ${formatMs(longest)}` : "";
         return (
@@ -464,6 +468,7 @@ export function BoardPage({ search }: BoardPageProps) {
         <h1>Board</h1>
         <a href={`/factory?project=${encodeURIComponent(project)}`}>Factory</a>
         <a href="/control-room">Control Room</a>
+        <LessonHook project={project} />
         <p className="status-pill" data-factory-status={factoryLabel}>
           {factoryLabel}
         </p>
@@ -524,7 +529,7 @@ export function BoardPage({ search }: BoardPageProps) {
         <div className="board-canvas" data-board-canvas="" aria-busy={!board && !error}>
           {board ? (
             <>
-            <FleetStrip board={board} agents={agents} nowMs={nowMs} />
+            <FleetStrip board={board} agents={agents} nowMs={nowMs} project={project} />
             <MergePanel cards={cards} />
             <FactoryMergePanel
               status={board.factory_status ?? "factory not connected"}
