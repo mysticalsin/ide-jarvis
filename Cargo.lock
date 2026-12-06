@@ -1912,6 +1912,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "jarvis-speed"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "jarvis-store"
 version = "0.1.0"
 dependencies = [
@@ -1974,6 +1982,7 @@ dependencies = [
  "jarvis-qa",
  "jarvis-rbac",
  "jarvis-secrets",
+ "jarvis-speed",
  "jarvis-store",
  "jarvis-workflow",
  "jarvis-workspace",

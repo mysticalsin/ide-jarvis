@@ -38,3 +38,7 @@ Your direction: keep the T3 and Macro design, put Rust wherever it counts, aim f
 ## The rule
 
 A component moves to Rust when a benchmark in the repo shows it is the bottleneck, and the port passes byte-identical replay plus the speed check. Everything else stays where it is. That rule is what makes a 100x claim believable to anyone you show it to.
+
+## Checks in jarvisd
+
+`crates/jarvis-speed` compares a submitted sample with the jarvisd rows in the table above. `jarvisd` serves that report at `GET /v1/speed/budgets`. A budget with no sample stays `not_measured`, and the suite stays uncleared until every row is `within_budget`. The diff row has no numeric ceiling in this note, so a recorded duration does not meet the budget. See `docs/pack/stage-2-rust-speed.md`.

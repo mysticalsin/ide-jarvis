@@ -1,0 +1,13 @@
+[package]
+name = "jarvis-speed"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Performance budget checks for jarvisd from RUST_AND_SPEED.md"
+publish = false
+
+# serde 1 with derive is already pinned on the workspace. Checked 2026-12-06.
+# This crate adds no crates.io dependency.
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true

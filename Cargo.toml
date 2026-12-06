@@ -15,6 +15,7 @@ members = [
     "crates/jarvis-memory",
     "crates/jarvis-rbac",
     "crates/jarvis-secrets",
+    "crates/jarvis-speed",
     "crates/jarvis-voice",
     "crates/jarvis-qa",
     "crates/jarvis-control",
