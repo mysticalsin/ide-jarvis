@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
 import { BoardPage } from "./board/BoardPage";
+import { AppShell } from "./chrome/Shell";
 import { lineCountFromLocation } from "./document";
 
 const CodeMirrorPane = lazy(() =>
@@ -20,14 +21,13 @@ function editorFromLocation(pathname: string, hash: string): EditorRoute {
   return "home";
 }
 
-export function App() {
-  const route = editorFromLocation(window.location.pathname, window.location.hash);
-  const lineCount = lineCountFromLocation(window.location.search);
-
-  if (route === "home") {
-    return (
-      <main className="home">
+function Home() {
+  return (
+    <main className="home">
+      <header className="topbar" data-topbar="">
         <h1>Jarvis editor benchmark</h1>
+      </header>
+      <div className="home-body">
         <p>Open one editor with a generated 50,000-line file.</p>
         <ul>
           <li>
@@ -40,17 +40,31 @@ export function App() {
             <a href="/monaco">Monaco</a>
           </li>
         </ul>
-      </main>
-    );
-  }
+      </div>
+    </main>
+  );
+}
 
-  if (route === "board") {
-    return <BoardPage search={window.location.search} />;
-  }
+export function App() {
+  const route = editorFromLocation(window.location.pathname, window.location.hash);
+  const lineCount = lineCountFromLocation(window.location.search);
+  const project = new URLSearchParams(window.location.search).get("project") || "jarvis";
 
   return (
-    <Suspense fallback={<p className="status">Loading editor…</p>}>
-      {route === "codemirror" ? <CodeMirrorPane lineCount={lineCount} /> : <MonacoPane lineCount={lineCount} />}
-    </Suspense>
+    <AppShell active={route} project={project}>
+      {route === "home" ? (
+        <Home />
+      ) : route === "board" ? (
+        <BoardPage search={window.location.search} />
+      ) : (
+        <Suspense fallback={<p className="status">Loading editor…</p>}>
+          {route === "codemirror" ? (
+            <CodeMirrorPane lineCount={lineCount} />
+          ) : (
+            <MonacoPane lineCount={lineCount} />
+          )}
+        </Suspense>
+      )}
+    </AppShell>
   );
 }

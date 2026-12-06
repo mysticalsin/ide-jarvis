@@ -71,44 +71,46 @@ export function Inspector({
   const workspace = body?.workspace ?? null;
 
   return (
-    <aside className="inspector" data-inspector={cardId}>
-      <header>
+    <aside className="inspector" data-inspector={cardId} data-panel="inspector">
+      <header className="panel-header">
         <h2>{cardId}</h2>
         <button type="button" onClick={onClose}>
           Close
         </button>
       </header>
-      <div className="tabs">
+      <div className="tabs" role="tablist">
         {(["terminal", "diff", "timeline"] as const).map((name) => (
           <button key={name} type="button" data-tab={name} aria-pressed={tab === name} onClick={() => setTab(name)}>
             {name === "terminal" ? "Terminal" : name === "diff" ? "Diff" : "Timeline"}
           </button>
         ))}
       </div>
-      {error ? <p className="status">{error}</p> : null}
-      {tab === "terminal" ? (
-        workspace && body?.terminal_id ? (
-          <LiveTerminal terminalId={body.terminal_id} streamBase={streamBase} onError={setError} />
-        ) : (
-          <p data-empty="terminal">no workspace yet</p>
-        )
-      ) : null}
-      {tab === "diff" ? (
-        workspace ? (
-          <pre data-diff="">{diff}</pre>
-        ) : (
-          <p data-empty="diff">no workspace yet</p>
-        )
-      ) : null}
-      {tab === "timeline" ? (
-        <ol data-timeline="">
-          {(body?.events ?? []).map((event) => (
-            <li key={event.id}>
-              {event.ts_ms} {event.kind.type}
-            </li>
-          ))}
-        </ol>
-      ) : null}
+      <div className="panel-body">
+        {error ? <p className="status">{error}</p> : null}
+        {tab === "terminal" ? (
+          workspace && body?.terminal_id ? (
+            <LiveTerminal terminalId={body.terminal_id} streamBase={streamBase} onError={setError} />
+          ) : (
+            <p data-empty="terminal">no workspace yet</p>
+          )
+        ) : null}
+        {tab === "diff" ? (
+          workspace ? (
+            <pre data-diff="">{diff}</pre>
+          ) : (
+            <p data-empty="diff">no workspace yet</p>
+          )
+        ) : null}
+        {tab === "timeline" ? (
+          <ol data-timeline="">
+            {(body?.events ?? []).map((event) => (
+              <li key={event.id}>
+                {event.ts_ms} {event.kind.type}
+              </li>
+            ))}
+          </ol>
+        ) : null}
+      </div>
     </aside>
   );
 }
@@ -128,8 +130,9 @@ function LiveTerminal({
     const node = host.current;
     if (!node) return;
     const term = new Terminal({
-      fontSize: 13,
-      theme: { background: "#050508", foreground: "#e6ebf0" },
+      fontSize: 12,
+      fontFamily: 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace',
+      theme: { background: "#050508", foreground: "#e6ebf0", cursor: "#4ca8e8" },
     });
     term.open(node);
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
