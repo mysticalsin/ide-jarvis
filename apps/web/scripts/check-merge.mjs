@@ -50,6 +50,10 @@ async function waitForOk(url) {
 }
 
 function githubToken() {
+  // CI checks out with persist-credentials: false, so origin has no embedded
+  // token. The web job passes GITHUB_TOKEN. A local origin URL still works.
+  const fromEnv = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
+  if (fromEnv) return fromEnv;
   const remote = execFileSync("git", ["remote", "get-url", "origin"], { cwd: repoRoot, encoding: "utf8" }).trim();
   const match = remote.match(/x-access-token:([^@]+)@/);
   if (!match) fail("origin remote has no GitHub token");

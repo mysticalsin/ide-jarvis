@@ -1,0 +1,305 @@
+# Stage 1 gate. A pull request is red when any command below exits non-zero.
+# Nothing here is skipped, continued, or reported green without that command.
+#
+# Pins checked 2026-12-06. SHAs are the release commits, not floating tags.
+#   actions/checkout v7.0.1 3d3c42e5aac5ba805825da76410c181273ba90b1 MIT
+#   actions/setup-node v7.2.0 8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce MIT
+#   actions/cache v6.1.0 55cc8345863c7cc4c66a329aec7e433d2d1c52a9 MIT
+#   pnpm/action-setup v6.1.1 73e46992e05b19abd31f2f3c20e0e7370d762115 MIT
+#   dtolnay/rust-toolchain df2a88e9fe4098bad09cb42c3dec7187f15861fc (master, 2026-11-15) MIT
+# Cargo registry and target/ are cached with actions/cache (MIT).
+# Swatinem/rust-cache v2.9.3 is LGPL-3.0 and is not used.
+
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches:
+      - jarvis/stage-1
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  no-upstream-editor-brand:
+    name: scripts/check-no-t3-branding.sh
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 MIT
+        with:
+          persist-credentials: false
+
+      - name: scripts/check-no-t3-branding.sh
+        run: bash scripts/check-no-t3-branding.sh
+
+  rust:
+    name: cargo fmt, clippy -D warnings, test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 MIT
+        with:
+          persist-credentials: false
+
+      # jarvis-desktop is a workspace member. clippy --all-targets and cargo test
+      # compile it, and Tauri 2 links WebKit on Linux. These are the Tauri 2
+      # Linux prerequisites (package names confirmed on Ubuntu 24.04, 2026-12-06).
+      - name: Install Linux libraries the desktop crate links
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential \
+            pkg-config \
+            libwebkit2gtk-4.1-dev \
+            libgtk-3-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libssl-dev \
+            libxdo-dev \
+            file
+
+      - name: Read rust-toolchain.toml
+        id: toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          import tomllib
+          from pathlib import Path
+
+          data = tomllib.loads(Path("rust-toolchain.toml").read_text())
+          toolchain = data["toolchain"]
+          channel = toolchain["channel"]
+          components = set(toolchain.get("components") or [])
+          missing = sorted({"rustfmt", "clippy"} - components)
+          if not channel:
+              raise SystemExit("rust-toolchain.toml has an empty channel")
+          if missing:
+              raise SystemExit(
+                  "rust-toolchain.toml is missing components required by the gate: "
+                  + ", ".join(missing)
+              )
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"channel={channel}\n")
+          print(f"rust-toolchain.toml channel {channel}")
+          PY
+
+      - name: Install Rust ${{ steps.toolchain.outputs.channel }}
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master 2026-11-15 MIT
+        with:
+          toolchain: ${{ steps.toolchain.outputs.channel }}
+          components: rustfmt, clippy
+
+      - name: Refuse a toolchain other than rust-toolchain.toml
+        shell: bash
+        run: |
+          set -euo pipefail
+          active=$(rustc --version)
+          echo "$active"
+          rustfmt --version
+          cargo clippy --version
+          got=$(awk '{print $2}' <<<"$active")
+          want="${{ steps.toolchain.outputs.channel }}"
+          if [[ "$got" != "$want" ]]; then
+            echo "CI installed rustc $got but rust-toolchain.toml pins $want" >&2
+            exit 1
+          fi
+
+      - name: Cache Cargo registry and build output
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 MIT
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: cargo-rust-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', '**/Cargo.toml', 'apps/web/index.html', 'apps/web/vite.config.ts', 'apps/web/package.json', 'apps/web/pnpm-lock.yaml', 'apps/web/src/**') }}
+          restore-keys: |
+            cargo-rust-${{ runner.os }}-
+
+      - name: cargo fmt --check
+        run: cargo fmt --check
+
+      - name: Install pnpm from apps/web/package.json
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1 MIT
+        with:
+          package_json_file: apps/web/package.json
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0 MIT
+        with:
+          node-version: 22.23.5
+          cache: pnpm
+          cache-dependency-path: apps/web/pnpm-lock.yaml
+
+      - name: pnpm install --frozen-lockfile
+        working-directory: apps/web
+        run: pnpm install --frozen-lockfile
+
+      # apps/web `pnpm build` is scripts/build-prod.mjs. It launches Chromium
+      # against vite preview, so this job needs the same browser as the web job.
+      - name: Cache Playwright Chromium
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 MIT
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('apps/web/pnpm-lock.yaml') }}
+
+      - name: Install Playwright Chromium
+        working-directory: apps/web
+        run: pnpm exec playwright install --with-deps chromium
+
+      # tauri.conf.json frontendDist is apps/web/dist. A real Vite build is the
+      # input clippy and cargo test compile into jarvis-desktop.
+      - name: pnpm build (desktop frontendDist)
+        working-directory: apps/web
+        run: pnpm build
+
+      - name: Drop cached desktop build so it links this commit's web bundle
+        run: cargo clean -p jarvis-desktop
+
+      - name: cargo clippy --all-targets --locked -- -D warnings
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: cargo test --locked
+        run: cargo test --locked
+
+  web:
+    name: apps/web pnpm typecheck and test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 MIT
+        with:
+          persist-credentials: false
+
+      # Web tests build jarvisd (bundled SQLite needs a C compiler) and call
+      # fuser and python3 themselves.
+      - name: Install compilers the web tests build with
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential \
+            pkg-config \
+            psmisc \
+            python3
+
+      - name: Read rust-toolchain.toml
+        id: toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          import tomllib
+          from pathlib import Path
+
+          data = tomllib.loads(Path("rust-toolchain.toml").read_text())
+          toolchain = data["toolchain"]
+          channel = toolchain["channel"]
+          components = set(toolchain.get("components") or [])
+          missing = sorted({"rustfmt", "clippy"} - components)
+          if not channel:
+              raise SystemExit("rust-toolchain.toml has an empty channel")
+          if missing:
+              raise SystemExit(
+                  "rust-toolchain.toml is missing components required by the gate: "
+                  + ", ".join(missing)
+              )
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"channel={channel}\n")
+          print(f"rust-toolchain.toml channel {channel}")
+          PY
+
+      - name: Install Rust ${{ steps.toolchain.outputs.channel }}
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master 2026-11-15 MIT
+        with:
+          toolchain: ${{ steps.toolchain.outputs.channel }}
+          components: rustfmt, clippy
+
+      - name: Refuse a toolchain other than rust-toolchain.toml
+        shell: bash
+        run: |
+          set -euo pipefail
+          active=$(rustc --version)
+          echo "$active"
+          got=$(awk '{print $2}' <<<"$active")
+          want="${{ steps.toolchain.outputs.channel }}"
+          if [[ "$got" != "$want" ]]; then
+            echo "CI installed rustc $got but rust-toolchain.toml pins $want" >&2
+            exit 1
+          fi
+
+      - name: Cache Cargo registry and build output
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 MIT
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: cargo-web-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', '**/Cargo.toml') }}
+          restore-keys: |
+            cargo-web-${{ runner.os }}-
+
+      - name: Install pnpm from apps/web/package.json
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1 MIT
+        with:
+          package_json_file: apps/web/package.json
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0 MIT
+        with:
+          node-version: 22.23.5
+          cache: pnpm
+          cache-dependency-path: apps/web/pnpm-lock.yaml
+
+      - name: pnpm install --frozen-lockfile
+        working-directory: apps/web
+        run: pnpm install --frozen-lockfile
+
+      - name: Cache Playwright Chromium
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 MIT
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('apps/web/pnpm-lock.yaml') }}
+
+      - name: Install Playwright Chromium
+        working-directory: apps/web
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: pnpm typecheck
+        working-directory: apps/web
+        run: pnpm typecheck
+
+      - name: pnpm test
+        working-directory: apps/web
+        env:
+          # check-merge.mjs reads the already-merged sandbox PR. Checkout does
+          # not embed a token in origin (persist-credentials: false).
+          GITHUB_TOKEN: ${{ github.token }}
+        run: pnpm test
