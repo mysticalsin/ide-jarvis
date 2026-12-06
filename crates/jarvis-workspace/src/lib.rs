@@ -5,8 +5,11 @@
 //! and a branch per card. Git is invoked through `std::process::Command`.
 //! `AppleVzProvider` is the local-Mac Linux guest stub. It does not link
 //! Virtualization.framework and does not append board events.
+//! `ContainerProvider` is the container supervisor: OCI `runc`, or gVisor
+//! `runsc` when the spec asks for it. It is not the microVM provider.
 
 mod apple_vz;
+mod container;
 mod git;
 mod worktree;
 
@@ -16,6 +19,14 @@ pub use apple_vz::{
     GoldenSnapshotHook, GoldenSnapshotRequest, GoldenSnapshotRestore, MockGoldenSnapshot,
     SnapshotReadinessTarget, APPLE_VZ_PROVIDER, GOLDEN_SNAPSHOT_READY_TARGET_MS, GUEST_OS_LINUX,
     MOCK_LABEL,
+};
+pub use container::{
+    blocked_reason, budgets_exceeded, classify_egress, container_plan, docker_network_create_args,
+    docker_run_args, AllowedEndpoint, BudgetKind, CardDisposition, CardManifest, ContainerPlan,
+    ContainerProvider, ContainerRuntime, ContainerSpec, ContainerState, ContainerSupervisor,
+    ContainerWorkspace, EgressClass, EgressEnforcement, EgressPolicy, EngineMode, Fidelity,
+    MapSecretSource, Reaped, RecordedEgress, ResourceBudget, ResourceUsage, SecretSource,
+    UsageOutcome, CONTAINER_PROVIDER_KIND, DEFAULT_RETENTION_MS,
 };
 pub use worktree::WorktreeProvider;
 

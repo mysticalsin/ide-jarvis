@@ -1,0 +1,23 @@
+E4 container workspace provider gate
+Date: 2026-12-06
+Branch: jarvis/stage2-workspace-gvisor
+
+cargo fmt --check
+exit 0
+
+cargo clippy --all-targets -- -D warnings
+exit 0
+
+cargo test
+exit 0
+37 suites, 85 passed, 0 failed
+
+scripts/check-no-t3-branding.sh
+exit 0
+No upstream editor branding in distributed surfaces.
+
+crates/jarvis-workspace container_provider tests: 6 passed
+crates/jarvis-workspace worktree acceptance tests: 4 passed
+
+This file records those command exits. It is not a cross-family review verdict.
+Docker and runsc were not executed in this run.
