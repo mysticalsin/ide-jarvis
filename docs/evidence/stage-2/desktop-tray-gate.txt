@@ -1,0 +1,33 @@
+Desktop tray menu stub gate
+Date: 2026-12-06
+Branch: jarvis/stage2-desktop-tray
+Base: jarvis/stage-1 at e8267b4c208641189857d2df228a3a86ec1f5630
+
+cargo fmt --check
+exit 0
+
+cargo clippy --all-targets -- -D warnings
+exit 0
+
+cargo test
+exit 0
+339 passed, 0 failed, 0 ignored
+85 test-result lines. 54 of those binaries contained at least one test. The other lines are empty binaries and doc-tests.
+
+jarvis-desktop lib tests: 6 passed, 0 failed
+(show/hide/quit titles each contain MOCK; dispatch maps those ids; an unknown id has no effect; install status says the tray icon was not installed; events_appended stays false; the live menu object is requested only when the value is exactly 1)
+
+scripts/check-no-t3-branding.sh
+exit 0
+No upstream editor branding in distributed surfaces.
+
+pnpm typecheck (apps/web)
+exit 0
+
+pnpm test (apps/web)
+exit 0
+
+This file records those command exits. It is not a cross-family review verdict.
+The system tray icon was not installed. JARVIS_TRAY_LIVE was not set, so the Tauri menu object was not built in a running shell.
+Clippy and cargo test need the GTK and WebKit development headers (gdk-3.0 and webkit2gtk-4.1). The exits above are from the run after those headers were present.
+US-011, US-014, and US-023 were not modified. prd.json was not modified.
