@@ -1,5 +1,11 @@
 # Known issues
 
+## US-023 Stage 1 gate run
+
+The gate wants a screen capture and event log of Claude Code and Codex on two cards in separate worktrees, a permission prompt answered from the board, gates, a cross-family review, and an owner-approved merge.
+
+On 2026-12-06 `claude` and `codex` are not on `PATH`. `POST /v1/cards/{id}/start` returns 424 `claude code not available: not installed` and `codex not available: not installed` (`docs/evidence/stage-1/start-probe.txt`). No screen recording and no slice event log were produced. US-011 and US-014 are the same blocker. Composer verified `cc33b39` and returned `VERDICT: FAIL` because the screen capture, the slice event log, and the `jarvisctl board` replay are absent.
+
 ## US-014 real Claude Code permission prompt
 
 Needs-you cards on `jarvis/US-014-answer-needs-you` (`8ea67c3`) show the request and Approve, Deny, and Reply. Approve writes to the live terminal and sends `session.answer` through the sidecar, which emits `agent_resumed` and returns the card to its previous lane. An exited agent shows `agent no longer running` and stores no event.

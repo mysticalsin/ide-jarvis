@@ -119,6 +119,34 @@ pub(crate) fn append_assigned(mut event: Envelope) -> Result<bool, String> {
     Ok(accepted)
 }
 
+/// Board JSON for `project_id`, the same document `GET /v1/projects/{id}/board` returns.
+pub(crate) fn board_document(project_id: &str) -> Result<serde_json::Value, String> {
+    let app = APP
+        .get()
+        .ok_or_else(|| "data directory was not initialized".to_owned())?;
+    let guard = app.lock();
+    let document = project_board(project_id, guard.boards.get(project_id), &guard.store);
+    serde_json::to_value(&document).map_err(|err| err.to_string())
+}
+
+/// Organisation ids present on events for `project_id`.
+pub(crate) fn project_orgs(project_id: &str) -> Result<BTreeSet<String>, String> {
+    let app = APP
+        .get()
+        .ok_or_else(|| "data directory was not initialized".to_owned())?;
+    let guard = app.lock();
+    let mut orgs = BTreeSet::new();
+    for card_id in guard.store.card_ids().map_err(|err| err.to_string())? {
+        let events = guard.store.read(&card_id).map_err(|err| err.to_string())?;
+        for event in events {
+            if event.corr.project_id == project_id {
+                orgs.insert(event.corr.org_id);
+            }
+        }
+    }
+    Ok(orgs)
+}
+
 /// Directory passed to [`init`]. Worktrees live under it.
 pub(crate) fn data_dir() -> Result<PathBuf, String> {
     let app = APP

@@ -3,6 +3,10 @@
 export {};
 
 declare global {
+  interface ImportMetaEnv {
+    readonly VITE_JARVIS_UNIVERSE?: string;
+  }
+
   interface Performance {
     memory?: {
       usedJSHeapSize: number;

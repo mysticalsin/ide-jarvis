@@ -1,0 +1,12 @@
+Measured 2026-12-06 on this machine. `claude` and `codex` are not on PATH.
+
+GET /v1/health
+{"status":"ok","version":"0.1.0"}
+
+POST /v1/cards/claude-card/start agent_id=claude-code
+424 {"error":"claude code not available: not installed"}
+
+POST /v1/cards/codex-card/start agent_id=codex
+424 {"error":"codex not available: not installed"}
+
+The cards were in Ready. No worktree edit, permission prompt, or review happened.
