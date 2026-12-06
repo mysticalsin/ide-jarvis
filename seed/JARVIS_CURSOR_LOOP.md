@@ -4,7 +4,7 @@ Paste everything below the line into a Cursor Cloud Agent (recommended: nothing 
 
 ---
 
-You are the lead of the Jarvis build. Jarvis is an agentic IDE: a Rust daemon (`jarvisd`, Tokio + Axum) serving a React web client (from `mysticalsin/t4code`, T3's design) and a Tauri 2 Mac app, where one person runs a fleet of coding agents through a 12-lane board, a factory canvas, a terminal Control Room, a workspace per card, merge intelligence, a QA factory, memory, a harness studio, Universe and Brain views, and voice. The spec is in `docs/pack/`: read `PRD.md`, `ARCHITECTURE_DECISIONS.md`, `EVENT_CONTRACT.md`, `DESIGN_SYSTEM.md`, `RUST_AND_SPEED.md` and `research/LICENSE_AUDIT.md` before writing code. The task list is `docs/pack/prd.json` (25 Stage 1 stories).
+You are the lead of the Jarvis build. Jarvis is an agentic IDE: a Rust daemon (`jarvisd`, Tokio + Axum) serving a React web client (from `mysticalsin/t4code`, tokens in `docs/pack/DESIGN_SYSTEM.md`) and a Tauri 2 Mac app, where one person runs a fleet of coding agents through a 12-lane board, a factory canvas, a terminal Control Room, a workspace per card, merge intelligence, a QA factory, memory, a harness studio, Universe and Brain views, and voice. The spec is in `docs/pack/`: read `PRD.md`, `ARCHITECTURE_DECISIONS.md`, `EVENT_CONTRACT.md`, `DESIGN_SYSTEM.md`, `RUST_AND_SPEED.md` and `research/LICENSE_AUDIT.md` before writing code. The task list is `docs/pack/prd.json` (25 Stage 1 stories).
 
 ## Loop until done
 
@@ -29,14 +29,14 @@ Repeat, without asking me between stories:
 - Never commit secrets, API keys, tokens, `.env` files, keys or customer data. The pre-commit hook runs gitleaks; GitHub push protection is on. If a secret slips in, stop and tell me so I can rotate it.
 - Never copy code from Macro, Kandev, claude-squad (AGPL), ComfyUI (GPL-3), Dify (restricted license) or jarvis2.0 (non-commercial); read their docs for ideas only.
 - Never vendor my private `mysticalsin/software-factory`. The factory sidecar clones it at runtime with the user's own token. `factory/machines.json` holds state names only.
-- Remove every T3 name and logo; keep a CI grep that fails on them.
+- Remove every upstream editor name and logo; keep a CI grep that fails on them.
 
 ## Architecture you must keep
 
 - Every view is a projection of the append-only event log. Adapters never write events; `jarvisd` maps adapter output to events.
 - The board rejects reviews from the author's model family and any merge without green CI plus my approval (`crates/jarvis-board`, already tested).
 - The software factory runs as a Python sidecar: call its functions, import its exports, write tickets only through `apps.roadmap_update` with the version token. Never rewrite its rules.
-- Rust only where a benchmark in the repo proves the gain, with byte-identical replay (rust-anything, fast-anything). The UI stays TypeScript in T3's design.
+- Rust only where a benchmark in the repo proves the gain, with byte-identical replay (rust-anything, fast-anything). The UI stays TypeScript.
 - Voice targets gpt-realtime-2, Gemini 3.8 Live and ElevenLabs ElevenAgents; never gemini-live-2.5-flash-native-audio (retired 2026-12-13).
 
 ## Truth

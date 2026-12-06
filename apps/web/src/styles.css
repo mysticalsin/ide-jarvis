@@ -1,12 +1,96 @@
+/*
+ * DESIGN_SYSTEM.md tokens. Dark is the default.
+ * Roles land on --app-theme-* (theme-layer pattern). Public names, Universe
+ * aliases, and Brain aliases reference those roles.
+ */
 :root {
   color-scheme: dark;
-  --bg: #050508;
-  --panel: #0b0d12;
-  --line: #1c222c;
-  --ink: #e6ebf0;
-  --muted: #9aa6b2;
-  --accent: #4ca8e8;
-  font-family: system-ui, -apple-system, sans-serif;
+  --app-theme-bg: #050508;
+  --app-theme-panel: #0b0d12;
+  --app-theme-panel-2: #11141b;
+  --app-theme-line: #1c222c;
+  --app-theme-ink: #e6ebf0;
+  --app-theme-muted: #9aa6b2;
+  --app-theme-accent: #4ca8e8;
+  --app-theme-accent-hot: #6ec4ff;
+  --app-theme-pass: #6dcea0;
+  --app-theme-fail: #ffb4ab;
+  --app-theme-wait: #e6c07a;
+  --app-theme-star: #ffffff;
+
+  --bg: var(--app-theme-bg);
+  --panel: var(--app-theme-panel);
+  --panel-2: var(--app-theme-panel-2);
+  --line: var(--app-theme-line);
+  --ink: var(--app-theme-ink);
+  --muted: var(--app-theme-muted);
+  --accent: var(--app-theme-accent);
+  --accent-hot: var(--app-theme-accent-hot);
+  --pass: var(--app-theme-pass);
+  --fail: var(--app-theme-fail);
+  --wait: var(--app-theme-wait);
+  --star: var(--app-theme-star);
+
+  --background: var(--bg);
+  --foreground: var(--ink);
+  --card: var(--panel);
+  --popover: var(--panel-2);
+  --primary: var(--accent);
+  --border: var(--line);
+  --success: var(--pass);
+  --warning: var(--wait);
+  --destructive: var(--fail);
+
+  --radius: 2px;
+  --radius-control: 6px;
+  --prose: 65ch;
+  --sans: system-ui, -apple-system, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --motion-card: 180ms;
+  --motion-fold: 900ms;
+
+  --universe-canvas: var(--bg);
+  --universe-star: var(--star);
+  --universe-filament: var(--line);
+  --universe-comet-read: var(--accent);
+  --universe-comet-write: var(--star);
+  --universe-needs-you: var(--wait);
+  --universe-gate-fail: var(--fail);
+  --universe-overlap: var(--accent-hot);
+
+  --brain-lobe: var(--panel-2);
+  --brain-neuron: var(--star);
+  --brain-lesson: var(--accent-hot);
+  --brain-lesson-dim: var(--muted);
+  --brain-synapse: var(--line);
+  --brain-spark: var(--accent-hot);
+  --brain-fold: var(--motion-fold);
+
+  font-family: var(--sans);
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+  --app-theme-bg: #f4f6f8;
+  --app-theme-panel: #fbfcfd;
+  --app-theme-panel-2: #eef2f5;
+  --app-theme-line: #d5dde3;
+  --app-theme-ink: #16202b;
+  --app-theme-muted: #4e5b68;
+  --app-theme-accent: #1f5fa8;
+  --app-theme-accent-hot: #2f7fd0;
+  --app-theme-pass: #1d7a4c;
+  --app-theme-fail: #9d221c;
+  --app-theme-wait: #8a5a00;
+  /* A separate light star is n/a in DESIGN_SYSTEM.md. The highlight follows ink. */
+  --app-theme-star: var(--ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-card: 0ms;
+    --motion-fold: 0ms;
+  }
 }
 
 * {
@@ -63,7 +147,7 @@ a {
   flex: 0 0 220px;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 2px;
+  border-radius: var(--radius);
 }
 
 .lane h2 {
@@ -76,7 +160,7 @@ a {
 }
 
 .lane-needs {
-  border-color: #e6c07a;
+  border-color: var(--wait);
 }
 
 .card {
@@ -101,7 +185,7 @@ a {
   padding: 10px;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 2px;
+  border-radius: var(--radius);
 }
 
 .audit h2 {
@@ -113,26 +197,28 @@ a {
   display: flex;
   gap: 12px;
   margin: 0;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: 12px;
 }
 
-.board-bar button {
+.board-bar button,
+.card button,
+.inspector button {
   font: inherit;
   font-size: 13px;
   color: var(--ink);
-  background: #11141b;
+  background: var(--panel-2);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   padding: 4px 8px;
 }
 
 .inspector {
   margin-top: 12px;
   padding: 10px;
-  background: var(--panel);
+  background: var(--panel-2);
   border: 1px solid var(--line);
-  border-radius: 2px;
+  border-radius: var(--radius);
 }
 
 .inspector header,
@@ -157,9 +243,9 @@ a {
   padding: 10px;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 2px;
+  border-radius: var(--radius);
   color: var(--ink);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: 12px;
   white-space: pre;
   overflow-x: auto;
@@ -204,7 +290,7 @@ h1 {
 
 .home {
   border-bottom: 0;
-  max-width: 68ch;
+  max-width: var(--prose);
 }
 
 .home ul {
@@ -217,7 +303,6 @@ h1 {
 
 .card button {
   margin-top: 8px;
-  font: inherit;
 }
 
 .card button:disabled {
