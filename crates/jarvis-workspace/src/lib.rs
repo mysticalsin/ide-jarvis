@@ -13,6 +13,7 @@
 mod apple_vz;
 mod container;
 mod git;
+mod secrets_ui;
 mod worktree;
 
 pub use apple_vz::{
@@ -30,6 +31,10 @@ pub use container::{
     EgressEnforcement, EgressPolicy, EngineMode, Fidelity, FileSecretSource, GrantSecretSource,
     MapSecretSource, Reaped, RecordedEgress, ResourceBudget, ResourceUsage, SecretSource,
     UsageOutcome, CONTAINER_PROVIDER_KIND, DEFAULT_RETENTION_MS,
+};
+pub use secrets_ui::{
+    injection_preview, provider_catalog, workspace_secrets_document, InjectionPreview,
+    ProviderSecretStub, SecretSlot, WorkspaceSecretsDocument, SECRETS_STUB_NOTE,
 };
 pub use worktree::WorktreeProvider;
 

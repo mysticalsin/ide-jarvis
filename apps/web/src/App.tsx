@@ -8,6 +8,7 @@ import { lineCountFromLocation } from "./document";
 import { FactoryPage } from "./factory/FactoryPage";
 import { LessonStudio } from "./lessons/LessonStudio";
 import { RegistryPage } from "./registry/RegistryPage";
+import { SecretsPage } from "./secrets/SecretsPage";
 import { SettingsPage } from "./settings/SettingsPage";
 import { HarnessStudio } from "./studio/HarnessStudio";
 import { universePrepHref } from "./universe/flags";
@@ -26,6 +27,7 @@ type EditorRoute =
   | "board"
   | "factory"
   | "registry"
+  | "secrets"
   | "studio"
   | "lessons"
   | "settings"
@@ -49,6 +51,7 @@ function editorFromLocation(pathname: string, hash: string): EditorRoute {
   if (path.endsWith("/studio")) return "studio";
   if (path.endsWith("/audit")) return "audit";
   if (path.endsWith("/settings")) return "settings";
+  if (path.endsWith("/workspace/secrets")) return "secrets";
   if (path.endsWith("/codemirror")) return "codemirror";
   if (path.endsWith("/monaco")) return "monaco";
   if (path.endsWith("/universe")) return "universe";
@@ -73,6 +76,9 @@ function Home({ prepHref }: { prepHref: string | null }) {
           </li>
           <li>
             <a href="/registry">Runtime registry</a>
+          </li>
+          <li>
+            <a href="/workspace/secrets">Provider secrets</a>
           </li>
           <li>
             <a href="/control-room">Control Room</a>
@@ -135,6 +141,10 @@ export function App() {
 
   if (route === "registry") {
     return <RegistryPage />;
+  }
+
+  if (route === "secrets") {
+    return <SecretsPage />;
   }
 
   if (route === "control-room") {

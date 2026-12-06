@@ -10,6 +10,7 @@ const WORK = [
   { id: "lessons", href: "/lessons", label: "Lessons" },
   { id: "audit", href: "/audit", label: "RBAC audit" },
   { id: "settings", href: "/settings", label: "Project settings" },
+  { id: "secrets", href: "/workspace/secrets", label: "Provider secrets" },
 ] as const;
 
 const EDITORS = [

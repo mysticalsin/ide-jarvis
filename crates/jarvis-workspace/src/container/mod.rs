@@ -21,7 +21,7 @@ pub use secrets::{
     redact_secret_values, FileSecretSource, GrantSecretSource, MapSecretSource, SecretSource,
 };
 
-pub(crate) use secrets::{encode_env_file, resolve_secrets};
+pub(crate) use secrets::{encode_env_file, resolve_secrets, validate_secret_name};
 
 use serde::{Deserialize, Serialize};
 use std::path::Path;
