@@ -1815,6 +1815,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "jarvis-voice"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "jarvis-workspace"
 version = "0.1.0"
 dependencies = [
