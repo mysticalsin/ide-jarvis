@@ -248,8 +248,8 @@
         "Verify in the browser: idea \u2192 spec \u2192 Ready \u2192 start Claude Code, all from the board"
       ],
       "priority": 17,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified by Composer (composer-2.5) at d871be19d06012ca79a62b64b2b810215fd86ed8"
     },
     {
       "id": "US-018",

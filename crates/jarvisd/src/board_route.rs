@@ -17,9 +17,9 @@ use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::Json;
 use jarvis_board::{Board, Card, Estimator, Lane, LaneVisit, Rejection};
-use jarvis_events::{Envelope, ModelFamily, TaskSize};
+use jarvis_events::{Correlation, Envelope, EventKind, ModelFamily, TaskSize};
 use jarvis_store::{EventStore, StoreError};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 static APP: OnceLock<Arc<App>> = OnceLock::new();
 
@@ -47,6 +47,7 @@ pub fn router() -> axum::Router {
     axum::Router::new()
         .route("/v1/projects/{id}/board", get(get_board))
         .route("/v1/projects/{id}/import", post(import_log))
+        .route("/v1/projects/{id}/commands", post(post_command))
         .with_state(app_state())
 }
 
@@ -218,6 +219,132 @@ fn load_boards(store: &EventStore) -> Result<BTreeMap<String, Board>, StoreError
         }
     }
     Ok(boards)
+}
+
+#[derive(Deserialize)]
+struct CommandBody {
+    action: String,
+    org_id: String,
+    #[serde(default)]
+    card_id: Option<String>,
+    #[serde(default)]
+    title: Option<String>,
+    #[serde(default)]
+    spec_ref: Option<String>,
+    #[serde(default)]
+    size: Option<String>,
+    #[serde(default)]
+    repo_path: Option<String>,
+    #[serde(default)]
+    reason: Option<String>,
+}
+
+async fn post_command(
+    State(app): State<Arc<App>>,
+    Path(project_id): Path<String>,
+    Json(body): Json<CommandBody>,
+) -> axum::response::Response {
+    if body.action == "spec" {
+        let spec_ref = body.spec_ref.as_deref().unwrap_or("");
+        let repo = body.repo_path.as_deref().unwrap_or("");
+        if spec_on_disk(repo, spec_ref).is_err() {
+            return error_response(StatusCode::BAD_REQUEST, "spec file not found");
+        }
+    }
+
+    let mut guard = app.lock();
+    let card_id = match body.action.as_str() {
+        "idea" => body
+            .card_id
+            .clone()
+            .filter(|id| !id.is_empty())
+            .unwrap_or_else(|| format!("idea-{}", now_ms())),
+        _ => match body.card_id.clone().filter(|id| !id.is_empty()) {
+            Some(id) => id,
+            None => return error_response(StatusCode::BAD_REQUEST, "missing card_id"),
+        },
+    };
+    let seq = match guard.store.read(&card_id) {
+        Ok(events) => events
+            .last()
+            .map(|event| event.seq.saturating_add(1))
+            .unwrap_or(1),
+        Err(err) => return error_response(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
+    };
+    let kind = match command_kind(&body) {
+        Ok(kind) => kind,
+        Err(message) => return error_response(StatusCode::BAD_REQUEST, message),
+    };
+    let event = Envelope {
+        id: format!("user-{card_id}-{seq}"),
+        seq,
+        ts_ms: now_ms(),
+        corr: Correlation {
+            org_id: body.org_id,
+            project_id: project_id.clone(),
+            card_id: card_id.clone(),
+            ..Correlation::default()
+        },
+        kind,
+    };
+    let board = guard.boards.entry(project_id).or_default();
+    if let Err(rejection) = board.apply(&event) {
+        board.rejected.push((event.id.clone(), rejection.clone()));
+        return error_response(StatusCode::CONFLICT, format!("{rejection:?}"));
+    }
+    if let Err(err) = guard.store.append(&event) {
+        return error_response(store_status(&err), err.to_string());
+    }
+    if let Ok(frame) = serde_json::to_string(&event) {
+        crate::events::publish(&frame);
+    }
+    json_response(
+        StatusCode::CREATED,
+        &serde_json::json!({"id": event.id, "card_id": card_id}),
+    )
+}
+
+fn command_kind(body: &CommandBody) -> Result<EventKind, String> {
+    match body.action.as_str() {
+        "idea" => {
+            let title = body.title.clone().filter(|title| !title.trim().is_empty());
+            let Some(title) = title else {
+                return Err("missing title".to_owned());
+            };
+            Ok(EventKind::IdeaCaptured { title })
+        }
+        "drop" => Ok(EventKind::Dropped {
+            reason: body.reason.clone().unwrap_or_else(|| "dropped".to_owned()),
+        }),
+        "ready" => Ok(EventKind::TaskReady),
+        "spec" => {
+            let spec_ref = body.spec_ref.clone().unwrap_or_default();
+            let size = match body.size.as_deref() {
+                Some("s" | "S") => TaskSize::S,
+                Some("m" | "M") => TaskSize::M,
+                Some("l" | "L") => TaskSize::L,
+                _ => return Err("size must be S, M, or L".to_owned()),
+            };
+            Ok(EventKind::SpecApproved { spec_ref, size })
+        }
+        _ => Err("unknown command".to_owned()),
+    }
+}
+
+fn spec_on_disk(repo: &str, spec_ref: &str) -> Result<(), ()> {
+    if repo.is_empty()
+        || spec_ref.is_empty()
+        || spec_ref.contains("..")
+        || spec_ref.starts_with('/')
+        || !(spec_ref.starts_with("openspec/changes/") || spec_ref.starts_with("specs/"))
+    {
+        return Err(());
+    }
+    if std::path::Path::new(repo).join(spec_ref).is_file() {
+        Ok(())
+    } else {
+        Err(())
+    }
 }
 
 async fn get_board(
