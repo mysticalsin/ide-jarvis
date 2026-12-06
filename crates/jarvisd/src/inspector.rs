@@ -330,12 +330,12 @@ fn latest_decision(hunk_id: &str, events: &[Envelope]) -> Option<DecisionBody> {
     })
 }
 
-enum LookupFail {
+pub(crate) enum LookupFail {
     Unavailable(String),
     Ambiguous(String),
 }
 
-fn workspace_for(card_id: &str) -> Result<Option<Workspace>, LookupFail> {
+pub(crate) fn workspace_for(card_id: &str) -> Result<Option<Workspace>, LookupFail> {
     let data = board_route::data_dir().map_err(LookupFail::Unavailable)?;
     let provider = WorktreeProvider::new(data);
     match provider.unique_for_card(card_id) {
@@ -347,7 +347,7 @@ fn workspace_for(card_id: &str) -> Result<Option<Workspace>, LookupFail> {
     }
 }
 
-fn lookup_error(fail: LookupFail) -> Response {
+pub(crate) fn lookup_error(fail: LookupFail) -> Response {
     match fail {
         LookupFail::Ambiguous(message) => error(StatusCode::CONFLICT, message),
         LookupFail::Unavailable(message) => error(StatusCode::INTERNAL_SERVER_ERROR, message),

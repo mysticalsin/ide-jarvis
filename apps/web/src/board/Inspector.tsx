@@ -3,6 +3,7 @@ import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { HunkReview } from "./HunkReview";
 import { SignalRow } from "./MergeIntel";
+import { PrReview } from "./PrReview";
 import type { MergeIntel } from "./types";
 
 interface InspectorEvent {
@@ -19,7 +20,7 @@ interface InspectorBody {
   events: InspectorEvent[];
 }
 
-type Tab = "terminal" | "diff" | "timeline";
+type Tab = "terminal" | "diff" | "timeline" | "pr";
 
 export function Inspector({
   cardId,
@@ -87,9 +88,9 @@ export function Inspector({
       </header>
       {intel ? <SignalRow cardId={cardId} intel={intel} scope="panel" /> : null}
       <div className="tabs" role="tablist">
-        {(["terminal", "diff", "timeline"] as const).map((name) => (
+        {(["terminal", "diff", "timeline", "pr"] as const).map((name) => (
           <button key={name} type="button" data-tab={name} aria-pressed={tab === name} onClick={() => setTab(name)}>
-            {name === "terminal" ? "Terminal" : name === "diff" ? "Diff" : "Timeline"}
+            {tabLabel(name)}
           </button>
         ))}
       </div>
@@ -121,6 +122,8 @@ export function Inspector({
             ) : (
               <EmptyState kicker="No diff" kind="diff" detail="no workspace yet" />
             )
+          ) : tab === "pr" ? (
+            <PrReview cardId={cardId} project={project} />
           ) : (body.events.length ?? 0) === 0 ? (
             <EmptyState kicker="No events" kind="timeline" detail="no events yet" />
           ) : (
@@ -145,6 +148,13 @@ function EmptyState({ kicker, kind, detail }: { kicker: string; kind: string; de
       <p data-empty={kind}>{detail}</p>
     </div>
   );
+}
+
+function tabLabel(name: "terminal" | "diff" | "timeline" | "pr"): string {
+  if (name === "terminal") return "Terminal";
+  if (name === "diff") return "Diff";
+  if (name === "timeline") return "Timeline";
+  return "PR";
 }
 
 function LiveTerminal({

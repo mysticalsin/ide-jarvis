@@ -779,6 +779,71 @@ button:disabled {
   padding-left: 1.2rem;
 }
 
+.pr-review {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 10px 0;
+  min-height: 0;
+}
+
+.pr-mock {
+  align-self: flex-start;
+  margin: 0;
+  padding: 0 6px;
+  border: 1px solid var(--wait);
+  color: var(--wait);
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.04em;
+}
+
+.pr-review a,
+.pr-file header,
+.pr-hunk,
+.pr-hunk-header {
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+}
+
+.pr-file {
+  margin: 0;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--pane-radius);
+}
+
+.pr-file header,
+.pr-hunk-header {
+  padding: 4px 8px;
+  background: var(--bg);
+  color: var(--muted);
+}
+
+.pr-hunk {
+  margin: 0;
+  line-height: 1.45;
+  white-space: pre;
+}
+
+.pr-line-add {
+  color: var(--pass);
+}
+
+.pr-line-del {
+  color: var(--fail);
+}
+
+.pr-line-context {
+  color: var(--ink);
+}
+
+.pr-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .shell {
   display: flex;
   flex: 1;

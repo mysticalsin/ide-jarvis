@@ -3,10 +3,10 @@
 //! The daemon is the real `jarvisd` binary. The SQLite log is a temp directory
 //! passed as `JARVIS_DATA_DIR`. Daemons are killed when the test ends.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::io::Read;
-use std::net::TcpListener;
+use std::net::{Ipv4Addr, SocketAddr, TcpListener};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -263,7 +263,23 @@ struct Daemon {
 }
 
 impl Daemon {
+    /// Start `jarvisd` on a port this process owns.
+    ///
+    /// The port is chosen by binding `0` and then releasing it. Another test
+    /// can bind that port before this child does. `wait_ready` would then talk
+    /// to the other daemon, whose log is not `JARVIS_DATA_DIR`, and a 201
+    /// would leave this directory empty.
     fn spawn() -> Self {
+        for _ in 0..40 {
+            let mut daemon = Self::start();
+            if daemon.wait_until_this_process_listens() {
+                return daemon;
+            }
+        }
+        panic!("jarvisd did not bind a port owned by the spawned process");
+    }
+
+    fn start() -> Self {
         static N: AtomicU64 = AtomicU64::new(0);
         let n = N.fetch_add(1, Ordering::Relaxed);
         let nanos = SystemTime::now()
@@ -299,6 +315,53 @@ impl Daemon {
             data_dir,
             port,
         }
+    }
+
+    fn wait_until_this_process_listens(&mut self) -> bool {
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(3) {
+            if self.exited() {
+                return false;
+            }
+            let connected = std::net::TcpStream::connect_timeout(
+                &SocketAddr::from((Ipv4Addr::LOCALHOST, self.port)),
+                Duration::from_millis(50),
+            )
+            .is_ok();
+            if connected && self.owns_listen_port() {
+                return true;
+            }
+            if connected && start.elapsed() > Duration::from_millis(400) {
+                return false;
+            }
+            thread::sleep(Duration::from_millis(15));
+        }
+        false
+    }
+
+    /// `true` when this child's listen socket is `127.0.0.1:{port}`.
+    ///
+    /// Without `/proc/net/tcp` the check cannot tell processes apart, so a
+    /// successful connect is accepted.
+    fn owns_listen_port(&self) -> bool {
+        let Some(pid) = self.child.as_ref().map(Child::id) else {
+            return false;
+        };
+        let Ok(table) = fs::read_to_string("/proc/net/tcp") else {
+            return true;
+        };
+        let inodes = socket_inodes(pid);
+        let want = format!("127.0.0.1:{}", self.port);
+        for line in table.lines().skip(1) {
+            let fields: Vec<&str> = line.split_whitespace().collect();
+            if fields.len() < 10 || fields[3] != "0A" || !inodes.contains(fields[9]) {
+                continue;
+            }
+            if decode_v4(fields[1]).as_deref() == Some(want.as_str()) {
+                return true;
+            }
+        }
+        false
     }
 
     async fn wait_ready(&mut self) {
@@ -388,6 +451,37 @@ fn pipe_to_string(mut pipe: impl Read + Send + 'static) -> JoinHandle<String> {
         let _ = pipe.read_to_string(&mut buf);
         buf
     })
+}
+
+fn socket_inodes(pid: u32) -> BTreeSet<String> {
+    let mut inodes = BTreeSet::new();
+    let Ok(entries) = fs::read_dir(format!("/proc/{pid}/fd")) else {
+        return inodes;
+    };
+    for entry in entries.flatten() {
+        let Ok(target) = fs::read_link(entry.path()) else {
+            continue;
+        };
+        let text = target.to_string_lossy();
+        if let Some(inode) = text
+            .strip_prefix("socket:[")
+            .and_then(|rest| rest.strip_suffix(']'))
+        {
+            inodes.insert(inode.to_owned());
+        }
+    }
+    inodes
+}
+
+fn decode_v4(local: &str) -> Option<String> {
+    let (ip_hex, port_hex) = local.split_once(':')?;
+    let ip = u32::from_str_radix(ip_hex, 16).ok()?;
+    let octets = ip.to_le_bytes();
+    let port = u16::from_str_radix(port_hex, 16).ok()?;
+    Some(format!(
+        "{}.{}.{}.{}:{port}",
+        octets[0], octets[1], octets[2], octets[3]
+    ))
 }
 
 fn log_path(daemon: &Daemon) -> PathBuf {

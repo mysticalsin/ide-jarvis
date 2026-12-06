@@ -377,6 +377,21 @@
       "priority": 26,
       "passes": true,
       "notes": "verified by Composer (composer-2.5) at 49e4732a7d448d5a4f49f13b133429535cdb3b17. Scaffold only: manifest types, approval stub, runtime registry UI."
+    },
+    {
+      "id": "US-026",
+      "title": "Scaffold a read-only diff review pane for card pull requests",
+      "description": "As a fleet operator I want a read-only diff of a card's pull request so that I can review the change without accepting, rejecting, or commenting yet. The pane uses the local git diff against the card's base commit. Review actions are a MOCK scaffold and do not write events.",
+      "acceptanceCriteria": [
+        "Given a card pull request and worktree, When the review is read, Then it lists the git diff and writes no events",
+        "Given a card with no workspace, When the PR review is opened, Then it shows \"no workspace yet\"",
+        "Given a workspace and no pull request, When the PR review is opened, Then it shows \"no pull request\" and does not invent a url",
+        "Review actions are labeled MOCK, stay disabled, and do not post events",
+        "Quality gate passes and scripts/check-no-t3-branding.sh passes"
+      ],
+      "priority": 27,
+      "passes": false,
+      "notes": "Scaffold implemented. passes stays false: no different-model-family verifier has read the head commit. This note is not a PASS."
     }
   ]
 }

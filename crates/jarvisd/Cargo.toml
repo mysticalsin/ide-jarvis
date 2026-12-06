@@ -50,6 +50,7 @@ jarvis-events = { path = "../jarvis-events" }
 jarvis-board = { path = "../jarvis-board" }
 jarvis-store = { path = "../jarvis-store" }
 jarvis-gateway = { path = "../jarvis-gateway" }
+jarvis-workspace = { path = "../jarvis-workspace" }
 jarvis-memory = { path = "../jarvis-memory" }
 jarvis-secrets = { path = "../jarvis-secrets" }
 serde_json.workspace = true

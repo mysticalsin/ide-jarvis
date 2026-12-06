@@ -13,6 +13,7 @@
 mod apple_vz;
 mod container;
 mod git;
+mod review_diff;
 mod worktree;
 
 pub use apple_vz::{
@@ -30,6 +31,9 @@ pub use container::{
     EgressEnforcement, EgressPolicy, EngineMode, Fidelity, FileSecretSource, GrantSecretSource,
     MapSecretSource, Reaped, RecordedEgress, ResourceBudget, ResourceUsage, SecretSource,
     UsageOutcome, CONTAINER_PROVIDER_KIND, DEFAULT_RETENTION_MS,
+};
+pub use review_diff::{
+    diff_against_base, DiffFile, DiffHunk, DiffLine, DiffLineKind, DiffStatus, ReviewDiff,
 };
 pub use worktree::WorktreeProvider;
 
