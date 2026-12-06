@@ -6,6 +6,9 @@
 
 pub mod factory;
 
+#[cfg(test)]
+mod acceptance;
+
 use jarvis_events::{Envelope, EventKind, ModelFamily, TaskSize};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap};
