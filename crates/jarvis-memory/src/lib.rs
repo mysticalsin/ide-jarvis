@@ -16,18 +16,23 @@
 #![forbid(unsafe_code)]
 
 mod fold;
+mod log;
 mod model;
 mod port;
 mod rank;
 mod stub;
 
 pub use fold::{BrainFold, Lobe, Neuron, NeuronKind, Spark, Synapse, SynapseKind};
+pub use log::{fold as fold_lesson_log, FoldedLesson};
 pub use model::{
-    Bank, BankScope, Caller, EffectWindow, LearnedSummary, Lesson, LessonDraft, LessonQuery,
-    LessonScope, LessonStatus, Memory, MemoryError, MemoryKind, NewMemory, PersistenceKind, Recall,
-    RecallQuery, Reflection, DEFAULT_LESSON_LIMIT, DEFAULT_RECALL_LIMIT,
+    Bank, BankScope, Caller, EffectMetric, EffectPhase, EffectSample, EffectWindow, LearnedSummary,
+    Lesson, LessonDraft, LessonLogEntry, LessonLogKind, LessonQuery, LessonScope, LessonStatus,
+    Memory, MemoryError, MemoryKind, NewMemory, PersistenceKind, Recall, RecallQuery, Reflection,
+    DEFAULT_LESSON_LIMIT, DEFAULT_RECALL_LIMIT, EFFECT_STUB_LABEL,
 };
-pub use port::{BrainFoldSource, LearnedMemory, LessonRegister, MemoryAdmin, MemoryBanks};
+pub use port::{
+    BrainFoldSource, LearnedMemory, LessonEffects, LessonRegister, MemoryAdmin, MemoryBanks,
+};
 pub use stub::{StubStore, STUB_FILE};
 
 pub type Result<T> = std::result::Result<T, MemoryError>;

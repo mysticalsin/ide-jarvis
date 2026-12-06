@@ -2,7 +2,9 @@
 //!
 //! Rows survive a closed connection. Recall ranks by ASCII token overlap with
 //! the stored text. It is not an embedding search, and reflect returns that
-//! stored text unchanged. Nothing in this file writes an event or dials a service.
+//! stored text unchanged. Nothing in this file writes a board event or dials a
+//! service. Lesson changes append a line to `lesson_log`; that table is never
+//! updated or deleted. The `lessons` row is the projection of that log.
 
 use std::path::Path;
 use std::time::Duration;
@@ -10,13 +12,16 @@ use std::time::Duration;
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 
 use crate::fold::{self, BrainFold, StoredRecall};
+use crate::log::{self, FoldedLesson};
 use crate::model::{
-    bank_id, require_id, require_text, valid_date, valid_id, Bank, BankScope, Caller, EffectWindow,
-    LearnedSummary, Lesson, LessonDraft, LessonQuery, LessonScope, LessonStatus, Memory,
-    MemoryError, MemoryKind, NewMemory, PersistenceKind, Recall, RecallQuery, Reflection,
-    DEFAULT_RECALL_LIMIT,
+    bank_id, require_id, require_text, valid_date, valid_id, Bank, BankScope, Caller, EffectMetric,
+    EffectPhase, EffectSample, EffectWindow, LearnedSummary, Lesson, LessonDraft, LessonLogEntry,
+    LessonLogKind, LessonQuery, LessonScope, LessonStatus, Memory, MemoryError, MemoryKind,
+    NewMemory, PersistenceKind, Recall, RecallQuery, Reflection, DEFAULT_RECALL_LIMIT,
 };
-use crate::port::{BrainFoldSource, LearnedMemory, LessonRegister, MemoryAdmin, MemoryBanks};
+use crate::port::{
+    BrainFoldSource, LearnedMemory, LessonEffects, LessonRegister, MemoryAdmin, MemoryBanks,
+};
 use crate::rank::{self, overlap};
 use crate::Result;
 
@@ -66,8 +71,31 @@ CREATE TABLE IF NOT EXISTS lessons (
     version INTEGER NOT NULL,
     date TEXT NOT NULL,
     observations INTEGER NOT NULL,
-    failures_in_prompt INTEGER NOT NULL
+    failures_in_prompt INTEGER NOT NULL,
+    org_id TEXT NOT NULL DEFAULT '',
+    before_observations INTEGER NOT NULL DEFAULT 0,
+    before_failures INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS lesson_log (
+    seq INTEGER PRIMARY KEY NOT NULL,
+    org_id TEXT NOT NULL,
+    project_id TEXT NOT NULL,
+    lesson_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    body TEXT NOT NULL,
+    ts_ms INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS lesson_log_lesson ON lesson_log (lesson_id, seq);
+CREATE TRIGGER IF NOT EXISTS lesson_log_no_update
+BEFORE UPDATE ON lesson_log
+BEGIN
+    SELECT RAISE(ABORT, 'lesson log is append-only');
+END;
+CREATE TRIGGER IF NOT EXISTS lesson_log_no_delete
+BEFORE DELETE ON lesson_log
+BEGIN
+    SELECT RAISE(ABORT, 'lesson log is append-only');
+END;
 CREATE TABLE IF NOT EXISTS recalls (
     id TEXT PRIMARY KEY NOT NULL,
     agent_id TEXT NOT NULL,
@@ -114,6 +142,8 @@ impl StubStore {
         conn.busy_timeout(Duration::from_secs(5))?;
         apply_pragmas(&conn)?;
         conn.execute_batch(SCHEMA)?;
+        migrate_lessons(&conn)?;
+        backfill_lesson_log(&conn)?;
         match window {
             Some(window) => write_window(&conn, window)?,
             None => {
@@ -276,7 +306,8 @@ impl LessonRegister for StubStore {
     fn put_lesson(&self, draft: LessonDraft) -> Result<Lesson> {
         let lesson = validate_lesson(draft)?;
         with_tx(&self.conn, |tx| {
-            insert_lesson(tx, &lesson)?;
+            insert_lesson(tx, &lesson, "")?;
+            append_recorded(tx, "", &lesson, 0)?;
             Ok(lesson)
         })
     }
@@ -291,37 +322,15 @@ impl LessonRegister for StubStore {
     fn observe_lesson(&self, id: &str, failure_still_happened: bool) -> Result<Lesson> {
         let window = read_window(&self.conn)?;
         with_tx(&self.conn, |tx| {
-            let Some(mut lesson) = load_lesson(tx, id)? else {
-                return Err(MemoryError::NotFound {
-                    kind: "lesson",
-                    id: id.to_owned(),
-                });
-            };
-            if !matches!(lesson.status, LessonStatus::Active | LessonStatus::Encoded) {
-                return Err(MemoryError::NotMeasurable {
-                    id: id.to_owned(),
-                    status: lesson.status,
-                });
-            }
-            lesson.observations = lesson.observations.saturating_add(1);
-            if failure_still_happened {
-                lesson.failures_in_prompt = lesson.failures_in_prompt.saturating_add(1);
-            }
-            if lesson.fails_window(window) {
-                lesson.status = LessonStatus::Retracted;
-                lesson.version = lesson.version.saturating_add(1);
-            }
-            tx.execute(
-                "UPDATE lessons
-                 SET observations = ?1, failures_in_prompt = ?2, status = ?3, version = ?4
-                 WHERE id = ?5",
-                params![
-                    i64::from(lesson.observations),
-                    i64::from(lesson.failures_in_prompt),
-                    lesson.status.as_str(),
-                    i64::from(lesson.version),
-                    lesson.id,
-                ],
+            let (lesson, _) = apply_sample(
+                tx,
+                id,
+                EffectSample {
+                    phase: EffectPhase::After,
+                    failure_happened: failure_still_happened,
+                    ts_ms: 0,
+                },
+                window,
             )?;
             Ok(lesson)
         })
@@ -333,6 +342,77 @@ impl LessonRegister for StubStore {
             .into_iter()
             .cloned()
             .collect())
+    }
+}
+
+impl LessonEffects for StubStore {
+    fn capture_lesson(&self, org_id: &str, draft: LessonDraft) -> Result<Lesson> {
+        require_id(org_id, "org id is empty")?;
+        let lesson = validate_lesson(draft)?;
+        let project = lesson.scope.project.as_deref().unwrap_or("");
+        require_id(project, "lesson is missing a project scope")?;
+        with_tx(&self.conn, |tx| {
+            insert_lesson(tx, &lesson, org_id)?;
+            append_recorded(tx, org_id, &lesson, 0)?;
+            Ok(lesson)
+        })
+    }
+
+    fn lessons_for_project(&self, org_id: &str, project_id: &str) -> Result<Vec<Lesson>> {
+        require_id(org_id, "org id is empty")?;
+        require_id(project_id, "project id is empty")?;
+        let mut stmt = self.conn.prepare(
+            "SELECT id, source_run, project, repo, language, path, root_cause, evidence,
+                    corrective_action, status, confidence_millis, version, date, observations,
+                    failures_in_prompt
+             FROM lessons
+             WHERE project = ?1 AND org_id = ?2
+             ORDER BY id",
+        )?;
+        let rows = stmt.query_map(params![project_id, org_id], lesson_row)?;
+        let mut lessons = Vec::new();
+        for lesson in rows {
+            lessons.push(lesson??);
+        }
+        Ok(lessons)
+    }
+
+    fn record_effect(&self, id: &str, sample: EffectSample) -> Result<EffectMetric> {
+        if sample.ts_ms < 0 {
+            return Err(MemoryError::Invalid {
+                reason: "effect sample time is negative",
+            });
+        }
+        let window = read_window(&self.conn)?;
+        with_tx(&self.conn, |tx| {
+            let (_, metric) = apply_sample(tx, id, sample, window)?;
+            Ok(metric)
+        })
+    }
+
+    fn effect(&self, id: &str) -> Result<EffectMetric> {
+        let lesson = self.lesson(id)?;
+        let place = load_place(&self.conn, id)?.ok_or_else(|| MemoryError::NotFound {
+            kind: "lesson",
+            id: id.to_owned(),
+        })?;
+        EffectMetric::from_counts(
+            lesson.id,
+            place.before_observations,
+            place.before_failures,
+            lesson.observations,
+            lesson.failures_in_prompt,
+        )
+    }
+
+    fn lesson_log(&self, id: &str) -> Result<Vec<LessonLogEntry>> {
+        self.lesson(id)?;
+        load_log(&self.conn, id)
+    }
+
+    fn replay_lesson(&self, id: &str) -> Result<FoldedLesson> {
+        let entries = self.lesson_log(id)?;
+        log::fold(&entries)
     }
 }
 
@@ -535,13 +615,13 @@ fn insert_memory(conn: &Connection, memory: &Memory) -> Result<()> {
     Ok(())
 }
 
-fn insert_lesson(conn: &Connection, lesson: &Lesson) -> Result<()> {
+fn insert_lesson(conn: &Connection, lesson: &Lesson, org_id: &str) -> Result<()> {
     conn.execute(
         "INSERT INTO lessons (
             id, source_run, project, repo, language, path, root_cause, evidence,
             corrective_action, status, confidence_millis, version, date, observations,
-            failures_in_prompt
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+            failures_in_prompt, org_id, before_observations, before_failures
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, 0, 0)",
         params![
             lesson.id,
             lesson.source_run,
@@ -558,6 +638,7 @@ fn insert_lesson(conn: &Connection, lesson: &Lesson) -> Result<()> {
             lesson.date,
             i64::from(lesson.observations),
             i64::from(lesson.failures_in_prompt),
+            org_id,
         ],
     )
     .map_err(|err| map_duplicate(err, "lesson", &lesson.id))?;
@@ -857,6 +938,288 @@ fn write_window(conn: &Connection, window: EffectWindow) -> Result<()> {
         ],
     )?;
     Ok(())
+}
+
+struct LessonPlace {
+    org_id: String,
+    before_observations: u32,
+    before_failures: u32,
+}
+
+fn migrate_lessons(conn: &Connection) -> Result<()> {
+    let columns = lesson_columns(conn)?;
+    if !columns.iter().any(|name| name == "org_id") {
+        conn.execute(
+            "ALTER TABLE lessons ADD COLUMN org_id TEXT NOT NULL DEFAULT ''",
+            [],
+        )?;
+    }
+    if !columns.iter().any(|name| name == "before_observations") {
+        conn.execute(
+            "ALTER TABLE lessons ADD COLUMN before_observations INTEGER NOT NULL DEFAULT 0",
+            [],
+        )?;
+    }
+    if !columns.iter().any(|name| name == "before_failures") {
+        conn.execute(
+            "ALTER TABLE lessons ADD COLUMN before_failures INTEGER NOT NULL DEFAULT 0",
+            [],
+        )?;
+    }
+    Ok(())
+}
+
+fn lesson_columns(conn: &Connection) -> Result<Vec<String>> {
+    let mut stmt = conn.prepare("PRAGMA table_info(lessons)")?;
+    let rows = stmt.query_map([], |row| row.get::<_, String>(1))?;
+    let mut names = Vec::new();
+    for name in rows {
+        names.push(name?);
+    }
+    Ok(names)
+}
+
+fn backfill_lesson_log(conn: &Connection) -> Result<()> {
+    for lesson in load_lessons(conn)? {
+        let count: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM lesson_log WHERE lesson_id = ?1",
+            params![lesson.id],
+            |row| row.get(0),
+        )?;
+        if count == 0 {
+            let org = load_place(conn, &lesson.id)?
+                .map(|place| place.org_id)
+                .unwrap_or_default();
+            append_recorded(conn, &org, &lesson, 0)?;
+        }
+    }
+    Ok(())
+}
+
+fn append_recorded(conn: &Connection, org_id: &str, lesson: &Lesson, ts_ms: i64) -> Result<()> {
+    let project_id = lesson.scope.project.clone().unwrap_or_default();
+    append_log(
+        conn,
+        org_id,
+        &project_id,
+        &lesson.id,
+        ts_ms,
+        &LessonLogKind::Recorded {
+            lesson: Box::new(lesson.clone()),
+        },
+    )?;
+    Ok(())
+}
+
+fn append_log(
+    conn: &Connection,
+    org_id: &str,
+    project_id: &str,
+    lesson_id: &str,
+    ts_ms: i64,
+    kind: &LessonLogKind,
+) -> Result<u64> {
+    let seq = next_counter(conn, "lesson_log")?;
+    if seq <= 0 {
+        return Err(MemoryError::Corrupt {
+            reason: "lesson log sequence is out of range".to_owned(),
+        });
+    }
+    let body = serde_json::to_string(kind)?;
+    conn.execute(
+        "INSERT INTO lesson_log (seq, org_id, project_id, lesson_id, kind, body, ts_ms)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        params![seq, org_id, project_id, lesson_id, kind.name(), body, ts_ms],
+    )?;
+    u64::try_from(seq).map_err(|_| MemoryError::Corrupt {
+        reason: "lesson log sequence is out of range".to_owned(),
+    })
+}
+
+fn apply_sample(
+    tx: &Transaction<'_>,
+    id: &str,
+    sample: EffectSample,
+    window: EffectWindow,
+) -> Result<(Lesson, EffectMetric)> {
+    let Some(mut lesson) = load_lesson(tx, id)? else {
+        return Err(MemoryError::NotFound {
+            kind: "lesson",
+            id: id.to_owned(),
+        });
+    };
+    let Some(place) = load_place(tx, id)? else {
+        return Err(MemoryError::NotFound {
+            kind: "lesson",
+            id: id.to_owned(),
+        });
+    };
+    let project_id = lesson.scope.project.clone().unwrap_or_default();
+    match sample.phase {
+        EffectPhase::Before => {
+            if lesson.status == LessonStatus::Retracted {
+                return Err(MemoryError::NotMeasurable {
+                    id: id.to_owned(),
+                    status: lesson.status,
+                });
+            }
+            let before_observations = place.before_observations.saturating_add(1);
+            let before_failures = place
+                .before_failures
+                .saturating_add(u32::from(sample.failure_happened));
+            tx.execute(
+                "UPDATE lessons SET before_observations = ?1, before_failures = ?2 WHERE id = ?3",
+                params![
+                    i64::from(before_observations),
+                    i64::from(before_failures),
+                    lesson.id,
+                ],
+            )?;
+            append_log(
+                tx,
+                &place.org_id,
+                &project_id,
+                &lesson.id,
+                sample.ts_ms,
+                &LessonLogKind::Baseline {
+                    failure_happened: sample.failure_happened,
+                    before_observations,
+                    before_failures,
+                },
+            )?;
+        }
+        EffectPhase::After => {
+            if !matches!(lesson.status, LessonStatus::Active | LessonStatus::Encoded) {
+                return Err(MemoryError::NotMeasurable {
+                    id: id.to_owned(),
+                    status: lesson.status,
+                });
+            }
+            lesson.observations = lesson.observations.saturating_add(1);
+            if sample.failure_happened {
+                lesson.failures_in_prompt = lesson.failures_in_prompt.saturating_add(1);
+            }
+            if lesson.fails_window(window) {
+                lesson.status = LessonStatus::Retracted;
+                lesson.version = lesson.version.saturating_add(1);
+            }
+            tx.execute(
+                "UPDATE lessons
+                 SET observations = ?1, failures_in_prompt = ?2, status = ?3, version = ?4
+                 WHERE id = ?5",
+                params![
+                    i64::from(lesson.observations),
+                    i64::from(lesson.failures_in_prompt),
+                    lesson.status.as_str(),
+                    i64::from(lesson.version),
+                    lesson.id,
+                ],
+            )?;
+            append_log(
+                tx,
+                &place.org_id,
+                &project_id,
+                &lesson.id,
+                sample.ts_ms,
+                &LessonLogKind::InPrompt {
+                    failure_happened: sample.failure_happened,
+                    observations: lesson.observations,
+                    failures_in_prompt: lesson.failures_in_prompt,
+                    status: lesson.status,
+                    version: lesson.version,
+                },
+            )?;
+        }
+    }
+    let lesson = load_lesson(tx, id)?.ok_or_else(|| MemoryError::NotFound {
+        kind: "lesson",
+        id: id.to_owned(),
+    })?;
+    let place = load_place(tx, id)?.ok_or_else(|| MemoryError::NotFound {
+        kind: "lesson",
+        id: id.to_owned(),
+    })?;
+    let metric = EffectMetric::from_counts(
+        lesson.id.clone(),
+        place.before_observations,
+        place.before_failures,
+        lesson.observations,
+        lesson.failures_in_prompt,
+    )?;
+    Ok((lesson, metric))
+}
+
+fn load_place(conn: &Connection, id: &str) -> Result<Option<LessonPlace>> {
+    let row = conn
+        .query_row(
+            "SELECT org_id, before_observations, before_failures FROM lessons WHERE id = ?1",
+            params![id],
+            |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, i64>(1)?,
+                    row.get::<_, i64>(2)?,
+                ))
+            },
+        )
+        .optional()?;
+    let Some((org_id, before_observations, before_failures)) = row else {
+        return Ok(None);
+    };
+    Ok(Some(LessonPlace {
+        org_id,
+        before_observations: u32_checked(
+            before_observations,
+            "baseline observations are out of range",
+        )?,
+        before_failures: u32_checked(before_failures, "baseline failures are out of range")?,
+    }))
+}
+
+fn u32_checked(value: i64, reason: &str) -> Result<u32> {
+    u32::try_from(value).map_err(|_| MemoryError::Corrupt {
+        reason: reason.to_owned(),
+    })
+}
+
+fn load_log(conn: &Connection, lesson_id: &str) -> Result<Vec<LessonLogEntry>> {
+    let mut stmt = conn.prepare(
+        "SELECT seq, org_id, project_id, lesson_id, kind, body, ts_ms
+         FROM lesson_log WHERE lesson_id = ?1 ORDER BY seq",
+    )?;
+    let rows = stmt.query_map(params![lesson_id], |row| {
+        Ok((
+            row.get::<_, i64>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, String>(2)?,
+            row.get::<_, String>(3)?,
+            row.get::<_, String>(4)?,
+            row.get::<_, String>(5)?,
+            row.get::<_, i64>(6)?,
+        ))
+    })?;
+    let mut entries = Vec::new();
+    for row in rows {
+        let (seq, org_id, project_id, lesson_id, kind_name, body, ts_ms) = row?;
+        let kind: LessonLogKind = serde_json::from_str(&body)?;
+        if kind.name() != kind_name {
+            return Err(MemoryError::Corrupt {
+                reason: "lesson log kind does not match its body".to_owned(),
+            });
+        }
+        let seq = u64::try_from(seq).map_err(|_| MemoryError::Corrupt {
+            reason: "lesson log sequence is out of range".to_owned(),
+        })?;
+        entries.push(LessonLogEntry {
+            seq,
+            org_id,
+            project_id,
+            lesson_id,
+            ts_ms,
+            kind,
+        });
+    }
+    Ok(entries)
 }
 
 fn map_duplicate(err: rusqlite::Error, kind: &'static str, id: &str) -> MemoryError {

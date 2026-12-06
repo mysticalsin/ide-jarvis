@@ -18,6 +18,7 @@ mod gateway;
 mod harness;
 mod hunks;
 mod inspector;
+mod lessons;
 mod memory;
 mod merge_pr;
 mod mobile;
@@ -59,7 +60,7 @@ pub fn listen_addr(port: Option<u16>) -> SocketAddr {
     SocketAddr::from((Ipv4Addr::LOCALHOST, port.unwrap_or(DEFAULT_PORT)))
 }
 
-/// Routes served by the daemon: health, events, the board, card start, terminals, mobile pairing, the plugin registry, the hired-agent registry, the model gateway, and the secrets-vault flag.
+/// Routes served by the daemon: health, events, the board, card start, terminals, lessons, mobile pairing, the plugin registry, the hired-agent registry, the model gateway, and the secrets-vault flag.
 pub fn router() -> Router {
     Router::new()
         .route("/v1/health", get(health))
@@ -80,6 +81,7 @@ pub fn router() -> Router {
         .merge(agent_registry::router())
         .merge(gateway::router())
         .merge(harness::router())
+        .merge(lessons::router())
         .merge(jarvis_pty::router(start::pty_manager()))
         .layer(middleware::from_fn(allow_desktop_webview))
 }

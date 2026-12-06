@@ -1557,6 +1557,90 @@ html[data-theme="light"] .idea-form button:hover {
   background: color-mix(in srgb, var(--ink) 6%, var(--panel));
 }
 
+.lesson-studio {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.lesson-body {
+  overflow: auto;
+  padding: 16px 20px 32px;
+}
+
+.lesson-body .status {
+  margin-bottom: 12px;
+}
+
+.lesson-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.8fr);
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.lesson-card,
+.lesson-log,
+.lesson-effect {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--pane-radius);
+  padding: 12px 14px;
+}
+
+.lesson-card h2,
+.lesson-log h2 {
+  margin: 0 0 8px;
+  font-size: var(--text-md);
+}
+
+.lesson-card p,
+.lesson-effect p,
+.lesson-log li {
+  margin: 0 0 8px;
+}
+
+.lesson-card dl {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.lesson-card dt {
+  color: var(--muted);
+  font-size: var(--text-2xs);
+}
+
+.lesson-card dd {
+  margin: 0;
+}
+
+.lesson-log ol {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+.lesson-log li span {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--text-2xs);
+}
+
+.stub-mark {
+  color: var(--wait);
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.04em;
+}
+
+@media (max-width: 800px) {
+  .lesson-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .sr-only {
   position: absolute;
   width: 1px;

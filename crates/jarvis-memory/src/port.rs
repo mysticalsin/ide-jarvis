@@ -5,9 +5,11 @@
 //! bank: effect measurement lives here, and retrieval is capped.
 
 use crate::fold::BrainFold;
+use crate::log::FoldedLesson;
 use crate::model::{
-    Bank, BankScope, Caller, LearnedSummary, Lesson, LessonDraft, LessonQuery, Memory, NewMemory,
-    PersistenceKind, Recall, RecallQuery, Reflection,
+    Bank, BankScope, Caller, EffectMetric, EffectSample, LearnedSummary, Lesson, LessonDraft,
+    LessonLogEntry, LessonQuery, Memory, NewMemory, PersistenceKind, Recall, RecallQuery,
+    Reflection,
 };
 use crate::Result;
 
@@ -35,6 +37,21 @@ pub trait LessonRegister {
     /// `limit: None` uses [`crate::DEFAULT_LESSON_LIMIT`] (5).
     fn observe_lesson(&self, id: &str, failure_still_happened: bool) -> Result<Lesson>;
     fn retrieve_lessons(&self, query: &LessonQuery, limit: Option<usize>) -> Result<Vec<Lesson>>;
+}
+
+/// Append-only lesson log and the before/after effect stub.
+///
+/// Recording a sample appends a line. It does not rewrite earlier lines.
+/// The effect numbers are the arithmetic of those lines, labeled as a stub.
+pub trait LessonEffects {
+    /// Store a lesson for an org. The draft's project scope is required.
+    fn capture_lesson(&self, org_id: &str, draft: LessonDraft) -> Result<Lesson>;
+    fn lessons_for_project(&self, org_id: &str, project_id: &str) -> Result<Vec<Lesson>>;
+    fn record_effect(&self, id: &str, sample: EffectSample) -> Result<EffectMetric>;
+    fn effect(&self, id: &str) -> Result<EffectMetric>;
+    fn lesson_log(&self, id: &str) -> Result<Vec<LessonLogEntry>>;
+    /// Replay the log. The result matches the stored lesson and baseline counts.
+    fn replay_lesson(&self, id: &str) -> Result<FoldedLesson>;
 }
 
 /// When a card reaches Learned, keep one summary linked to that card's events.
