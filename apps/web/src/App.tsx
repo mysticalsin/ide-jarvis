@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { AuditLogPage } from "./audit/AuditLogPage";
 import { BoardPage } from "./board/BoardPage";
+import { PresenceMark } from "./chrome/PresenceMark";
 import { AppShell } from "./chrome/Shell";
 import { ControlRoom } from "./control/ControlRoom";
 import { ControlRoomStub } from "./control/ControlRoomStub";
@@ -61,6 +62,7 @@ function Home({ prepHref }: { prepHref: string | null }) {
     <main className="home">
       <header className="topbar" data-topbar="">
         <h1>Jarvis editor benchmark</h1>
+        <PresenceMark />
       </header>
       <div className="home-body">
         <p>Open one editor with a generated 50,000-line file.</p>

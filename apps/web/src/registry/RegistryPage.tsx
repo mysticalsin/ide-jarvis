@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { PresenceMark } from "../chrome/PresenceMark";
 import { ThemeSwitch } from "../theme/ThemeSwitch";
 
 type Capability = { capability: string };
@@ -184,6 +185,7 @@ export function RegistryPage() {
       <header className="registry-bar">
         <div>
           <h1>Runtime registry</h1>
+          <PresenceMark />
           <p className="muted">Installed plugins, skills, and MCP servers. Approval is recorded here.</p>
           <p className="badge badge-wait runtime-banner" data-runtime-banner="MOCK">
             MOCK — MCP health, logs, tool calls, and skill invocation are stubs. No process is started and

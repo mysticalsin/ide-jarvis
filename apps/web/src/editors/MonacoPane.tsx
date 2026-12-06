@@ -1,6 +1,7 @@
 import * as monaco from "monaco-editor/editor/editor.api";
 import editorWorker from "monaco-editor/editor/editor.worker?worker";
 import { useEffect, useRef, useState } from "react";
+import { PresenceMark } from "../chrome/PresenceMark";
 import { benchmarkDocument } from "../document";
 import { markReady, noteDocumentChanged, publishBench, publishFailure } from "../measure";
 import type { BenchConfig } from "../measure";
@@ -90,6 +91,7 @@ export function MonacoPane({ lineCount }: Props) {
     <main className="shell" data-editor="monaco">
       <header className="topbar" data-topbar="">
         <h1>Monaco</h1>
+        <PresenceMark />
         <p className="status" data-loading={status === "Opening the file…" ? "editor" : undefined}>
           {status}
         </p>

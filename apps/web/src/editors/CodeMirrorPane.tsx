@@ -2,6 +2,7 @@ import { basicSetup } from "codemirror";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { useEffect, useRef, useState } from "react";
+import { PresenceMark } from "../chrome/PresenceMark";
 import { benchmarkDocument } from "../document";
 import { markReady, noteDocumentChanged, publishBench, publishFailure } from "../measure";
 import type { BenchConfig } from "../measure";
@@ -106,6 +107,7 @@ export function CodeMirrorPane({ lineCount }: Props) {
     <main className="shell" data-editor="codemirror">
       <header className="topbar" data-topbar="">
         <h1>CodeMirror 6</h1>
+        <PresenceMark />
         <p className="status" data-loading={status === "Opening the file…" ? "editor" : undefined}>
           {status}
         </p>

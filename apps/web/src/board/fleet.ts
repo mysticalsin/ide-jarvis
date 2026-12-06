@@ -11,7 +11,7 @@ export interface FleetAgent {
 
 const ACTIVE_LANES = ["needs_you", "working", "review", "qa", "ready_to_merge"] as const;
 
-/** Green is a one-key decision, amber needs a judgment, red is blocked or failing. */
+/** Green `--card-ready` is a one-key decision, yellow `--card-judgment` needs a judgment, red `--card-blocked` is blocked or failing. */
 export function cardTone(lane: string, card: Card): CardTone {
   if (card.blocked || card.gate_failures > 0) return "fail";
   if (lane === "needs_you" || card.needs_input) return "wait";

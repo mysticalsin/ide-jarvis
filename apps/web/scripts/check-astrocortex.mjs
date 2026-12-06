@@ -22,6 +22,10 @@ const CRITERIA = {
   motion: "Card motion is 180ms and prefers-reduced-motion holds the Universe and the fold still",
   apply: "Theme applies through the role-variable map onto data-theme-id astrocortex",
   metrics: "Panes use 2px radius, controls use 6px, prose is 65ch, and the sans and mono stacks match the design system",
+  orb: "Orb tokens: the title bar is 22px, idle is accent, listening grows 8%, thinking is accent-hot, attention is wait pulsed three times at the 180ms card motion, and speaking is the audio envelope",
+  cards: "Card colour tokens follow chief.colour(): ready is pass, judgment is wait, and blocked is fail",
+  fallback: "The title-bar presence is a static SVG fallback labeled MOCK",
+  orbMotion: "Reduced motion drops the listen scale and keeps the attention pulse as opacity only",
   brand: "Distributed surfaces, including the web client, contain no upstream editor branding",
 };
 
@@ -103,6 +107,23 @@ const BRAIN = {
   "--brain-synapse": "var(--line)",
   "--brain-spark": "var(--accent-hot)",
   "--brain-fold": "var(--motion-fold)",
+};
+
+const ORB = {
+  "--orb-size": "22px",
+  "--orb-idle": "var(--accent)",
+  "--orb-thinking": "var(--accent-hot)",
+  "--orb-attention": "var(--wait)",
+  "--orb-listen-scale": "1.08",
+  "--orb-attention-pulses": "3",
+  "--orb-pulse": "180ms",
+  "--orb-speak": "envelope",
+};
+
+const CARD_COLOUR = {
+  "--card-ready": "var(--pass)",
+  "--card-judgment": "var(--wait)",
+  "--card-blocked": "var(--fail)",
 };
 
 function fail(criterion, detail) {
@@ -291,6 +312,52 @@ if (!hasDecl(rootCss, "--pane-radius", "var(--radius)") || !css.includes("border
   fail(CRITERIA.metrics, "panes or controls do not use the radius tokens");
 }
 if (!css.includes("max-width: var(--prose);")) fail(CRITERIA.metrics, "prose measure is not applied");
+if (css.includes("font-family: ui-monospace, SFMono-Regular, Menlo, monospace")) {
+  fail(CRITERIA.metrics, "a rule still hardcodes the mono stack");
+}
+if (css.includes("font-family: system-ui, -apple-system, sans-serif")) {
+  fail(CRITERIA.metrics, "a rule still hardcodes the sans stack");
+}
+if (css.includes("border-radius: 2px") || css.includes("border-radius: 6px")) {
+  fail(CRITERIA.metrics, "a pane or control still hardcodes its radius");
+}
+
+const orbBlock = sliceExport(theme, "ORB_TOKENS");
+const cardBlock = sliceExport(theme, "CARD_COLOUR_TOKENS");
+for (const [name, value] of Object.entries(ORB)) {
+  if (!hasDecl(rootCss, name, value)) fail(CRITERIA.orb, `root css missing ${name}: ${value}`);
+  if (!orbBlock.includes(`"${name}": "${value}"`)) fail(CRITERIA.orb, `theme module missing ${name}`);
+}
+for (const [name, value] of Object.entries(CARD_COLOUR)) {
+  if (!hasDecl(rootCss, name, value)) fail(CRITERIA.cards, `root css missing ${name}: ${value}`);
+  if (!cardBlock.includes(`"${name}": "${value}"`)) fail(CRITERIA.cards, `theme module missing ${name}`);
+}
+if (!css.includes("scale(var(--orb-listen-scale))")) fail(CRITERIA.orb, "listening does not grow by the scale token");
+if (!css.includes("animation-iteration-count: var(--orb-attention-pulses)")) {
+  fail(CRITERIA.orb, "attention does not pulse the token count");
+}
+if (!css.includes("animation-duration: var(--orb-pulse)")) fail(CRITERIA.orb, "attention pulse does not use the 180ms token");
+const keyStart = css.indexOf("@keyframes orb-attention");
+const keyEnd = css.indexOf("@media (prefers-reduced-motion: reduce)", keyStart);
+const attentionKeyframes = keyStart >= 0 && keyEnd > keyStart ? css.slice(keyStart, keyEnd) : "";
+if (!attentionKeyframes.includes("opacity") || attentionKeyframes.includes("transform")) {
+  fail(CRITERIA.orbMotion, "attention keyframes must pulse opacity and not transform");
+}
+if (!css.includes("box-shadow: inset 2px 0 0 var(--card-ready)")) {
+  fail(CRITERIA.cards, "a ready card does not use the green border token");
+}
+if (!css.includes("box-shadow: inset 2px 0 0 var(--card-judgment)")) {
+  fail(CRITERIA.cards, "a judgment card does not use the yellow border token");
+}
+if (!css.includes("box-shadow: inset 2px 0 0 var(--card-blocked)")) {
+  fail(CRITERIA.cards, "a blocked card does not use the red border token");
+}
+const mark = readFileSync(path.join(webRoot, "src/chrome/PresenceMark.tsx"), "utf8");
+const home = readFileSync(path.join(webRoot, "src/App.tsx"), "utf8");
+if (!mark.includes(">MOCK<") || !mark.includes("<svg") || mark.includes("<canvas")) {
+  fail(CRITERIA.fallback, "title-bar presence is not an SVG labeled MOCK");
+}
+if (!home.includes("<PresenceMark />")) fail(CRITERIA.fallback, "the benchmark title bar does not mount the presence");
 
 const port = await freePort();
 const web = spawn(
@@ -411,6 +478,96 @@ try {
       fail(CRITERIA.metrics, `applied radii ${chrome.radius} ${chrome.control}`);
     }
 
+    const presence = await page.evaluate(() => {
+      const mark = document.querySelector("[data-presence]");
+      const orb = mark?.querySelector("svg.presence-orb");
+      const box = orb?.getBoundingClientRect();
+      const root = getComputedStyle(document.documentElement);
+      const read = (name) => root.getPropertyValue(name).trim();
+      const card = document.createElement("article");
+      card.className = "card";
+      card.dataset.tone = "pass";
+      document.body.appendChild(card);
+      const readyShadow = getComputedStyle(card).boxShadow;
+      card.dataset.tone = "wait";
+      const judgmentShadow = getComputedStyle(card).boxShadow;
+      card.dataset.tone = "fail";
+      const blockedShadow = getComputedStyle(card).boxShadow;
+      card.remove();
+      if (!mark || !orb) return null;
+      mark.setAttribute("data-orb", "listening");
+      const listening = getComputedStyle(orb).transform;
+      mark.setAttribute("data-orb", "thinking");
+      const thinking = getComputedStyle(mark).color;
+      mark.setAttribute("data-orb", "attention");
+      const attentionStyle = getComputedStyle(mark);
+      const attentionName = attentionStyle.animationName;
+      const attentionCount = attentionStyle.animationIterationCount;
+      const attentionDuration = attentionStyle.animationDuration;
+      const attentionColor = attentionStyle.color;
+      mark.setAttribute("data-orb", "speaking");
+      const speaking = getComputedStyle(orb).transform;
+      mark.setAttribute("data-orb", "idle");
+      return {
+        mock: mark.querySelector(".presence-mock")?.textContent ?? "",
+        svg: orb.tagName,
+        width: box ? Math.round(box.width) : 0,
+        height: box ? Math.round(box.height) : 0,
+        size: read("--orb-size"),
+        listen: read("--orb-listen-scale"),
+        pulses: read("--orb-attention-pulses"),
+        pulse: read("--orb-pulse"),
+        speak: read("--orb-speak"),
+        listening,
+        thinking,
+        attentionName,
+        attentionCount,
+        attentionDuration,
+        attentionColor,
+        speaking,
+        readyShadow,
+        judgmentShadow,
+        blockedShadow,
+      };
+    });
+    if (!presence) fail(CRITERIA.fallback, "title bar has no presence mark");
+    if (presence.mock !== "MOCK" || presence.svg !== "svg") {
+      fail(CRITERIA.fallback, JSON.stringify(presence));
+    }
+    if (presence.size !== "22px" || presence.width !== 22 || presence.height !== 22) {
+      fail(CRITERIA.orb, `orb size ${presence.size} ${presence.width}x${presence.height}`);
+    }
+    if (presence.listen !== "1.08" || !String(presence.listening).includes("1.08")) {
+      fail(CRITERIA.orb, `listen scale ${presence.listen} transform ${presence.listening}`);
+    }
+    if (!sameColor(presence.thinking, DARK.accentHot)) {
+      fail(CRITERIA.orb, `thinking ${presence.thinking}`);
+    }
+    if (
+      presence.pulses !== "3" ||
+      presence.attentionCount !== "3" ||
+      presence.pulse !== "180ms" ||
+      !String(presence.attentionName).includes("orb-attention") ||
+      !sameColor(presence.attentionColor, DARK.wait)
+    ) {
+      fail(CRITERIA.orb, JSON.stringify(presence));
+    }
+    if (presence.attentionDuration !== "0.18s" && presence.attentionDuration !== "180ms") {
+      fail(CRITERIA.orb, `attention duration ${presence.attentionDuration}`);
+    }
+    if (presence.speak !== "envelope" || presence.speaking !== "none") {
+      fail(CRITERIA.orb, `speaking ${presence.speak} ${presence.speaking}`);
+    }
+    if (!String(presence.readyShadow).includes("rgb(109, 206, 160)")) {
+      fail(CRITERIA.cards, `ready border ${presence.readyShadow}`);
+    }
+    if (!String(presence.judgmentShadow).includes("rgb(230, 192, 122)")) {
+      fail(CRITERIA.cards, `judgment border ${presence.judgmentShadow}`);
+    }
+    if (!String(presence.blockedShadow).includes("rgb(255, 180, 171)")) {
+      fail(CRITERIA.cards, `blocked border ${presence.blockedShadow}`);
+    }
+
     await page.evaluate(async () => {
       const mod = await import("/src/theme/astrocortex.ts");
       mod.applyAstrocortexTheme("light");
@@ -439,6 +596,12 @@ try {
       "--universe-star": LIGHT.ink,
       "--brain-neuron": LIGHT.ink,
       "--brain-lesson": LIGHT.accentHot,
+      "--card-ready": LIGHT.pass,
+      "--card-judgment": LIGHT.wait,
+      "--card-blocked": LIGHT.fail,
+      "--orb-idle": LIGHT.accent,
+      "--orb-thinking": LIGHT.accentHot,
+      "--orb-attention": LIGHT.wait,
     };
     for (const [token, hex] of Object.entries(lightPaint)) {
       const actual = await painted(page, "color", token);
@@ -448,13 +611,37 @@ try {
     const reduced = await browser.newContext({ reducedMotion: "reduce" });
     const still = await reduced.newPage();
     await still.goto(`http://127.0.0.1:${port}/`);
-    const held = await still.evaluate(() => ({
-      card: getComputedStyle(document.documentElement).getPropertyValue("--motion-card").trim(),
-      fold: getComputedStyle(document.documentElement).getPropertyValue("--motion-fold").trim(),
-      brain: getComputedStyle(document.documentElement).getPropertyValue("--brain-fold").trim(),
-    }));
-    if (held.card !== "0ms" || held.fold !== "0ms" || held.brain !== "0ms") {
+    const held = await still.evaluate(() => {
+      const root = getComputedStyle(document.documentElement);
+      const mark = document.querySelector("[data-presence]");
+      const orb = mark?.querySelector(".presence-orb");
+      if (!mark || !orb) return null;
+      mark.setAttribute("data-orb", "listening");
+      const listening = getComputedStyle(orb).transform;
+      mark.setAttribute("data-orb", "attention");
+      const attention = getComputedStyle(mark);
+      return {
+        card: root.getPropertyValue("--motion-card").trim(),
+        fold: root.getPropertyValue("--motion-fold").trim(),
+        brain: root.getPropertyValue("--brain-fold").trim(),
+        pulse: root.getPropertyValue("--orb-pulse").trim(),
+        listening,
+        attentionName: attention.animationName,
+        attentionCount: attention.animationIterationCount,
+        attentionDuration: attention.animationDuration,
+      };
+    });
+    if (!held || held.card !== "0ms" || held.fold !== "0ms" || held.brain !== "0ms") {
       fail(CRITERIA.motion, JSON.stringify(held));
+    }
+    if (
+      held.listening !== "none" ||
+      held.pulse !== "180ms" ||
+      !String(held.attentionName).includes("orb-attention") ||
+      held.attentionCount !== "3" ||
+      (held.attentionDuration !== "0.18s" && held.attentionDuration !== "180ms")
+    ) {
+      fail(CRITERIA.orbMotion, JSON.stringify(held));
     }
     await still.close();
     await page.close();
@@ -479,4 +666,8 @@ pass(CRITERIA.brain);
 pass(CRITERIA.motion);
 pass(CRITERIA.apply);
 pass(CRITERIA.metrics);
+pass(CRITERIA.orb);
+pass(CRITERIA.cards);
+pass(CRITERIA.fallback);
+pass(CRITERIA.orbMotion);
 pass(CRITERIA.brand);
