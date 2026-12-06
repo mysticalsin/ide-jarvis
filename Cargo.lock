@@ -484,6 +484,7 @@ dependencies = [
  "axum",
  "bytes",
  "futures-util",
+ "jarvis-events",
  "portable-pty",
  "tokio",
  "tokio-tungstenite 0.30.0",
