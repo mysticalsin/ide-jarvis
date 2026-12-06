@@ -24,6 +24,7 @@ sha2 = "=0.11.3"
 hex = "=0.4.3"
 jarvis-events = { path = "../jarvis-events" }
 jarvis-board = { path = "../jarvis-board" }
+jarvis-harness = { path = "../jarvis-harness" }
 jarvis-store = { path = "../jarvis-store" }
 jarvis-agents = { path = "../jarvis-agents" }
 jarvis-rbac = { path = "../jarvis-rbac" }

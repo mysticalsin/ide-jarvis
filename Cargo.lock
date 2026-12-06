@@ -1847,6 +1847,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "jarvis-harness"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "jarvis-memory"
 version = "0.1.0"
 dependencies = [
@@ -1951,6 +1959,7 @@ dependencies = [
  "jarvis-control",
  "jarvis-events",
  "jarvis-gateway",
+ "jarvis-harness",
  "jarvis-memory",
  "jarvis-plugins",
  "jarvis-pty",

@@ -5,6 +5,7 @@ import { ControlRoom } from "./control/ControlRoom";
 import { lineCountFromLocation } from "./document";
 import { FactoryPage } from "./factory/FactoryPage";
 import { RegistryPage } from "./registry/RegistryPage";
+import { HarnessStudio } from "./studio/HarnessStudio";
 import { universePrepHref } from "./universe/flags";
 import { UniversePage } from "./universe/UniversePage";
 
@@ -21,6 +22,7 @@ type EditorRoute =
   | "board"
   | "factory"
   | "registry"
+  | "studio"
   | "universe"
   | "brain"
   | "control-room"
@@ -33,6 +35,7 @@ function editorFromLocation(pathname: string, hash: string): EditorRoute {
   if (path.endsWith("/board")) return "board";
   if (path.endsWith("/factory")) return "factory";
   if (path.endsWith("/registry")) return "registry";
+  if (path.endsWith("/studio")) return "studio";
   if (path.endsWith("/codemirror")) return "codemirror";
   if (path.endsWith("/monaco")) return "monaco";
   if (path.endsWith("/universe")) return "universe";
@@ -60,6 +63,9 @@ function Home({ prepHref }: { prepHref: string | null }) {
           </li>
           <li>
             <a href="/control-room">Control Room</a>
+          </li>
+          <li>
+            <a href="/studio">Harness Studio</a>
           </li>
           <li>
             <a href="/codemirror">CodeMirror 6</a>
@@ -102,6 +108,10 @@ export function App() {
 
   if (route === "control-room") {
     return <ControlRoom search={window.location.search} />;
+  }
+
+  if (route === "studio") {
+    return <HarnessStudio search={window.location.search} />;
   }
 
   return (

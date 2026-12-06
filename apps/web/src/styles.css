@@ -2223,3 +2223,59 @@ html[data-theme="light"] .idea-form button:hover {
 .stage-index {
   color: var(--muted);
 }
+
+.studio-page {
+  min-height: 100%;
+  padding: 12px 14px 24px;
+}
+
+.studio-page section {
+  margin-top: 16px;
+  padding: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--pane-radius);
+}
+
+.studio-page h2 {
+  margin: 0 0 8px;
+  font-size: var(--text-md);
+}
+
+.studio-def {
+  display: grid;
+  grid-template-columns: 10rem 1fr;
+  gap: 4px 12px;
+  margin: 8px 0 0;
+}
+
+.studio-def dt {
+  color: var(--muted);
+}
+
+.studio-def dd {
+  margin: 0;
+}
+
+.studio-page .diff {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+}
+
+.studio-page .diff th,
+.studio-page .diff td {
+  border-top: 1px solid var(--line);
+  text-align: left;
+  padding: 4px 8px;
+  vertical-align: top;
+}
+
+.studio-page strong[data-mock] {
+  color: var(--wait);
+  border: 1px solid var(--wait);
+  border-radius: var(--control-radius);
+  padding: 0 6px;
+  font-size: var(--text-xs);
+}

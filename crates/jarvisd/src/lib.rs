@@ -15,6 +15,7 @@ mod events;
 mod factory;
 mod gates;
 mod gateway;
+mod harness;
 mod hunks;
 mod inspector;
 mod memory;
@@ -75,6 +76,7 @@ pub fn router() -> Router {
         .merge(workflow::router())
         .merge(agent_registry::router())
         .merge(gateway::router())
+        .merge(harness::router())
         .merge(jarvis_pty::router(start::pty_manager()))
         .layer(middleware::from_fn(allow_desktop_webview))
 }
