@@ -12,6 +12,7 @@ import {
 } from "./format";
 import { Inspector } from "./Inspector";
 import { FactoryMergePanel, MergePanel, SignalRow } from "./MergeIntel";
+import { StickyNotesLayer, StickyNotesProvider, StickyNotesToggle } from "./StickyNotes";
 import type { BoardResponse, Card } from "./types";
 
 interface RegisteredAgent {
@@ -451,6 +452,7 @@ export function BoardPage({ search }: BoardPageProps) {
   const selectedCard = selected ? cards.find((card) => card.id === selected) : undefined;
 
   return (
+    <StickyNotesProvider project={project}>
     <main className="board-page" data-board="">
       <header className="topbar" data-topbar="">
         <h1>Board</h1>
@@ -462,6 +464,7 @@ export function BoardPage({ search }: BoardPageProps) {
         <button type="button" onClick={() => setIdeaOpen(true)} title="New idea (N)">
           New idea
         </button>
+        <StickyNotesToggle />
         <button
           type="button"
           data-audit-toggle=""
@@ -707,6 +710,7 @@ export function BoardPage({ search }: BoardPageProps) {
           ) : error ? null : (
             <p className="muted loading">Loading board…</p>
           )}
+          <StickyNotesLayer />
         </div>
         {selected ? (
           <Inspector
@@ -719,5 +723,6 @@ export function BoardPage({ search }: BoardPageProps) {
         ) : null}
       </div>
     </main>
+    </StickyNotesProvider>
   );
 }
