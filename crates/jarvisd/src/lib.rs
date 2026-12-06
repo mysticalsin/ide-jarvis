@@ -24,6 +24,7 @@ mod mobile;
 mod qa;
 mod registry;
 mod review;
+mod secrets;
 mod sessions;
 mod sidecar;
 mod start;
@@ -57,12 +58,13 @@ pub fn listen_addr(port: Option<u16>) -> SocketAddr {
     SocketAddr::from((Ipv4Addr::LOCALHOST, port.unwrap_or(DEFAULT_PORT)))
 }
 
-/// Routes served by the daemon: health, events, the board, card start, terminals, mobile pairing, the plugin registry, the hired-agent registry, and the model gateway.
+/// Routes served by the daemon: health, events, the board, card start, terminals, mobile pairing, the plugin registry, the hired-agent registry, the model gateway, and the secrets-vault flag.
 pub fn router() -> Router {
     Router::new()
         .route("/v1/health", get(health))
         .merge(events::router())
         .merge(enterprise::router())
+        .merge(secrets::router())
         .merge(board_route::router())
         .merge(mobile::router())
         .merge(start::router())

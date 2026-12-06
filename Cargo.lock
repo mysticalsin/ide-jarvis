@@ -1904,6 +1904,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "jarvis-secrets"
+version = "0.1.0"
+dependencies = [
+ "jarvis-workspace",
+ "rusqlite",
+]
+
+[[package]]
 name = "jarvis-store"
 version = "0.1.0"
 dependencies = [
@@ -1965,6 +1973,7 @@ dependencies = [
  "jarvis-pty",
  "jarvis-qa",
  "jarvis-rbac",
+ "jarvis-secrets",
  "jarvis-store",
  "jarvis-workflow",
  "jarvis-workspace",
