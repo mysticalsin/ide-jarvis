@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { ControlRoomPage } from "./ControlRoomPage";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
+import { EmptySky } from "../empty/EmptySky";
+import { ControlRoomPage } from "./ControlRoomPage";
 
 interface TerminalSession {
   id: string;
@@ -138,12 +139,13 @@ export function ControlRoom({ search }: { search: string }) {
           ))}
         </nav>
         <section className="terminal-wall" data-terminal-wall>
-          {terminals.length === 0 ? <p data-empty="wall">no terminals</p> : null}
+          {terminals.length === 0 ? <EmptySky surface="control-room" /> : null}
           {terminals.map((session) => (
             <article
               key={session.id}
               className="terminal-tile"
               data-tile={session.id}
+              data-session={session.card_id}
               data-waiting={session.needs_input ? "true" : "false"}
               data-label-project={session.project_id}
               data-label-card={session.card_id}

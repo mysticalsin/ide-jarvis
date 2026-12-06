@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import { Terminal } from "@xterm/xterm";
-import "@xterm/xterm/css/xterm.css";
+import { useEffect, useState } from "react";
+import { EmptySky } from "../empty/EmptySky";
+import { LiveTerminal } from "../terminal/LiveTerminal";
 import { HunkReview } from "./HunkReview";
 import { SignalRow } from "./MergeIntel";
 import type { MergeIntel } from "./types";
@@ -110,7 +110,7 @@ export function Inspector({
             workspace && body.terminal_id ? (
               <LiveTerminal terminalId={body.terminal_id} streamBase={streamBase} onError={setError} />
             ) : (
-              <EmptyState kicker="No session" kind="terminal" detail="no workspace yet" />
+              <EmptySky surface="terminal" />
             )
           ) : tab === "diff" ? (
             workspace ? (
@@ -119,7 +119,7 @@ export function Inspector({
                 <pre data-diff="">{diff}</pre>
               </>
             ) : (
-              <EmptyState kicker="No diff" kind="diff" detail="no workspace yet" />
+              <EmptySky surface="diff" />
             )
           ) : (body.events.length ?? 0) === 0 ? (
             <EmptyState kicker="No events" kind="timeline" detail="no events yet" />
@@ -145,47 +145,4 @@ function EmptyState({ kicker, kind, detail }: { kicker: string; kind: string; de
       <p data-empty={kind}>{detail}</p>
     </div>
   );
-}
-
-function LiveTerminal({
-  terminalId,
-  streamBase,
-  onError,
-}: {
-  terminalId: string;
-  streamBase: string | null;
-  onError: (message: string) => void;
-}) {
-  const host = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const node = host.current;
-    if (!node) return;
-    const term = new Terminal({
-      fontSize: 12,
-      fontFamily: 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace',
-      theme: { background: "#050508", foreground: "#e6ebf0", cursor: "#4ca8e8" },
-    });
-    term.open(node);
-    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    const base = streamBase
-      ? streamBase.replace(/\/$/, "")
-      : `${protocol}//${window.location.host}`;
-    const socket = new WebSocket(`${base}/v1/terminals/${encodeURIComponent(terminalId)}/attach`);
-    socket.binaryType = "arraybuffer";
-    socket.onmessage = (message) => {
-      if (message.data instanceof ArrayBuffer) term.write(new Uint8Array(message.data));
-    };
-    socket.onerror = () => onError("terminal attach failed");
-    const subscription = term.onData((data) => {
-      if (socket.readyState === WebSocket.OPEN) socket.send(data);
-    });
-    return () => {
-      subscription.dispose();
-      socket.close();
-      term.dispose();
-    };
-  }, [terminalId, streamBase, onError]);
-
-  return <div className="terminal-host" ref={host} data-terminal={terminalId} />;
 }

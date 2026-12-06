@@ -10,6 +10,7 @@ import {
   lastMessage,
   reasonLabel,
 } from "./format";
+import { EmptySky } from "../empty/EmptySky";
 import { Inspector } from "./Inspector";
 import { LessonHook } from "../lessons/LessonHook";
 import { FactoryMergePanel, MergePanel, SignalRow } from "./MergeIntel";
@@ -539,11 +540,7 @@ export function BoardPage({ search }: BoardPageProps) {
               tickets={board.factory_tickets ?? []}
               cards={cards}
             />
-            {board.lanes.every((column) => column.cards.length === 0) ? (
-              <p className="empty-banner" data-empty="board">
-                No cards yet. Press N to capture an idea.
-              </p>
-            ) : null}
+            {cards.length === 0 ? <EmptySky surface="board" /> : null}
             <div className="lanes">
             {board.lanes.map((column) => {
               const longest = column.lane === "needs_you" ? longestWaitMs(column.cards, nowMs) : null;
