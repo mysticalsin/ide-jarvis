@@ -496,6 +496,23 @@ fn codex_app_server_v2_approval_missing_command_and_network_is_rejected() {
     );
 }
 
+/// A Codex command that reads .env is kind secret, and the reason is the command text.
+#[test]
+fn codex_app_server_v2_secret_command_maps_to_kind_secret() {
+    let line = translate(
+        CliContract::CodexAppServerV2,
+        r#"{"jsonrpc":"2.0","id":12,"method":"item/commandExecution/requestApproval","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"call_sec","command":"cat /workspace/card/.env","cwd":"/workspace/card"}}"#,
+    );
+    assert_eq!(line.permission.unwrap().kind, Some(RequestKind::Secret));
+    assert_eq!(
+        reason(&translate(
+            CliContract::CodexAppServerV2,
+            r#"{"jsonrpc":"2.0","id":12,"method":"item/commandExecution/requestApproval","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"call_sec","command":"cat /workspace/card/.env","cwd":"/workspace/card"}}"#,
+        )),
+        "permission:secret: cat /workspace/card/.env"
+    );
+}
+
 /// Codex answers are accept, acceptForSession, decline, and cancel.
 #[test]
 fn codex_app_server_v2_accept_decline_and_cancel_decisions() {
@@ -581,6 +598,60 @@ fn gemini_cli_acp_session_update_tool_call_parses() {
     );
     assert!(line.events.is_empty());
     assert_eq!(line.session_update.as_deref(), Some("tool_call"));
+}
+
+/// Gemini CLI edit outside the workspace is kind file_write_outside_workspace.
+#[test]
+fn gemini_cli_acp_edit_outside_workspace_maps_to_kind_file_write_outside_workspace() {
+    let line = translate(
+        CliContract::GeminiCliAcp1_22_0,
+        r#"{"jsonrpc":"2.0","id":6,"method":"session/request_permission","params":{"sessionId":"sess_gemini","options":[{"optionId":"proceed_always","name":"Allow for this session","kind":"allow_always"},{"optionId":"proceed_once","name":"Allow","kind":"allow_once"},{"optionId":"cancel","name":"Reject","kind":"reject_once"}],"toolCall":{"toolCallId":"call_w","status":"pending","title":"Write /etc/passwd","kind":"edit","locations":[{"path":"/etc/passwd"}]}}}"#,
+    );
+    assert_eq!(
+        line.permission.unwrap().kind,
+        Some(RequestKind::FileWriteOutsideWorkspace)
+    );
+    assert_eq!(
+        reason(&translate(
+            CliContract::GeminiCliAcp1_22_0,
+            r#"{"jsonrpc":"2.0","id":6,"method":"session/request_permission","params":{"sessionId":"sess_gemini","options":[{"optionId":"proceed_always","name":"Allow for this session","kind":"allow_always"},{"optionId":"proceed_once","name":"Allow","kind":"allow_once"},{"optionId":"cancel","name":"Reject","kind":"reject_once"}],"toolCall":{"toolCallId":"call_w","status":"pending","title":"Write /etc/passwd","kind":"edit","locations":[{"path":"/etc/passwd"}]}}}"#,
+        )),
+        "permission:file_write_outside_workspace: /etc/passwd"
+    );
+}
+
+/// Gemini CLI tool kind fetch maps to kind network.
+#[test]
+fn gemini_cli_acp_fetch_maps_to_kind_network() {
+    let line = translate(
+        CliContract::GeminiCliAcp1_22_0,
+        r#"{"jsonrpc":"2.0","id":8,"method":"session/request_permission","params":{"sessionId":"sess_gemini","options":[{"optionId":"proceed_once","name":"Allow","kind":"allow_once"},{"optionId":"cancel","name":"Reject","kind":"reject_once"}],"toolCall":{"toolCallId":"call_n","status":"pending","title":"Fetch example","kind":"fetch","rawInput":{"url":"https://example.com/data"}}}}"#,
+    );
+    assert_eq!(line.permission.unwrap().kind, Some(RequestKind::Network));
+    assert_eq!(
+        reason(&translate(
+            CliContract::GeminiCliAcp1_22_0,
+            r#"{"jsonrpc":"2.0","id":8,"method":"session/request_permission","params":{"sessionId":"sess_gemini","options":[{"optionId":"proceed_once","name":"Allow","kind":"allow_once"},{"optionId":"cancel","name":"Reject","kind":"reject_once"}],"toolCall":{"toolCallId":"call_n","status":"pending","title":"Fetch example","kind":"fetch","rawInput":{"url":"https://example.com/data"}}}}"#,
+        )),
+        "permission:network: https://example.com/data"
+    );
+}
+
+/// Gemini CLI read of .env maps to kind secret.
+#[test]
+fn gemini_cli_acp_secret_read_maps_to_kind_secret() {
+    let line = translate(
+        CliContract::GeminiCliAcp1_22_0,
+        r#"{"jsonrpc":"2.0","id":9,"method":"session/request_permission","params":{"sessionId":"sess_gemini","options":[{"optionId":"proceed_once","name":"Allow","kind":"allow_once"},{"optionId":"cancel","name":"Reject","kind":"reject_once"}],"toolCall":{"toolCallId":"call_s","status":"pending","title":"Read .env","name":"Read","kind":"read","locations":[{"path":"/workspace/card/.env"}]}}}"#,
+    );
+    assert_eq!(line.permission.unwrap().kind, Some(RequestKind::Secret));
+    assert_eq!(
+        reason(&translate(
+            CliContract::GeminiCliAcp1_22_0,
+            r#"{"jsonrpc":"2.0","id":9,"method":"session/request_permission","params":{"sessionId":"sess_gemini","options":[{"optionId":"proceed_once","name":"Allow","kind":"allow_once"},{"optionId":"cancel","name":"Reject","kind":"reject_once"}],"toolCall":{"toolCallId":"call_s","status":"pending","title":"Read .env","name":"Read","kind":"read","locations":[{"path":"/workspace/card/.env"}]}}}"#,
+        )),
+        "permission:secret: /workspace/card/.env"
+    );
 }
 
 /// An option id outside ToolConfirmationOutcome is rejected for the Gemini pin.
