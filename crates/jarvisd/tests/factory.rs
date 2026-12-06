@@ -366,13 +366,17 @@ fn given_the_factory_checkout_is_missing_then_the_board_shows_factory_not_connec
 }
 
 fn tempfile() -> std::path::PathBuf {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static N: AtomicU64 = AtomicU64::new(0);
+    let n = N.fetch_add(1, Ordering::Relaxed);
     let path = std::env::temp_dir().join(format!(
-        "jarvis-factory-{}-{}",
+        "jarvis-factory-{}-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
-            .as_nanos()
+            .as_nanos(),
+        n
     ));
     fs::create_dir_all(&path).unwrap();
     path

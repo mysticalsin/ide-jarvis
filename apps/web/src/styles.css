@@ -2623,3 +2623,21 @@ html[data-theme="light"] .idea-form button:hover {
   color: var(--muted);
   font-size: 13px;
 }
+
+.hunk-files-body article[data-hunk-focus="true"] {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.diff-keys {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.diff-keys kbd {
+  font-family: var(--mono);
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius, 6px);
+  padding: 0 4px;
+}

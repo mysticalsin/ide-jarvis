@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { commandForDiffKey, moveFocus, type DiffFocus } from "./diffKeys.ts";
 
 interface HunkDecision {
   action: "accept" | "reject" | "comment";
@@ -30,8 +31,7 @@ type Action = "accept" | "reject" | "comment";
 
 /**
  * Multi-file review of one card's worktree diff.
- * File list plus unified hunks, with accept, reject, and comment on each hunk.
- * The layout follows the diff pane: a file list beside stacked unified hunks.
+ * j/k move between hunks, [ ] move between files, and a/r/c decide the focused hunk.
  */
 export function HunkReview({
   cardId,
@@ -42,11 +42,13 @@ export function HunkReview({
   project: string;
   onRaw: (text: string) => void;
 }) {
+  const rootRef = useRef<HTMLDivElement>(null);
   const [payload, setPayload] = useState<DiffPayload | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [openComment, setOpenComment] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [focus, setFocus] = useState<DiffFocus | null>(null);
 
   const load = useCallback(async () => {
     const response = await fetch(
@@ -70,6 +72,34 @@ export function HunkReview({
       window.clearInterval(timer);
     };
   }, [load]);
+
+  const files = payload?.files ?? [];
+
+  useEffect(() => {
+    rootRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    const stillThere =
+      focus !== null &&
+      files.some((file) => file.path === focus.path && file.hunks.some((hunk) => hunk.id === focus.hunkId));
+    if (stillThere) return;
+    const firstFile = files[0];
+    const firstHunk = firstFile?.hunks[0];
+    const next = firstFile && firstHunk ? { path: firstFile.path, hunkId: firstHunk.id } : null;
+    if (focus?.path === next?.path && focus?.hunkId === next?.hunkId) return;
+    setFocus(next);
+  }, [files, focus]);
+
+  useEffect(() => {
+    rootRef.current?.querySelector('[data-hunk-focus="true"]')?.scrollIntoView({ block: "nearest" });
+  }, [focus]);
+
+  useEffect(() => {
+    if (!openComment || !rootRef.current) return;
+    const node = rootRef.current.querySelector(`[data-comment-text="${cssEscape(openComment)}"]`);
+    if (node instanceof HTMLTextAreaElement) node.focus();
+  }, [openComment]);
 
   async function decide(file: DiffFile, hunk: Hunk, action: Action) {
     const comment = drafts[hunk.id]?.trim() ?? "";
@@ -100,10 +130,45 @@ export function HunkReview({
     await load();
   }
 
-  const files = payload?.files ?? [];
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const target = event.target;
+    const typing =
+      target instanceof HTMLTextAreaElement ||
+      target instanceof HTMLInputElement ||
+      (target instanceof HTMLElement && target.isContentEditable);
+    const command = commandForDiffKey(event.key, typing, event.metaKey || event.ctrlKey || event.altKey);
+    if (!command) return;
+    event.preventDefault();
+    if (command === "next-hunk" || command === "prev-hunk" || command === "next-file" || command === "prev-file") {
+      setFocus(moveFocus(files, focus, command));
+      rootRef.current?.focus();
+      return;
+    }
+    const hit = findHunk(files, focus);
+    if (!hit || busy === hit.hunk.id) return;
+    if (command === "comment") {
+      setOpenComment(hit.hunk.id);
+      return;
+    }
+    void decide(hit.file, hit.hunk, command);
+  }
 
   return (
-    <div className="hunk-review" data-hunk-review="">
+    <div
+      className="hunk-review"
+      data-hunk-review=""
+      tabIndex={0}
+      ref={rootRef}
+      onKeyDown={onKeyDown}
+      role="region"
+      aria-label="Multi-file diff"
+      aria-keyshortcuts="j k [ ] a r c"
+      data-focused-hunk={focus?.hunkId ?? ""}
+    >
+      <p className="diff-keys" data-diff-keys="">
+        <kbd>j</kbd> <kbd>k</kbd> hunk <kbd>[</kbd> <kbd>]</kbd> file <kbd>a</kbd> accept <kbd>r</kbd> reject{" "}
+        <kbd>c</kbd> comment
+      </p>
       <p className="muted" data-diff-source={payload?.source ?? ""}>
         {payload?.source === "worktree" ? "Worktree vs base" : "Diff"}
       </p>
@@ -112,7 +177,18 @@ export function HunkReview({
       <div className="hunk-layout">
         <nav className="hunk-files" aria-label="Changed files">
           {files.map((file) => (
-            <a key={file.path} href={`#hunk-file-${cssId(file.path)}`} data-file={file.path}>
+            <a
+              key={file.path}
+              href={`#hunk-file-${cssId(file.path)}`}
+              data-file={file.path}
+              data-file-focus={focus?.path === file.path ? "true" : "false"}
+              onClick={(event) => {
+                event.preventDefault();
+                const hunk = file.hunks[0];
+                if (hunk) setFocus({ path: file.path, hunkId: hunk.id });
+                rootRef.current?.focus();
+              }}
+            >
               {file.path}
             </a>
           ))}
@@ -122,7 +198,12 @@ export function HunkReview({
             <section key={file.path} id={`hunk-file-${cssId(file.path)}`} data-file-section={file.path}>
               <h3>{file.path}</h3>
               {file.hunks.map((hunk) => (
-                <article key={hunk.id} data-hunk={hunk.id} data-decision={hunk.decision?.action ?? ""}>
+                <article
+                  key={hunk.id}
+                  data-hunk={hunk.id}
+                  data-hunk-focus={focus?.hunkId === hunk.id && focus.path === file.path ? "true" : "false"}
+                  data-decision={hunk.decision?.action ?? ""}
+                >
                   <header>{hunk.header}</header>
                   <HunkLines body={hunk.body} />
                   <div className="hunk-actions">
@@ -198,6 +279,16 @@ export function HunkReview({
   );
 }
 
+function findHunk(files: DiffFile[], focus: DiffFocus | null): { file: DiffFile; hunk: Hunk } | null {
+  if (!focus) return null;
+  for (const file of files) {
+    if (file.path !== focus.path) continue;
+    const hunk = file.hunks.find((item) => item.id === focus.hunkId);
+    if (hunk) return { file, hunk };
+  }
+  return null;
+}
+
 function HunkLines({ body }: { body: string }) {
   const lines = body.endsWith("\n") ? body.slice(0, -1).split("\n") : body.split("\n");
   return (
@@ -219,4 +310,9 @@ function lineClass(line: string): string | undefined {
 
 function cssId(value: string): string {
   return value.replace(/[^a-zA-Z0-9_-]+/g, "-");
+}
+
+function cssEscape(value: string): string {
+  if (typeof CSS !== "undefined" && typeof CSS.escape === "function") return CSS.escape(value);
+  return value.replace(/["\\]/g, "\\$&");
 }
