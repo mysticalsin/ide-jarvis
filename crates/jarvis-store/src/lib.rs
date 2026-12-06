@@ -1,0 +1,211 @@
+//! Append-only SQLite log of Jarvis [`Envelope`]s.
+//!
+//! Rows live in `events`. Callers insert with [`EventStore::append`] or
+//! [`EventStore::append_all`] and read with [`EventStore::read`]. `(card_id, seq)`
+//! is unique: a second insert of the same pair fails and the stored row stays
+//! as it was. A committed transaction is durable across process death.
+
+#![forbid(unsafe_code)]
+
+use std::path::Path;
+use std::time::Duration;
+
+use jarvis_events::{Envelope, EventKind};
+use rusqlite::{params, Connection};
+
+const SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS events (
+    id TEXT PRIMARY KEY NOT NULL,
+    org_id TEXT NOT NULL,
+    project_id TEXT NOT NULL,
+    card_id TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    ts_ms INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    body JSON NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS events_card_id_seq ON events (card_id, seq);
+";
+
+const INSERT_EVENT: &str = "
+INSERT INTO events (id, org_id, project_id, card_id, seq, ts_ms, kind, body)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+";
+
+const SELECT_CARD: &str = "
+SELECT body FROM events WHERE card_id = ?1 ORDER BY seq ASC
+";
+
+/// Failure while opening the log, inserting an event, or reading it back.
+#[derive(Debug)]
+pub enum StoreError {
+    /// An event with this `(card_id, seq)` is already stored.
+    Duplicate { card_id: String, seq: u64 },
+    /// `seq` does not fit in the SQLite INTEGER column.
+    SeqOutOfRange { seq: u64 },
+    /// `EventKind` did not serialize with its `type` tag.
+    UntaggedKind,
+    /// SQLite reported a failure.
+    Sqlite(rusqlite::Error),
+    /// An envelope could not be serialized or deserialized.
+    Json(serde_json::Error),
+}
+
+impl std::fmt::Display for StoreError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            StoreError::Duplicate { card_id, seq } => {
+                write!(f, "duplicate event for card_id {card_id} seq {seq}")
+            }
+            StoreError::SeqOutOfRange { seq } => {
+                write!(f, "event seq {seq} does not fit in an INTEGER column")
+            }
+            StoreError::UntaggedKind => write!(f, "event kind is missing its type tag"),
+            StoreError::Sqlite(err) => write!(f, "sqlite error: {err}"),
+            StoreError::Json(err) => write!(f, "event json error: {err}"),
+        }
+    }
+}
+
+impl std::error::Error for StoreError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            StoreError::Sqlite(err) => Some(err),
+            StoreError::Json(err) => Some(err),
+            StoreError::Duplicate { .. }
+            | StoreError::SeqOutOfRange { .. }
+            | StoreError::UntaggedKind => None,
+        }
+    }
+}
+
+impl From<rusqlite::Error> for StoreError {
+    fn from(err: rusqlite::Error) -> Self {
+        StoreError::Sqlite(err)
+    }
+}
+
+impl From<serde_json::Error> for StoreError {
+    fn from(err: serde_json::Error) -> Self {
+        StoreError::Json(err)
+    }
+}
+
+pub type Result<T> = std::result::Result<T, StoreError>;
+
+/// Open SQLite file of Jarvis events. The same path reopens the same log.
+pub struct EventStore {
+    conn: Connection,
+}
+
+impl EventStore {
+    /// Open `path`, creating the file and the `events` table when missing.
+    pub fn open(path: impl AsRef<Path>) -> Result<Self> {
+        let conn = Connection::open(path)?;
+        conn.busy_timeout(Duration::from_secs(5))?;
+        apply_pragmas(&conn)?;
+        conn.execute_batch(SCHEMA)?;
+        Ok(EventStore { conn })
+    }
+
+    /// Insert one event and commit it before returning.
+    pub fn append(&self, event: &Envelope) -> Result<()> {
+        self.append_all(std::slice::from_ref(event))
+    }
+
+    /// Insert `events` in one SQLite transaction.
+    ///
+    /// The transaction is committed before this method returns. If any insert
+    /// fails, the transaction is rolled back and none of the batch is stored.
+    pub fn append_all(&self, events: &[Envelope]) -> Result<()> {
+        if events.is_empty() {
+            return Ok(());
+        }
+        let tx = self.conn.unchecked_transaction()?;
+        for event in events {
+            insert(&tx, event)?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Events for `card_id`, in ascending `seq` order.
+    pub fn read(&self, card_id: &str) -> Result<Vec<Envelope>> {
+        let mut stmt = self.conn.prepare(SELECT_CARD)?;
+        let rows = stmt.query_map(params![card_id], |row| row.get::<_, String>(0))?;
+        let mut events = Vec::new();
+        for body in rows {
+            let body = body?;
+            events.push(serde_json::from_str(&body)?);
+        }
+        Ok(events)
+    }
+}
+
+fn apply_pragmas(conn: &Connection) -> Result<()> {
+    // FULL makes COMMIT durable before it returns, including across SIGKILL.
+    for sql in ["PRAGMA journal_mode = WAL", "PRAGMA synchronous = FULL"] {
+        drain(conn, sql)?;
+    }
+    Ok(())
+}
+
+fn drain(conn: &Connection, sql: &str) -> Result<()> {
+    let mut stmt = conn.prepare(sql)?;
+    let mut rows = stmt.query(params![])?;
+    while rows.next()?.is_some() {}
+    Ok(())
+}
+
+fn insert(conn: &Connection, event: &Envelope) -> Result<()> {
+    let seq = i64::try_from(event.seq).map_err(|_| StoreError::SeqOutOfRange { seq: event.seq })?;
+    let kind = kind_name(&event.kind)?;
+    let body = serde_json::to_string(event)?;
+    conn.execute(
+        INSERT_EVENT,
+        params![
+            event.id.as_str(),
+            event.corr.org_id.as_str(),
+            event.corr.project_id.as_str(),
+            event.corr.card_id.as_str(),
+            seq,
+            event.ts_ms,
+            kind.as_str(),
+            body.as_str(),
+        ],
+    )
+    .map_err(|err| map_insert_err(err, event))?;
+    Ok(())
+}
+
+fn kind_name(kind: &EventKind) -> Result<String> {
+    let value = serde_json::to_value(kind)?;
+    match value.get("type").and_then(serde_json::Value::as_str) {
+        Some(name) => Ok(name.to_owned()),
+        None => Err(StoreError::UntaggedKind),
+    }
+}
+
+fn map_insert_err(err: rusqlite::Error, event: &Envelope) -> StoreError {
+    if is_card_seq_duplicate(&err) {
+        StoreError::Duplicate {
+            card_id: event.corr.card_id.clone(),
+            seq: event.seq,
+        }
+    } else {
+        StoreError::Sqlite(err)
+    }
+}
+
+fn is_card_seq_duplicate(err: &rusqlite::Error) -> bool {
+    if err.sqlite_extended_error_code() != Some(rusqlite::ffi::SQLITE_CONSTRAINT_UNIQUE) {
+        return false;
+    }
+    match err {
+        rusqlite::Error::SqliteFailure(_, Some(message)) => {
+            message.contains("card_id") && message.contains("seq")
+        }
+        rusqlite::Error::SqliteFailure(_, None) => true,
+        _ => false,
+    }
+}

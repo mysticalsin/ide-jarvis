@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/jarvis-events", "crates/jarvis-board", "crates/jarvisctl"]
+members = ["crates/jarvis-events", "crates/jarvis-board", "crates/jarvis-store", "crates/jarvisctl"]
 
 [workspace.package]
 edition = "2021"
