@@ -13,6 +13,7 @@ members = [
     "crates/jarvis-memory",
     "crates/jarvis-rbac",
     "crates/jarvis-voice",
+    "crates/jarvis-qa",
     "crates/jarvisd",
     "apps/desktop/src-tauri",
 ]

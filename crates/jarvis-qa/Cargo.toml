@@ -1,0 +1,11 @@
+[package]
+name = "jarvis-qa"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "QA factory skeleton. Adapters report observations; they do not write the event log."
+publish = false
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true

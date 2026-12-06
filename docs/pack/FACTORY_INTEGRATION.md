@@ -88,3 +88,7 @@ A factory ticket status is appended as `factory_observed` for machine `ROADMAP`.
 - New story US-025: read `RM-*.md` tickets into events through the factory's `roadmap_items`, and write status through `roadmap_update`, never by editing files.
 - US-018 is unchanged: it already reads `gates.json` in the factory's format and runs `commands[]`.
 - The board projection now maps that file, plus `factory_observed` through `lane_for`, onto the card. Unrun gates stay not-run.
+
+## Stage 2 M9 scaffold
+
+`crates/jarvis-qa` plans `gates.json` and classifies adapter observations. It does not vendor `mysticalsin/software-factory` and it does not call `packet.py` or `criteria.py`. `jarvisd` maps the skeleton's signals onto `qa_started`, `qa_passed`, and `qa_return_to_build`. Detailed Stage-2 stories wait for the Stage 1 gate and the owner's story-list approval. See `docs/pack/stage-2-qa-factory.md`.
