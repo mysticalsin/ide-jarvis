@@ -49,3 +49,70 @@ Source of truth: `scaffold/crates/jarvis-events/src/lib.rs`. This page explains 
 2. Events are never updated or deleted.
 3. Unknown `type` values fail parsing with the line number; they are never skipped.
 4. Model reasoning is never stored; decision summaries are.
+
+## Board projection
+
+The board is a pure projection of the log (`crates/jarvis-board`). `jarvisd` does not persist lanes. Startup, and `POST /v1/projects/{id}/import`, rebuild each project by reading every card in ascending card id and applying that card's events in ascending `seq` (`Board::apply_all`). A restart replays to the same board.
+
+`seq` is per card. A gap is legal (`1` then `5`). Replay order is `seq`, not file order. `(card_id, seq)` is unique in the log; a batch that repeats a pair is rejected and stored in no part.
+
+Two write paths disagree about rejected events:
+
+| Path | On `Err(Rejection)` | After restart |
+|---|---|---|
+| `POST /v1/events` | `409` with the rejection name. The event is not appended. `last_seq` does not advance. | Replay does not list the rejection. A later accepted `seq` may leave a gap. |
+| `POST /v1/projects/{id}/import` | The event is stored, then replay records the rejection on the board. | The same rejection is listed again. |
+
+`POST /v1/events` applies on its own gate. The durable board is always the replay of what was appended.
+
+### Acceptance order
+
+For each event, in order:
+
+1. `idea_captured` on a new card creates it in **Ideas** and sets `last_seq` to that event's `seq`. It does not look at any earlier `seq`. The title is the payload title.
+2. `idea_captured` on a card that already exists is `DuplicateIdea`, including when the card is **Learned** or **Dropped**. The terminal check does not run. Title, lane, and `last_seq` stay.
+3. Any other kind for an unknown card is `UnknownCard`. Nothing is created. An event whose `seq` is lower than the card's `idea_captured` is applied first on replay and is `UnknownCard`; it is not applied again after the idea.
+4. If the card exists and `seq <= last_seq`, the result is `OutOfOrder { got, last }`. Because replay sorts by `seq` and stored seqs are unique, replay itself does not produce `OutOfOrder`. Arrival order on `POST /v1/events` does: a `seq` equal to or lower than the last **accepted** seq. A rejection does not advance `last_seq`.
+5. **Learned** and **Dropped** reject every later event as `IllegalTransition`, except a duplicate idea (rule 2). `dropped` on **Learned** is rejected. `unblocked` on **Dropped** is rejected.
+6. Otherwise the pair (kind, lane) below applies, or the result is `IllegalTransition { from, event }` and `last_seq` stays.
+
+### Lane changes
+
+| Kind | From | Effect |
+|---|---|---|
+| `spec_approved` | Ideas | Record `size`. Move to **Specced**. |
+| `task_ready` | Specced | **Ready**. |
+| `agent_started` | Ready, Working | Set author family, branch, and `agent_id`. A `worktree` workspace records its path; `container`, `micro_vm`, and `remote` clear it. Clear `gates_note`. Move to **Working** (already there is not a new visit). |
+| `agent_needs_input` | Working, Review, QA | Remember that lane, record `reason`, move to **Needs you**. |
+| `agent_resumed` | Needs you | Clear `needs_input`. Return to the lane that was left. If that memory is missing, return to **Working**. |
+| `agent_finished` | Working | Clear `ci_passed`. Move to **In review**. A claim only. |
+| `gate_result` passed, or `advisory: true` | Working, Review, QA, Ready to merge | Stay. `gate_failures` unchanged. Clear `gates_note`. |
+| `gate_result` failed, `advisory` false | Working, Review, QA, Ready to merge | `gate_failures += 1`. Move to **Working**. |
+| `review_verdict` | In review | Author family equals reviewer family, including `other` with the same string: `SameFamilyReview`, stay. Else pass moves to **QA** and fail moves to **Working**. |
+| `qa_result` | QA | Pass moves to **Ready to merge**. Fail moves to **Working**. |
+| `merged` | Ready to merge | Requires `merge_approved_by`. Moves to **Merged**. |
+| `deployed` | Merged | **Shipped**. |
+| `lesson_captured` | Shipped | Append `lesson_id`. Move to **Learned**. |
+| `dropped` | any lane that is not Learned or Dropped | **Dropped**. Other fields (including `needs_input`) stay. |
+
+**Shipped** is not terminal: `dropped` from **Shipped** moves to **Dropped**, and a later event is then illegal.
+
+### Flags, not lanes
+
+These do not change the lane when they are accepted:
+
+| Kind | From | Effect |
+|---|---|---|
+| `pr_opened` | Working, Review, QA, Ready to merge, Needs you | Record `url` on `pr`. |
+| `ci_result` passed, or failed outside Ready to merge | Working, Review, QA, Ready to merge, Needs you | Record `ci_passed`. The card stays. A `false` recorded here is still `false` after a later move to Ready to merge. |
+| `ci_result` failed | Ready to merge | Record `ci_passed: false`, clear `merge_approved_by`, move to **Working**. |
+| `merge_approved` | Ready to merge | Only when `ci_passed` is exactly `true`. Record `by`. Missing or `false` is `CiNotGreen` and does not record `by`. |
+| `lesson_captured` | any non-terminal lane except Shipped | Append `lesson_id`. Stay. |
+| `blocked` | any non-terminal lane | Reason `no gates configured` sets `gates_note` and does not set `blocked`. Any other reason sets `blocked`. |
+| `unblocked` | any non-terminal lane | Clear `blocked`. Does not clear `gates_note`. |
+
+`merged` with no `merge_approved_by` is `MergeWithoutApproval`. The card stays in **Ready to merge**.
+
+`agent_needs_input` outside Working, Review, and QA is `IllegalTransition`. `agent_resumed` outside **Needs you** is `IllegalTransition`. `agent_finished` outside **Working** is `IllegalTransition`. `deployed` outside **Merged** is `IllegalTransition`.
+
+Needs you is ordered longest current wait first. That wait is not part of the ETA. ETA is p50 and p80 of completed Working, Review, and QA visits for the card's size, and it is absent until each of those lanes has at least five completed visits.

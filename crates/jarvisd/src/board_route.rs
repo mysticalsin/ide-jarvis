@@ -46,6 +46,7 @@ pub fn init(data_dir: PathBuf) -> Result<(), String> {
 pub fn router() -> axum::Router {
     axum::Router::new()
         .route("/v1/projects/{id}/board", get(get_board))
+        .route("/v1/projects/{id}/factory", get(get_factory))
         .route("/v1/projects/{id}/import", post(import_log))
         .route("/v1/projects/{id}/commands", post(post_command))
         .with_state(app_state())
@@ -114,6 +115,34 @@ pub(crate) fn append_assigned(mut event: Envelope) -> Result<bool, String> {
         }
     };
     Ok(accepted)
+}
+
+/// Board JSON for `project_id`, the same document `GET /v1/projects/{id}/board` returns.
+pub(crate) fn board_document(project_id: &str) -> Result<serde_json::Value, String> {
+    let app = APP
+        .get()
+        .ok_or_else(|| "data directory was not initialized".to_owned())?;
+    let guard = app.lock();
+    let document = project_board(project_id, guard.boards.get(project_id), &guard.store);
+    serde_json::to_value(&document).map_err(|err| err.to_string())
+}
+
+/// Organisation ids present on events for `project_id`.
+pub(crate) fn project_orgs(project_id: &str) -> Result<BTreeSet<String>, String> {
+    let app = APP
+        .get()
+        .ok_or_else(|| "data directory was not initialized".to_owned())?;
+    let guard = app.lock();
+    let mut orgs = BTreeSet::new();
+    for card_id in guard.store.card_ids().map_err(|err| err.to_string())? {
+        let events = guard.store.read(&card_id).map_err(|err| err.to_string())?;
+        for event in events {
+            if event.corr.project_id == project_id {
+                orgs.insert(event.corr.org_id);
+            }
+        }
+    }
+    Ok(orgs)
 }
 
 /// Directory passed to [`init`]. Worktrees live under it.
@@ -385,6 +414,21 @@ async fn get_board(
     ))
 }
 
+/// The factory canvas is the same board the event log already projected.
+/// This route does not append events.
+async fn get_factory(
+    State(app): State<Arc<App>>,
+    Path(project_id): Path<String>,
+) -> Json<FactoryResponse> {
+    let guard = app.lock();
+    let empty = Board::default();
+    let board = guard.boards.get(&project_id).unwrap_or(&empty);
+    Json(FactoryResponse {
+        project_id,
+        canvas: jarvis_board::canvas::project(board, now_ms()),
+    })
+}
+
 async fn import_log(
     State(app): State<Arc<App>>,
     Path(project_id): Path<String>,
@@ -591,6 +635,13 @@ fn error_response(status: StatusCode, message: impl Into<String>) -> axum::respo
             error: message.into(),
         },
     )
+}
+
+#[derive(Serialize)]
+struct FactoryResponse {
+    project_id: String,
+    #[serde(flatten)]
+    canvas: jarvis_board::canvas::FactoryCanvas,
 }
 
 #[derive(Serialize)]

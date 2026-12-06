@@ -38,7 +38,16 @@ fn when_agent_finished_is_posted_jarvisd_runs_each_commands_entry_and_emits_gate
     });
     fs::write(work.join("gates.json"), gates.to_string()).unwrap();
     let mut fixture = finish_card(&root, &work, "run-card");
-    let events = gate_results(&mut fixture);
+    // `finish_card` returns when the first `gate_result` is stored. The second
+    // command is still running, so poll until both results are in the log.
+    let started = Instant::now();
+    let events = loop {
+        let events = gate_results(&mut fixture);
+        if events.len() >= 2 || started.elapsed() > Duration::from_secs(15) {
+            break events;
+        }
+        thread::sleep(Duration::from_millis(30));
+    };
     assert_eq!(
         events.len(),
         2,
