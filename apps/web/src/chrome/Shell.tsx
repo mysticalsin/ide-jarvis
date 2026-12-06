@@ -4,6 +4,7 @@ const MODES = [
   { id: "home", href: "/", label: "Benchmark" },
   { id: "board", href: "/board", label: "Board" },
   { id: "factory", href: "/factory", label: "Factory" },
+  { id: "registry", href: "/registry", label: "Runtime registry" },
   { id: "codemirror", href: "/codemirror", label: "CodeMirror 6" },
   { id: "monaco", href: "/monaco", label: "Monaco" },
 ] as const;

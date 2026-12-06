@@ -267,7 +267,13 @@ fn finish_card(root: &Path, work: &Path, card: &str) -> Fixture {
                     matches!(&event.kind, EventKind::Blocked { reason } if reason == "no gates configured")
                 }));
         if settled {
-            break;
+            // A later command in gates.json can still be writing. Wait until the
+            // log stops growing so every command's gate_result is visible.
+            thread::sleep(Duration::from_millis(400));
+            let later = read_events(&data, card);
+            if later.len() == events.len() {
+                break;
+            }
         }
         if daemon.try_wait().is_some() || start.elapsed() > Duration::from_secs(15) {
             let (stdout, stderr) = daemon.output();

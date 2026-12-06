@@ -1,0 +1,17 @@
+{
+  "id": "workspace-notes",
+  "version": "0.1.0",
+  "kind": "plugin",
+  "title": "Workspace notes",
+  "summary": "Reads a notes file inside the card workspace.",
+  "compatibility": "jarvis >=0.1.0",
+  "permissions": [{ "capability": "workspace_read" }],
+  "config_schema": {
+    "type": "object",
+    "properties": { "filename": { "type": "string" } }
+  },
+  "secrets": [],
+  "health_check": "notes-health",
+  "install_hook": "notes-install",
+  "remove_hook": "notes-remove"
+}
