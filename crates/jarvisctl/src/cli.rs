@@ -22,6 +22,8 @@ pub enum Invocation {
     Version,
     /// Replay a log.
     Run(Run),
+    /// Reconcile `prd.json` with stored verdicts. The vec is the flags after `prd-sync`.
+    PrdSync(Vec<String>),
 }
 
 /// Which help page to print.
@@ -35,6 +37,8 @@ pub enum HelpTopic {
     Replay,
     /// `version` arguments.
     Version,
+    /// `prd-sync` arguments.
+    PrdSync,
 }
 
 /// A parsed `board` or `replay` invocation.
@@ -74,6 +78,7 @@ where
         "version" | "--version" | "-V" => parse_version(&args[1..]),
         "board" => parse_run(Action::Board, &args[1..]),
         "replay" => parse_run(Action::Replay, &args[1..]),
+        "prd-sync" => parse_prd_sync(&args[1..]),
         other => Err(usage_error(
             &format!("unknown command: {other}"),
             &format!("{USAGE_TOP}\nrun `jarvisctl help` for commands"),
@@ -95,6 +100,7 @@ Usage:
 Commands:
   board      Print the 12-lane board projected from an event log
   replay     Print each event as it is applied, then the same board
+  prd-sync   Reconcile prd.json with stored verdicts. Never invents a pass
   help       Show help for a command
   version    Print the crate version
 
@@ -176,6 +182,20 @@ Usage:
 Prints the jarvisctl crate version and exits 0.
 "
         .to_owned(),
+        HelpTopic::PrdSync => "\
+jarvisctl prd-sync — reconcile prd.json with stored verdicts
+
+Usage:
+  jarvisctl prd-sync [--prd <file>] [--evidence <dir>] [--apply] [--skip <id,id,...>] [--report <file>]
+
+Reads verdict.txt and gate.txt under the evidence dir. Dry-run unless --apply.
+Default --prd is docs/pack/prd.json. Default --evidence is docs/evidence/prd-sync.
+Default skip is US-011,US-014,US-023. Pass --skip with an empty value to skip none.
+There is no flag that marks a story passing. US-011, US-014, and US-023 stay
+passes false unless a caller passes a different skip list and the evidence
+already records a real pass.
+"
+        .to_owned(),
     };
     if body.ends_with('\n') {
         body
@@ -198,15 +218,23 @@ fn parse_help(rest: &[String]) -> Result<Invocation, String> {
         "board" => HelpTopic::Board,
         "replay" => HelpTopic::Replay,
         "version" => HelpTopic::Version,
+        "prd-sync" => HelpTopic::PrdSync,
         "help" => HelpTopic::Overview,
         other => {
             return Err(usage_error(
                 &format!("unknown command: {other}"),
-                "usage: jarvisctl help [board|replay|version]",
+                "usage: jarvisctl help [board|replay|prd-sync|version]",
             ));
         }
     };
     Ok(Invocation::Help(topic))
+}
+
+fn parse_prd_sync(rest: &[String]) -> Result<Invocation, String> {
+    if rest.iter().any(|arg| arg == "--help" || arg == "-h") {
+        return Ok(Invocation::Help(HelpTopic::PrdSync));
+    }
+    Ok(Invocation::PrdSync(rest.to_vec()))
 }
 
 fn parse_version(rest: &[String]) -> Result<Invocation, String> {

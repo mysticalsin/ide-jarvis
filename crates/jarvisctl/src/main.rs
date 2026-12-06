@@ -1,8 +1,10 @@
 //! `jarvisctl` replays an append-only event log.
 //!
 //! `board` prints the 12-lane projection. `replay` prints one line per event
-//! and then that same board. `help` and `version` exit 0. Usage mistakes
-//! exit 2. A log that cannot be read or parsed exits 1.
+//! and then that same board. `prd-sync` reconciles `prd.json` with stored
+//! verdicts and never marks a story passing unless the evidence already says
+//! so. `help` and `version` exit 0. Usage mistakes exit 2. A log that cannot
+//! be read or parsed exits 1.
 
 mod cli;
 mod render;
@@ -26,6 +28,17 @@ fn main() -> ExitCode {
             }
             Err(message) => {
                 eprintln!("{message}");
+                ExitCode::from(1)
+            }
+        },
+        Ok(cli::Invocation::PrdSync(args)) => match jarvisctl::prd_sync::run_from_args(&args) {
+            Ok(code) => ExitCode::from(code),
+            Err(jarvisctl::prd_sync::RunError::Usage(msg)) => {
+                eprintln!("{msg}");
+                ExitCode::from(2)
+            }
+            Err(jarvisctl::prd_sync::RunError::Io(msg)) => {
+                eprintln!("{msg}");
                 ExitCode::from(1)
             }
         },
