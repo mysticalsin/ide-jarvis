@@ -1,0 +1,220 @@
+import { execFileSync, spawn } from "node:child_process";
+import { mkdtempSync, readFileSync } from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright";
+
+const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const repoRoot = path.resolve(webRoot, "../..");
+const eventsPath = path.join(repoRoot, "examples/events.jsonl");
+
+function fail(message) {
+  console.error(message);
+  process.exit(1);
+}
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.on("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      const port = typeof address === "object" && address ? address.port : 0;
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+function run(command, args, options = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, { cwd: repoRoot, ...options });
+    let stdout = "";
+    let stderr = "";
+    child.stdout?.on("data", (chunk) => {
+      stdout += chunk;
+    });
+    child.stderr?.on("data", (chunk) => {
+      stderr += chunk;
+    });
+    child.on("error", reject);
+    child.on("close", (code) => {
+      if (code === 0) resolve({ stdout, stderr });
+      else reject(new Error(`${command} ${args.join(" ")} exited ${code}\n${stderr}`));
+    });
+  });
+}
+
+async function waitForOk(url) {
+  const started = Date.now();
+  for (;;) {
+    try {
+      const response = await fetch(url);
+      if (response.ok) return;
+    } catch {
+      // The server is still starting.
+    }
+    if (Date.now() - started > 20_000) fail(`timed out waiting for ${url}`);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
+const events = readFileSync(eventsPath, "utf8");
+const now = events
+  .split("\n")
+  .filter((line) => line.trim())
+  .reduce((max, line) => Math.max(max, JSON.parse(line).ts_ms), 0);
+
+await run("cargo", ["build", "-p", "jarvisd", "-p", "jarvisctl"]);
+const expected = (
+  await run(path.join(repoRoot, "target/debug/jarvisctl"), ["board", eventsPath])
+).stdout;
+
+try {
+  execFileSync("fuser", ["-k", "4173/tcp"], { stdio: "ignore" });
+} catch {
+  // Nothing was listening.
+}
+await new Promise((resolve) => setTimeout(resolve, 200));
+const apiPort = await freePort();
+const dataDir = mkdtempSync(path.join(os.tmpdir(), "jarvis-board-"));
+const daemon = spawn(
+  path.join(repoRoot, "target/debug/jarvisd"),
+  ["--port", String(apiPort), "--data-dir", dataDir],
+  {
+    cwd: repoRoot,
+    env: { ...process.env, JARVIS_ORG_TOKENS: "dev=amaris" },
+    stdio: "ignore",
+  },
+);
+const web = spawn(
+  "pnpm",
+  ["exec", "vite", "--host", "127.0.0.1", "--port", "4173", "--strictPort", "--bypass-lock"],
+  {
+    cwd: webRoot,
+    env: { ...process.env, JARVIS_API: `http://127.0.0.1:${apiPort}` },
+    stdio: ["ignore", "pipe", "pipe"],
+  },
+);
+let webLog = "";
+web.stdout?.on("data", (chunk) => {
+  webLog += chunk;
+});
+web.stderr?.on("data", (chunk) => {
+  webLog += chunk;
+});
+
+try {
+  await waitForOk(`http://127.0.0.1:${apiPort}/v1/health`);
+  const imported = await fetch(`http://127.0.0.1:${apiPort}/v1/projects/jarvis/import`, {
+    method: "POST",
+    body: events,
+  });
+  if (!imported.ok) fail(`import failed: ${imported.status} ${await imported.text()}`);
+  const viteDied = new Promise((_, reject) => {
+    web.on("exit", (code) => reject(new Error(`vite exited ${code}\n${webLog}`)));
+  });
+  await Promise.race([waitForOk("http://127.0.0.1:4173/board"), viteDied]);
+
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  await page.goto(
+    `http://127.0.0.1:4173/board?project=jarvis&now=${now}&stream=${encodeURIComponent(`ws://127.0.0.1:${apiPort}`)}`,
+  );
+  await page.waitForSelector("[data-board-lines]");
+  await page.waitForSelector('[data-stream="open"]');
+  await page.waitForTimeout(400);
+  await page.waitForSelector('[data-stream="open"]');
+  const rendered = await page.locator("[data-board-lines]").evaluate((node) => node.textContent ?? "");
+  if (rendered !== expected) {
+    const left = rendered.split("\n");
+    const right = expected.split("\n");
+    const count = Math.max(left.length, right.length);
+    const diffs = [];
+    for (let i = 0; i < count; i += 1) {
+      if (left[i] !== right[i]) diffs.push(`${i + 1}\n  ui: ${JSON.stringify(left[i])}\n  ctl: ${JSON.stringify(right[i])}`);
+    }
+    fail(`board lines differ from jarvisctl\n${diffs.slice(0, 12).join("\n")}`);
+  }
+
+  const card = page.locator('[data-card-id="pty-pool"]');
+  const fields = {
+    title: await card.locator("[data-title]").getAttribute("data-title"),
+    agent: await card.locator("[data-agent]").getAttribute("data-agent"),
+    family: await card.locator("[data-family]").getAttribute("data-family"),
+    branch: await card.locator("[data-branch]").getAttribute("data-branch"),
+    last: await card.locator("[data-last-message]").getAttribute("data-last-message"),
+    gates: await card.locator("[data-gate-failures]").getAttribute("data-gate-failures"),
+    eta: await card.locator("[data-eta]").getAttribute("data-eta"),
+  };
+  if (fields.title !== "PTY pool") fail(`title ${fields.title}`);
+  if (fields.agent !== "devon-2") fail(`agent ${fields.agent}`);
+  if (fields.family !== "anthropic") fail(`family ${fields.family}`);
+  if (fields.branch !== "jarvis/x") fail(`branch ${fields.branch}`);
+  if (fields.last !== "permission: run docker compose up") fail(`last message ${fields.last}`);
+  if (fields.gates !== "0") fail(`gate failures ${fields.gates}`);
+  if (!fields.eta?.includes("not enough history")) fail(`eta ${fields.eta}`);
+
+  const working = page.locator('[data-lane="working"] [data-card-id="auth-fix"] [data-eta]');
+  const workingEta = await working.getAttribute("data-eta");
+  if (workingEta === "not enough history" || workingEta === "—") {
+    fail(`working card should show an ETA, got ${workingEta}`);
+  }
+
+  const started = Date.now();
+  const posted = await fetch(`http://127.0.0.1:${apiPort}/v1/projects/jarvis/import`, {
+    method: "POST",
+    body: `${JSON.stringify({
+      id: "e-need-auth",
+      seq: 80,
+      ts_ms: now + 1,
+      org_id: "amaris",
+      project_id: "jarvis",
+      card_id: "auth-fix",
+      agent_id: "devon",
+      kind: { type: "agent_needs_input", reason: "permission: deploy" },
+    })}\n`,
+  });
+  if (!posted.ok) fail(`needs-input post failed: ${posted.status} ${await posted.text()}`);
+  try {
+    await page.waitForFunction(
+      () => {
+        const lane = document.querySelector('[data-lane="needs_you"]');
+        const ids = [...(lane?.querySelectorAll("[data-card-id]") ?? [])].map((node) =>
+          node.getAttribute("data-card-id"),
+        );
+        return ids[0] === "pty-pool" && ids[1] === "auth-fix";
+      },
+      null,
+      { timeout: 1000 },
+    );
+  } catch (error) {
+    const ids = await page.locator('[data-lane="needs_you"] [data-card-id]').evaluateAll((nodes) =>
+      nodes.map((node) => node.getAttribute("data-card-id")),
+    );
+    const stream = await page.locator("[data-stream]").getAttribute("data-stream");
+    const count = await page.locator("[data-stream]").getAttribute("data-stream-count");
+    const viaPage = await page.evaluate(async () => {
+      const response = await fetch(`/v1/projects/jarvis/board?t=${Date.now()}`, { cache: "no-store" });
+      const body = await response.json();
+      return body.lanes.find((lane) => lane.lane === "needs_you")?.cards.map((card) => card.id);
+    });
+    const live = await fetch(`http://127.0.0.1:${apiPort}/v1/projects/jarvis/board`).then((response) => response.json());
+    const liveIds = live.lanes.find((lane) => lane.lane === "needs_you")?.cards.map((card) => card.id);
+    fail(
+      `Needs you did not update (${error instanceof Error ? error.message : error}); lane=${JSON.stringify(ids)} stream=${stream} count=${count} api=${JSON.stringify(liveIds)} viaPage=${JSON.stringify(viaPage)}\n${webLog}`,
+    );
+  }
+  const elapsed = Date.now() - started;
+  if (elapsed > 1000) fail(`Needs you update took ${elapsed} ms`);
+  const moved = await page.locator('[data-lane="needs_you"] [data-card-id="auth-fix"] [data-last-message]').getAttribute(
+    "data-last-message",
+  );
+  if (moved !== "permission: deploy") fail(`moved card last message ${moved}`);
+  await browser.close();
+  console.log(`board lines match jarvisctl; Needs you updated in ${elapsed} ms`);
+} finally {
+  daemon.kill();
+  web.kill();
+}

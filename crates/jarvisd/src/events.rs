@@ -32,6 +32,8 @@ use jarvis_store::EventStore;
 use serde_json::{json, Value};
 use tokio::sync::broadcast;
 
+static BUS: OnceLock<broadcast::Sender<String>> = OnceLock::new();
+
 const EVENTS_DB: &str = "events.sqlite";
 const DATA_DIR_ENV: &str = "JARVIS_DATA_DIR";
 const ORG_TOKENS_ENV: &str = "JARVIS_ORG_TOKENS";
@@ -55,8 +57,16 @@ enum Decision {
     Rejected { name: &'static str, frame: String },
 }
 
+/// Push one stored event to `GET /v1/events/stream` subscribers.
+pub(crate) fn publish(frame: &str) {
+    if let Some(bus) = BUS.get() {
+        let _ = bus.send(frame.to_owned());
+    }
+}
+
 pub fn router() -> Router {
     let (bus, _) = broadcast::channel(1024);
+    let _ = BUS.set(bus.clone());
     let state = AppState {
         inner: Arc::new(Mutex::new(Inner {
             data_dir: data_dir_from_env(),

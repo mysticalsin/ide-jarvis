@@ -29,6 +29,86 @@ a {
   color: var(--accent);
 }
 
+.board-page {
+  min-height: 100%;
+  padding: 12px 14px 24px;
+}
+
+.board-bar {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+}
+
+.board-bar h1 {
+  font-size: 18px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.muted {
+  color: var(--muted);
+  margin: 0;
+}
+
+.lanes {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  align-items: flex-start;
+  padding-bottom: 8px;
+}
+
+.lane {
+  flex: 0 0 220px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+}
+
+.lane h2 {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  padding: 8px 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.lane-needs {
+  border-color: #e6c07a;
+}
+
+.card {
+  border-top: 1px solid var(--line);
+  padding: 8px 10px;
+}
+
+.card h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+
+.card p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.board-lines {
+  margin-top: 16px;
+  padding: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  color: var(--ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  white-space: pre;
+  overflow-x: auto;
+}
+
 .shell {
   display: flex;
   flex-direction: column;
