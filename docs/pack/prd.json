@@ -30,8 +30,8 @@
         "Quality gate passes"
       ],
       "priority": 2,
-      "passes": false,
-      "notes": "Implemented and tested in scaffold/crates/jarvis-board; Vera review pending"
+      "passes": true,
+      "notes": "verified by Composer (composer-2.5) at 6973d602bab6935f6c79b461f26acbd6ce24bdac"
     },
     {
       "id": "US-003",
