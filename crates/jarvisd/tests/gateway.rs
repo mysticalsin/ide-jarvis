@@ -19,14 +19,8 @@ use serde_json::{json, Value};
 
 #[test]
 fn get_v1_gateway_labels_mock_and_omits_the_retired_voice_model() {
-    let port = ephemeral_port();
-    let mut daemon = Daemon::spawn(Spawn {
-        port,
-        data_dir: None,
-        config: None,
-        mock_usd_micros: None,
-    });
-    daemon.wait_until_accepting();
+    let daemon = Daemon::spawn_listening(None, None, None);
+    let port = daemon.port;
     let (status, body) = http(port, "GET", "/v1/gateway", None);
     assert_eq!(status, 200, "{body}");
     let json: Value = serde_json::from_str(&body).expect("json");
@@ -110,14 +104,8 @@ fn fr_13_5_daemon_reads_a_secret_stored_in_the_os_keychain() {
     let root = temp_dir("fr135");
     let config = root.join("gateway.json");
     fs::write(&config, gateway_config(slot, &[])).expect("config");
-    let port = ephemeral_port();
-    let mut daemon = Daemon::spawn(Spawn {
-        port,
-        data_dir: Some(root.join("data")),
-        config: Some(config),
-        mock_usd_micros: None,
-    });
-    daemon.wait_until_accepting();
+    let daemon = Daemon::spawn_listening(Some(root.join("data")), Some(config), None);
+    let port = daemon.port;
 
     let (status, body) = http(port, "GET", "/v1/gateway", None);
     assert_eq!(status, 200, "{body}");
@@ -154,14 +142,8 @@ fn fr_13_4_budget_reached_appends_agent_needs_input_and_moves_the_cards_to_needs
     )
     .expect("config");
 
-    let port = ephemeral_port();
-    let mut daemon = Daemon::spawn(Spawn {
-        port,
-        data_dir: Some(data.clone()),
-        config: Some(config.clone()),
-        mock_usd_micros: Some(600),
-    });
-    daemon.wait_until_accepting();
+    let mut daemon = Daemon::spawn_listening(Some(data.clone()), Some(config.clone()), Some(600));
+    let port = daemon.port;
 
     let imported = http(
         port,
@@ -250,14 +232,8 @@ fn fr_13_4_budget_reached_appends_agent_needs_input_and_moves_the_cards_to_needs
     );
 
     daemon.stop();
-    let port = ephemeral_port();
-    let mut restarted = Daemon::spawn(Spawn {
-        port,
-        data_dir: Some(data.clone()),
-        config: Some(config),
-        mock_usd_micros: None,
-    });
-    restarted.wait_until_accepting();
+    let restarted = Daemon::spawn_listening(Some(data.clone()), Some(config), None);
+    let port = restarted.port;
     assert_eq!(lane(port, "card-a"), "needs_you");
     assert_eq!(needs_input_reason(port, "card-a"), reason);
     assert_eq!(lane(port, "card-b"), "needs_you");
@@ -268,6 +244,7 @@ fn fr_13_4_budget_reached_appends_agent_needs_input_and_moves_the_cards_to_needs
     );
 }
 
+#[derive(Clone)]
 struct Spawn {
     port: u16,
     data_dir: Option<PathBuf>,
@@ -322,17 +299,41 @@ impl Daemon {
         }
     }
 
+    /// Bind a free port. Parallel tests can lose the port between the probe
+    /// bind and `jarvisd` claiming it, so a taken port is tried again.
+    fn spawn_listening(
+        data_dir: Option<PathBuf>,
+        config: Option<PathBuf>,
+        mock_usd_micros: Option<u64>,
+    ) -> Self {
+        let mut last = String::new();
+        for attempt in 1..=8 {
+            let mut daemon = Self::spawn(Spawn {
+                port: ephemeral_port(),
+                data_dir: data_dir.clone(),
+                config: config.clone(),
+                mock_usd_micros,
+            });
+            match daemon.wait_for_listen() {
+                Ok(()) => return daemon,
+                Err(detail) if detail.contains("in use") && attempt < 8 => last = detail,
+                Err(detail) => panic!("jarvisd exited\n{detail}"),
+            }
+        }
+        panic!("jarvisd could not bind a free port\n{last}");
+    }
+
     fn stop(&mut self) {
         let _ = self.output();
     }
 
-    fn wait_until_accepting(&mut self) {
+    fn wait_for_listen(&mut self) -> Result<(), String> {
         let start = Instant::now();
         let port = self.port;
         loop {
             if self.try_wait().is_some() {
                 let (stdout, stderr) = self.output();
-                panic!("jarvisd exited\nstdout:\n{stdout}\nstderr:\n{stderr}");
+                return Err(format!("stdout:\n{stdout}\nstderr:\n{stderr}"));
             }
             if TcpStream::connect_timeout(
                 &SocketAddr::from((Ipv4Addr::LOCALHOST, port)),
@@ -340,11 +341,13 @@ impl Daemon {
             )
             .is_ok()
             {
-                return;
+                return Ok(());
             }
             if start.elapsed() > Duration::from_secs(5) {
                 let (stdout, stderr) = self.output();
-                panic!("jarvisd did not listen\nstdout:\n{stdout}\nstderr:\n{stderr}");
+                return Err(format!(
+                    "did not listen\nstdout:\n{stdout}\nstderr:\n{stderr}"
+                ));
             }
             thread::sleep(Duration::from_millis(20));
         }

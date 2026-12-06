@@ -11,6 +11,17 @@ function fail(message) {
   process.exit(1);
 }
 
+function rgb(hex) {
+  const value = hex.replace("#", "");
+  const n = Number.parseInt(value, 16);
+  return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
+}
+
+async function expectPaint(page, selector, property, hex, label) {
+  const actual = await page.locator(selector).first().evaluate((el, name) => getComputedStyle(el)[name], property);
+  if (actual !== rgb(hex)) fail(`${label}: ${selector} ${property} ${actual}, expected ${rgb(hex)}`);
+}
+
 function freePort() {
   return new Promise((resolve, reject) => {
     const server = net.createServer();
@@ -117,6 +128,37 @@ try {
   const appSize = await page.locator('[data-star-id="file-app"]').getAttribute("data-size");
   if (boardSize !== "2" || appSize !== "0.4") fail(`sizes ${boardSize} ${appSize}`);
 
+  await expectPaint(page, '.sky-shell[data-mode="universe"]', "backgroundColor", "#050508", "universe canvas");
+  await expectPaint(page, '.sky-swatch[data-token="universe-star"]', "backgroundColor", "#ffffff", "star token");
+  await expectPaint(page, '.sky-swatch[data-token="universe-filament"]', "backgroundColor", "#1c222c", "filament token");
+  await expectPaint(page, '.sky-swatch[data-token="universe-comet-read"]', "backgroundColor", "#4ca8e8", "comet read token");
+  await expectPaint(page, '.sky-swatch[data-token="universe-comet-write"]', "backgroundColor", "#ffffff", "comet write token");
+  await expectPaint(page, '.sky-swatch[data-token="universe-needs-you"]', "backgroundColor", "#e6c07a", "needs-you token");
+  await expectPaint(page, '.sky-swatch[data-token="universe-gate-fail"]', "backgroundColor", "#ffb4ab", "gate failure token");
+  await expectPaint(page, '.sky-swatch[data-token="universe-overlap"]', "backgroundColor", "#6ec4ff", "overlap token");
+  await expectPaint(page, '[data-filament-kind="call"]', "color", "#e6ebf0", "filament text");
+  await expectPaint(page, '[data-filament-kind="call"] .sky-swatch', "backgroundColor", "#1c222c", "filament row");
+  await expectPaint(page, '[data-comet-event="evt-1"]', "color", "#ffffff", "write comet row");
+  await expectPaint(page, '[data-plot-star="file-board"]', "fill", "#ffffff", "plot star");
+  await expectPaint(page, ".sky-plot-filament", "stroke", "#1c222c", "plot filament");
+  await expectPaint(page, '[data-plot-comet-action="write"]', "fill", "#ffffff", "plot write comet");
+  if ((await page.locator('[data-plot-star="file-board"]').getAttribute("cx")) !== "8") fail("plot x");
+  if ((await page.locator('[data-plot-star="file-board"]').getAttribute("cy")) !== "36") fail("plot y");
+  if ((await page.locator("[data-plot-star]").count()) !== 3) fail("plot star count");
+  if ((await page.locator('[data-sky-plot="MOCK"]').count()) !== 1) fail("plot is not labeled MOCK");
+  const alerts = await page.locator("[data-sky-alerts]").innerText();
+  if (!alerts.includes("MOCK") || !alerts.includes("no needs-you, gate-failure, or overlap event")) {
+    fail(`alerts ${alerts}`);
+  }
+  for (const mark of ["needs-you", "gate-fail", "overlap"]) {
+    if ((await page.locator(`[data-mark="${mark}"]`).getAttribute("data-mark-count")) !== "0") {
+      fail(`${mark} count is not the stub zero`);
+    }
+  }
+  if ((await page.locator('[data-folder="crates"]').count()) !== 1) fail("crates arm");
+  if ((await page.locator('[data-folder="apps"]').count()) !== 1) fail("apps arm");
+  if ((await page.locator("canvas").count()) !== 0) fail("token polish rendered a canvas");
+
   await page.locator('[data-star-id="file-board"]').focus();
   await page.keyboard.press("Enter");
   const inspector = await page.locator("[data-inspector-star]").innerText();
@@ -124,6 +166,7 @@ try {
 
   await page.locator("[data-sky-search]").fill("App.tsx");
   if ((await page.locator("[data-star-id]").count()) !== 1) fail("search did not filter the list");
+  if ((await page.locator("[data-plot-star]").count()) !== 1) fail("plot did not follow the search");
   await page.locator("[data-sky-search]").fill("");
 
   const rail = await page.locator(".sky-rail").boundingBox();
@@ -148,6 +191,23 @@ try {
   }
   if ((await page.locator('[data-lesson="lesson-missing-bank"]').count()) !== 0) fail("unknown bank lesson rendered");
   if ((await page.locator('[data-synapse-kind="recall"]').count()) !== 1) fail("recall synapse");
+  await expectPaint(page, '.sky-swatch[data-token="brain-lobe"]', "backgroundColor", "#11141b", "lobe token");
+  await expectPaint(page, '.sky-swatch[data-token="brain-neuron"]', "backgroundColor", "#ffffff", "neuron token");
+  await expectPaint(page, '.sky-swatch[data-token="brain-lesson"]', "backgroundColor", "#6ec4ff", "lesson token");
+  await expectPaint(page, '.sky-swatch[data-token="brain-lesson-dim"]', "backgroundColor", "#9aa6b2", "dim lesson token");
+  await expectPaint(page, '.sky-swatch[data-token="brain-synapse"]', "backgroundColor", "#1c222c", "synapse token");
+  await expectPaint(page, '.sky-swatch[data-token="brain-spark"]', "backgroundColor", "#6ec4ff", "spark token");
+  await expectPaint(page, '[data-lobe="bank-user"]', "backgroundColor", "#11141b", "lobe row");
+  await expectPaint(page, '[data-lesson="lesson-log"] .lesson-name', "color", "#6ec4ff", "lesson row");
+  await expectPaint(page, '[data-lesson="lesson-old"] .lesson-name', "color", "#9aa6b2", "dim lesson row");
+  await expectPaint(page, '[data-synapse-kind="recall"]', "color", "#e6ebf0", "spark text");
+  await expectPaint(page, '[data-synapse-kind="recall"] .sky-swatch', "backgroundColor", "#6ec4ff", "spark row");
+  await expectPaint(page, '[data-synapse-kind="link"]', "color", "#e6ebf0", "synapse text");
+  await expectPaint(page, '[data-synapse-kind="link"] .sky-swatch', "backgroundColor", "#1c222c", "synapse row");
+  const foldNote = await page.locator("[data-fold-paint]").innerText();
+  if (!foldNote.includes("MOCK") || !foldNote.includes("900ms") || !foldNote.includes("not played")) {
+    fail(`fold note ${foldNote}`);
+  }
   const body = await page.locator("body").innerText();
   if (!body.includes("Memory service is not connected")) fail("memory service looks connected");
   if ((await page.locator("canvas").count()) !== 0) fail("brain mode rendered a canvas");

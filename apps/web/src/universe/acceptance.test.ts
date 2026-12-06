@@ -3,6 +3,14 @@ import { codeGraphFilament } from "./filaments.ts";
 import { universeBrainEnabled, universePrepHref } from "./flags.ts";
 import { stubFoldRequest, stubLayoutRequest } from "./fixture.ts";
 import { layoutStars, starBrightness, starSize } from "./layout.ts";
+import {
+  STUB_SKY_ALERTS,
+  brainTokensCovered,
+  countSkyAlerts,
+  plotPercents,
+  repositoryArms,
+  universeTokensCovered,
+} from "./paint.ts";
 
 let failed = 0;
 
@@ -115,6 +123,50 @@ check(
 check(
   "reduced motion holds the fold still",
   folded.animated === false && held.animated === false && folded.durationMs === 900 && held.durationMs === 0,
+);
+check(
+  "Universe paint covers star, filament, comet read, comet write, needs-you, gate failure, and overlap tokens",
+  universeTokensCovered(),
+);
+check(
+  "Brain paint covers lobe, neuron, lesson, dim lesson, synapse, spark, and the fold token",
+  brainTokensCovered(),
+);
+const stubAlerts = countSkyAlerts(STUB_SKY_ALERTS);
+check(
+  "stub sky alerts stay empty without a needs-you, gate-failure, or overlap event",
+  stubAlerts.needsYou === 0 && stubAlerts.gateFail === 0 && stubAlerts.overlap === 0,
+);
+const counted = countSkyAlerts({
+  needsYou: ["evt-a", " evt-a ", ""],
+  gateFail: ["file-board", "file-app"],
+  overlap: ["file-board", "file-board"],
+});
+check(
+  "sky alert counts keep distinct event ids and drop blanks",
+  counted.needsYou === 1 && counted.gateFail === 2 && counted.overlap === 1,
+);
+const plotted = plotPercents(once.stars);
+const plotAt = Object.fromEntries(once.stars.map((star, index) => [star.id, plotted[index]]));
+check(
+  "MOCK plot places stub stars from layout coordinates",
+  plotAt["file-board"]?.left === 8 &&
+    plotAt["file-board"]?.top === 36 &&
+    plotAt["file-events"]?.left === 92 &&
+    plotAt["file-events"]?.top === 8 &&
+    plotAt["file-app"]?.left === 36 &&
+    plotAt["file-app"]?.top === 92 &&
+    plotPercents([]).length === 0,
+);
+check(
+  "MOCK plot keeps a single star centered",
+  plotPercents([{ x: 3, y: 4 }])[0]?.left === 50 && plotPercents([{ x: 3, y: 4 }])[0]?.top === 50,
+);
+check(
+  "repository rail lists folders from the placed stars",
+  repositoryArms(once.stars)
+    .map((arm) => `${arm.repoId}/${arm.folder}`)
+    .join(" ") === "ide-jarvis/apps ide-jarvis/crates" && repositoryArms([]).length === 0,
 );
 
 if (failed > 0) {

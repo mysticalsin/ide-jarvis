@@ -5,7 +5,18 @@ import { ThemeSwitch } from "../theme/ThemeSwitch";
 import { stage2BrainFold } from "./brain.ts";
 import { stubFoldRequest, stubLayoutRequest } from "./fixture.ts";
 import { universeBrainEnabled } from "./flags.ts";
-import type { LayoutReply, LayoutResult } from "./types.ts";
+import {
+  BRAIN_PAINT,
+  STUB_SKY_ALERTS,
+  UNIVERSE_PAINT,
+  countSkyAlerts,
+  plotPercents,
+  repositoryArms,
+  skyMarkFor,
+  tokenId,
+} from "./paint.ts";
+import type { SkyAlertCounts } from "./paint.ts";
+import type { CodeGraphFilament, Comet, LayoutReply, LayoutResult, PlacedStar } from "./types.ts";
 
 type SkyMode = "universe" | "brain";
 
@@ -79,7 +90,9 @@ function SkyShell({ initialMode }: { initialMode: SkyMode }) {
   );
   const selectedStar = layout?.stars.find((star) => star.id === selectedId) ?? null;
   const selectedNeuron = folded?.neurons.find((neuron) => neuron.id === selectedId) ?? null;
-  const repos = [...new Set((layout?.stars ?? []).map((star) => star.repoId))];
+  const arms = repositoryArms(stars);
+  const repos = [...new Set(arms.map((arm) => arm.repoId))];
+  const alerts = countSkyAlerts(STUB_SKY_ALERTS);
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.target instanceof HTMLInputElement) return;
@@ -104,17 +117,32 @@ function SkyShell({ initialMode }: { initialMode: SkyMode }) {
     >
       <aside className="sky-rail" aria-label="Rail">
         <p className="rail-label">{mode === "universe" ? "Repositories" : "Memory banks"}</p>
-        {mode === "universe"
-          ? repos.map((repoId) => (
-              <p key={repoId} data-repo={repoId}>
-                {repoId}
-              </p>
+        {mode === "universe" ? (
+          arms.length === 0 ? (
+            <p>No matching repository.</p>
+          ) : (
+            repos.map((repoId) => (
+              <div key={repoId} className="sky-repo" data-repo={repoId}>
+                <p>{repoId}</p>
+                <ul className="sky-arms">
+                  {arms
+                    .filter((arm) => arm.repoId === repoId)
+                    .map((arm) => (
+                      <li key={`${repoId}/${arm.folder}`} data-folder={arm.folder}>
+                        {arm.folder}
+                      </li>
+                    ))}
+                </ul>
+              </div>
             ))
-          : (folded?.lobes ?? []).map((lobe) => (
-              <p key={lobe.id} data-lobe={lobe.id} data-lobe-scope={lobe.scope}>
-                {lobe.label}
-              </p>
-            ))}
+          )
+        ) : (
+          (folded?.lobes ?? []).map((lobe) => (
+            <p key={lobe.id} data-lobe={lobe.id} data-lobe-scope={lobe.scope}>
+              {lobe.label}
+            </p>
+          ))
+        )}
       </aside>
       <section className="sky-center" aria-label="List view">
         <header className="sky-banner">
@@ -158,6 +186,9 @@ function SkyShell({ initialMode }: { initialMode: SkyMode }) {
         ) : null}
         {mode === "universe" && layout ? (
           <>
+            <TokenLegend heading="MOCK sky tokens" rows={UNIVERSE_PAINT} alerts={alerts} />
+            <p data-sky-alerts="MOCK">MOCK · the stub log has no needs-you, gate-failure, or overlap event.</p>
+            <SkyPlot stars={stars} filaments={layout.filaments} comets={layout.comets} />
             <table data-list="stars">
               <caption>Stars from the layout worker stub</caption>
               <thead>
@@ -189,7 +220,14 @@ function SkyShell({ initialMode }: { initialMode: SkyMode }) {
                       setSelectedId(star.id);
                     }}
                   >
-                    <td>{star.path}</td>
+                    <td>
+                      <span
+                        className="sky-star-mark"
+                        data-token="universe-star"
+                        style={{ opacity: star.brightness, width: `${Math.round(8 + star.size * 4)}px` }}
+                      />
+                      {star.path}
+                    </td>
                     <td>{star.x}</td>
                     <td>{star.y}</td>
                     <td>{star.z}</td>
@@ -203,11 +241,13 @@ function SkyShell({ initialMode }: { initialMode: SkyMode }) {
               {layout.filaments.map((filament) => (
                 <li
                   key={filament.id}
+                  className="sky-filament"
                   data-filament-kind={filament.kind}
                   data-filament-from={filament.fromStarId}
                   data-filament-to={filament.toStarId}
                   data-filament-symbol={filament.symbol}
                 >
+                  <span className="sky-swatch" data-token="universe-filament" />
                   {filament.kind} {filament.symbol} {filament.fromStarId} {filament.toStarId}
                 </li>
               ))}
@@ -225,6 +265,8 @@ function SkyShell({ initialMode }: { initialMode: SkyMode }) {
         ) : null}
         {mode === "brain" && folded ? (
           <>
+            <TokenLegend heading="MOCK brain tokens" rows={BRAIN_PAINT} alerts={null} />
+            <p data-fold-paint="brain-fold">MOCK · fold token {folded.durationMs}ms · not played</p>
             <table data-list="neurons">
               <caption>Lessons folded by memory bank</caption>
               <thead>
@@ -253,7 +295,16 @@ function SkyShell({ initialMode }: { initialMode: SkyMode }) {
                       setSelectedId(neuron.id);
                     }}
                   >
-                    <td>{neuron.title}</td>
+                    <td>
+                      <span
+                        className="sky-neuron-mark"
+                        data-token="brain-neuron"
+                        style={{ opacity: neuron.brightness }}
+                      />
+                      <span className="lesson-name" data-paint={neuron.retiring ? "brain-lesson-dim" : "brain-lesson"}>
+                        {neuron.title}
+                      </span>
+                    </td>
                     <td>{neuron.lobeId}</td>
                     <td>{neuron.brightness}</td>
                     <td>{neuron.starIds.join(", ")}</td>
@@ -270,6 +321,7 @@ function SkyShell({ initialMode }: { initialMode: SkyMode }) {
                   data-synapse-to={synapse.toId}
                   data-synapse-event={synapse.eventId ?? ""}
                 >
+                  <span className="sky-swatch" data-token={synapse.kind === "recall" ? "brain-spark" : "brain-synapse"} />
                   {synapse.kind} {synapse.fromId} {synapse.toId}
                 </li>
               ))}
@@ -282,7 +334,10 @@ function SkyShell({ initialMode }: { initialMode: SkyMode }) {
         <h2>Inspector</h2>
         {mode === "universe" && selectedStar ? (
           <>
-            <p data-inspector-star={selectedStar.id}>{selectedStar.path}</p>
+            <p data-inspector-star={selectedStar.id}>
+              <span className="sky-star-mark" data-token="universe-star" style={{ opacity: selectedStar.brightness }} />
+              {selectedStar.path}
+            </p>
             <p>
               {selectedStar.x}, {selectedStar.y}, {selectedStar.z}
             </p>
@@ -290,7 +345,8 @@ function SkyShell({ initialMode }: { initialMode: SkyMode }) {
               {(layout?.filaments ?? [])
                 .filter((filament) => filament.fromStarId === selectedStar.id || filament.toStarId === selectedStar.id)
                 .map((filament) => (
-                  <li key={filament.id}>
+                  <li key={filament.id} className="sky-filament">
+                    <span className="sky-swatch" data-token="universe-filament" />
                     {filament.kind} {filament.symbol}
                   </li>
                 ))}
@@ -299,7 +355,12 @@ function SkyShell({ initialMode }: { initialMode: SkyMode }) {
         ) : null}
         {mode === "brain" && selectedNeuron ? (
           <>
-            <p data-inspector-lesson={selectedNeuron.id}>{selectedNeuron.title}</p>
+            <p
+              data-inspector-lesson={selectedNeuron.id}
+              data-paint={selectedNeuron.retiring ? "brain-lesson-dim" : "brain-lesson"}
+            >
+              {selectedNeuron.title}
+            </p>
             <p>Brightness {selectedNeuron.brightness}</p>
             <p>Memory service is not connected.</p>
           </>
@@ -309,4 +370,107 @@ function SkyShell({ initialMode }: { initialMode: SkyMode }) {
       </aside>
     </div>
   );
+}
+
+function TokenLegend({
+  heading,
+  rows,
+  alerts,
+}: {
+  heading: string;
+  rows: readonly { cssVar: string; label: string }[];
+  alerts: SkyAlertCounts | null;
+}) {
+  return (
+    <section className="sky-legend-wrap" aria-label={heading}>
+      <h2>{heading}</h2>
+      <ul className="sky-legend" data-token-legend="MOCK">
+        {rows.map((row) => {
+          const mark = skyMarkFor(row.cssVar);
+          const count = mark && alerts ? alerts[mark.countKey] : null;
+          return (
+            <li key={row.cssVar}>
+              <span className="sky-swatch" data-token={tokenId(row.cssVar)} />
+              <span>{row.label}</span>
+              {mark && count !== null ? (
+                <span data-mark={mark.id} data-mark-count={count}>
+                  {count}
+                </span>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function SkyPlot({
+  stars,
+  filaments,
+  comets,
+}: {
+  stars: PlacedStar[];
+  filaments: CodeGraphFilament[];
+  comets: Comet[];
+}) {
+  const points = plotPercents(stars);
+  const at = new Map(stars.map((star, index) => [star.id, points[index]]));
+  return (
+    <figure className="sky-plot-wrap" data-sky-plot="MOCK">
+      <figcaption>MOCK plot of stub coordinates. The list is the view.</figcaption>
+      <svg className="sky-plot" viewBox="0 0 100 100" aria-hidden="true">
+        {filaments.map((filament) => {
+          const from = at.get(filament.fromStarId);
+          const to = at.get(filament.toStarId);
+          if (!from || !to) return null;
+          return (
+            <line
+              key={filament.id}
+              className="sky-plot-filament"
+              data-plot-filament={filament.id}
+              x1={from.left}
+              y1={from.top}
+              x2={to.left}
+              y2={to.top}
+            />
+          );
+        })}
+        {stars.map((star, index) => {
+          const point = points[index];
+          if (!point) return null;
+          return (
+            <circle
+              key={star.id}
+              className="sky-plot-star"
+              data-plot-star={star.id}
+              cx={point.left}
+              cy={point.top}
+              r={Math.round((1.1 + star.size * 0.8) * 10) / 10}
+              opacity={star.brightness}
+            />
+          );
+        })}
+        {comets.map((comet) => {
+          const point = at.get(comet.starId);
+          if (!point) return null;
+          return (
+            <circle
+              key={comet.id}
+              className="sky-plot-comet"
+              data-plot-comet={comet.id}
+              data-plot-comet-action={comet.action}
+              cx={round1(point.left + 5)}
+              cy={round1(point.top - 5)}
+              r="1.8"
+            />
+          );
+        })}
+      </svg>
+    </figure>
+  );
+}
+
+function round1(value: number): number {
+  return Math.round(value * 10) / 10;
 }
