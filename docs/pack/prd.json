@@ -318,8 +318,8 @@
         "Rebranded: no T3 names or logos anywhere (grep check in CI)"
       ],
       "priority": 22,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "verified by Composer (composer-2.5) at 9b95f0b143efc8e39d6e28784744ae17be15351b. Cold start measured on Linux webkit2gtk (not a Mac): 873, 785, 788, 743 ms in docs/evidence/us-022/cold-start.json."
     },
     {
       "id": "US-023",
