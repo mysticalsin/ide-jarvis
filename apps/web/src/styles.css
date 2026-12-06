@@ -2623,3 +2623,92 @@ html[data-theme="light"] .idea-form button:hover {
   color: var(--muted);
   font-size: 13px;
 }
+.settings-page {
+  max-width: 72ch;
+  padding: 16px 14px 32px;
+}
+
+.settings-banner {
+  margin: 12px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  font-size: 13px;
+}
+
+.settings-banner[data-config-source="missing"],
+.settings-banner[data-config-source="unavailable"],
+.settings-banner[data-config-source="invalid"] {
+  border-color: var(--wait);
+}
+
+.mock-label {
+  margin-right: 6px;
+  color: var(--wait);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.settings-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px 10px;
+  font-size: 13px;
+}
+
+.settings-form input {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  padding: 4px 8px;
+}
+
+.remote-row {
+  display: grid;
+  grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: end;
+  padding: 8px 10px;
+  border-top: 1px solid var(--line);
+}
+
+.remote-row label {
+  padding: 0;
+}
+
+.remote-row button,
+.settings-actions button {
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  padding: 4px 8px;
+}
+
+.settings-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 0 10px 10px;
+}
+
+.settings-actions button:disabled {
+  opacity: 0.45;
+}
+
+@media (max-width: 720px) {
+  .remote-row {
+    grid-template-columns: 1fr;
+  }
+}
