@@ -63,6 +63,116 @@ fn given_the_daemon_starts_without_jarvis_enterprise_rbac_when_get_v1_enterprise
     assert!(!tables.iter().any(|name| name == "events"));
 }
 
+/// Given the daemon has seeded the local org, when GET /v1/enterprise/audit is called, then the body lists the stored org_created row and labels the stub MOCK.
+#[test]
+fn given_the_daemon_has_seeded_the_local_org_when_get_v1_enterprise_audit_is_called_then_the_stored_org_created_row_is_listed(
+) {
+    let data = temp_dir("audit-local");
+    let port = ephemeral_port();
+    let mut daemon = Daemon::spawn(
+        &[
+            "--port",
+            &port.to_string(),
+            "--data-dir",
+            &data.display().to_string(),
+        ],
+        None,
+    );
+    daemon.wait_until_accepting(port);
+
+    let (status, headers, body) = http(port, "GET", "/v1/enterprise/audit", None);
+    assert_eq!(status, 200, "{body}");
+    assert!(
+        headers.to_ascii_lowercase().contains("application/json"),
+        "{headers}"
+    );
+    let first = audit_log(&body);
+    assert_eq!(first["label"], "MOCK");
+    assert_eq!(first["source"], "audit_entries");
+    assert_eq!(first["coverage"], "stored_rows_only");
+    assert_eq!(first["checks_applied"].as_bool(), Some(false));
+    assert_eq!(first["multi_org_rbac"], false);
+    assert_eq!(first["org_id"], DEFAULT_ORG_ID);
+    assert!(
+        first["note"]
+            .as_str()
+            .unwrap_or("")
+            .contains("audit_entries already stored"),
+        "{body}"
+    );
+    let entries = first["entries"].as_array().expect("entries");
+    assert_eq!(entries.len(), 1, "{body}");
+    assert_eq!(entries[0]["action"], "org_created");
+    assert_eq!(entries[0]["actor_kind"], "system");
+    assert_eq!(entries[0]["actor_id"], "migration");
+    assert_eq!(entries[0]["org_id"], DEFAULT_ORG_ID);
+    assert_eq!(entries[0]["body"], r#"{"name":"Local"}"#);
+    assert!(entries[0]["ts_ms"].as_i64().unwrap_or(0) > 0);
+    let actions: Vec<&str> = entries
+        .iter()
+        .filter_map(|row| row["action"].as_str())
+        .collect();
+    assert_eq!(actions, ["org_created"]);
+
+    let (again_status, _, again) = http(port, "GET", "/v1/enterprise/audit?org_id=local", None);
+    assert_eq!(again_status, 200, "{again}");
+    let second = audit_log(&again);
+    assert_eq!(second["entries"], first["entries"], "{again}");
+    drop(daemon);
+}
+
+/// Given the enterprise flag is unset and the org is not local, when GET /v1/enterprise/audit is called, then the status is 404.
+#[test]
+fn given_the_enterprise_flag_is_unset_and_the_org_is_not_local_when_get_v1_enterprise_audit_is_called_then_the_status_is_404(
+) {
+    let data = temp_dir("audit-other");
+    let port = ephemeral_port();
+    let mut daemon = Daemon::spawn(
+        &[
+            "--port",
+            &port.to_string(),
+            "--data-dir",
+            &data.display().to_string(),
+        ],
+        None,
+    );
+    daemon.wait_until_accepting(port);
+    let (status, _, body) = http(port, "GET", "/v1/enterprise/audit?org_id=acme", None);
+    assert_eq!(status, 404, "{body}");
+    assert_eq!(body, r#"{"error":"not_found"}"#);
+    drop(daemon);
+}
+
+/// Given JARVIS_ENTERPRISE_RBAC=1 and the org is absent, when GET /v1/enterprise/audit is called, then the status is 404 and the local seed row is still readable.
+#[test]
+fn given_jarvis_enterprise_rbac_is_1_and_the_org_is_absent_when_get_v1_enterprise_audit_is_called_then_the_status_is_404(
+) {
+    let data = temp_dir("audit-multi");
+    let port = ephemeral_port();
+    let mut daemon = Daemon::spawn(
+        &[
+            "--port",
+            &port.to_string(),
+            "--data-dir",
+            &data.display().to_string(),
+        ],
+        Some("1"),
+    );
+    daemon.wait_until_accepting(port);
+    let (missing, _, missing_body) = http(port, "GET", "/v1/enterprise/audit?org_id=acme", None);
+    assert_eq!(missing, 404, "{missing_body}");
+    assert_eq!(missing_body, r#"{"error":"not_found"}"#);
+
+    let (status, _, body) = http(port, "GET", "/v1/enterprise/audit", None);
+    assert_eq!(status, 200, "{body}");
+    let log = audit_log(&body);
+    assert_eq!(log["label"], "MOCK");
+    assert_eq!(log["multi_org_rbac"], true);
+    assert_eq!(log["checks_applied"].as_bool(), Some(false));
+    assert_eq!(log["entries"][0]["action"], "org_created");
+    drop(daemon);
+}
+
 /// Given JARVIS_ENTERPRISE_RBAC=1, when GET /v1/enterprise is called, then the mode is multi-org.
 #[test]
 fn given_jarvis_enterprise_rbac_is_1_when_get_v1_enterprise_is_called_then_the_mode_is_multi_org() {
@@ -268,6 +378,10 @@ fn parse_http(raw: &[u8]) -> (u16, String, String) {
         rest.to_owned()
     };
     (code, head.to_owned(), body)
+}
+
+fn audit_log(body: &str) -> serde_json::Value {
+    serde_json::from_str(body).unwrap_or_else(|err| panic!("audit json: {err}: {body}"))
 }
 
 fn content_length(head: &str) -> Option<usize> {

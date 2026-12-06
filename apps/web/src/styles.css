@@ -2537,3 +2537,27 @@ html[data-theme="light"] .idea-form button:hover {
     transform: none;
   }
 }
+
+.audit-log-page {
+  max-width: 72ch;
+  padding: 16px 14px 32px;
+}
+
+.audit-mock {
+  display: inline-block;
+  margin: 6px 0;
+  padding: 2px 6px;
+  border: 1px solid var(--wait);
+  border-radius: var(--radius-control);
+  color: var(--wait);
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+.audit-log-page [data-audit-note] {
+  margin: 0;
+  max-width: 65ch;
+  color: var(--muted);
+  font-size: 13px;
+}
