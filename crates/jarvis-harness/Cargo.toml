@@ -1,0 +1,11 @@
+[package]
+name = "jarvis-harness"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Harness Studio projections: versioned files, frozen evals, recorded replay, gray rollout, approval stubs"
+publish = false
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
