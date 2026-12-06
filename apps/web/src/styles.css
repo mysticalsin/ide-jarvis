@@ -438,6 +438,7 @@ button:disabled {
   display: flex;
   flex: 0 0 220px;
   flex-direction: column;
+  height: 100%;
   min-height: 0;
   max-height: 100%;
   overflow: hidden;
@@ -579,6 +580,13 @@ button:disabled {
 .card-actions input[data-factory-status-value] {
   flex: 1 1 8rem;
   max-width: 100%;
+}
+
+.lane .card-actions button,
+.lane .card-actions input,
+.lane .card-actions select {
+  scroll-margin-top: 2.75rem;
+  scroll-margin-bottom: 0.5rem;
 }
 
 .card-actions form {
