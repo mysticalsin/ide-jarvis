@@ -2,6 +2,7 @@ import * as monaco from "monaco-editor/editor/editor.api";
 import editorWorker from "monaco-editor/editor/editor.worker?worker";
 import { useEffect, useRef, useState } from "react";
 import { benchmarkDocument } from "../document";
+import { useI18n } from "../i18n/I18n";
 import { markReady, noteDocumentChanged, publishBench, publishFailure } from "../measure";
 import type { BenchConfig } from "../measure";
 
@@ -27,8 +28,9 @@ function installEnvironment(): void {
 }
 
 export function MonacoPane({ lineCount }: Props) {
+  const { t } = useI18n();
   const hostRef = useRef<HTMLDivElement>(null);
-  const [status, setStatus] = useState("Opening the file…");
+  const [status, setStatus] = useState(() => t("editor.opening"));
 
   useEffect(() => {
     const parent = hostRef.current;
@@ -89,8 +91,8 @@ export function MonacoPane({ lineCount }: Props) {
   return (
     <main className="shell" data-editor="monaco">
       <header className="topbar" data-topbar="">
-        <h1>Monaco</h1>
-        <p className="status" data-loading={status === "Opening the file…" ? "editor" : undefined}>
+        <h1>{t("editor.monaco")}</h1>
+        <p className="status" data-loading={status === t("editor.opening") ? "editor" : undefined}>
           {status}
         </p>
       </header>

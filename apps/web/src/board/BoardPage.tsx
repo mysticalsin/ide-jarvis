@@ -10,6 +10,7 @@ import {
   lastMessage,
   reasonLabel,
 } from "./format";
+import { useI18n } from "../i18n/I18n";
 import { Inspector } from "./Inspector";
 import { LessonHook } from "../lessons/LessonHook";
 import { FactoryMergePanel, MergePanel, SignalRow } from "./MergeIntel";
@@ -258,6 +259,7 @@ function query(search: string): {
 }
 
 export function BoardPage({ search }: BoardPageProps) {
+  const { t } = useI18n();
   const { project, now, stream: streamBase, repo, base } = query(search);
   const [board, setBoard] = useState<BoardResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -465,7 +467,7 @@ export function BoardPage({ search }: BoardPageProps) {
     <StickyNotesProvider project={project}>
     <main className="board-page" data-board="">
       <header className="topbar" data-topbar="">
-        <h1>Board</h1>
+        <h1>{t("page.board")}</h1>
         <a href={`/factory?project=${encodeURIComponent(project)}`}>Factory</a>
         <a href="/control-room">Control Room</a>
         <LessonHook project={project} />

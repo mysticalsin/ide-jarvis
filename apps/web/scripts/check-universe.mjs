@@ -87,7 +87,7 @@ try {
   if (!offText.includes("Universe and Brain are off")) fail("missing off state");
 
   await page.goto(`http://127.0.0.1:${port}/?universe=1`);
-  const href = await page.locator('a[href*="universe"]').getAttribute("href");
+  const href = await page.locator('.home a[href*="universe"]').getAttribute("href");
   if (href !== "/universe?universe=1") fail(`home link ${href}`);
 
   await page.goto(`http://127.0.0.1:${port}/universe?universe=1`);

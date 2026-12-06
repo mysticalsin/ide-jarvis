@@ -1,0 +1,27 @@
+Measured on 2026-12-06 for jarvis/stage2-i18n.
+Parent is jarvis/stage-1 at ac6993cfd15509efd8421a7441a243f5e52385ba.
+Ahead 1, behind 0. This file does not record a verifier verdict.
+
+scripts/check-no-t3-branding.sh
+exit 0
+
+cargo fmt --check
+exit 0
+
+cargo clippy --all-targets -- -D warnings
+exit 0
+
+cargo test
+exit 0
+92 suites, 361 passed, 0 failed
+
+apps/web pnpm typecheck (tsc --noEmit)
+exit 0
+
+apps/web pnpm test
+exit 0
+The chained script includes check-audit-log.mjs, check-lessons.mjs, and check-i18n.mjs. Each exited 0.
+
+US-011, US-014, and US-023 stay passes false. docs/pack/prd.json was not edited.
+Pull request 30 was not touched. This branch was not merged. main was not updated.
+Mid-range bank only.

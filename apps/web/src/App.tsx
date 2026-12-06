@@ -2,6 +2,8 @@ import { lazy, Suspense } from "react";
 import { AuditLogPage } from "./audit/AuditLogPage";
 import { BoardPage } from "./board/BoardPage";
 import { AppShell } from "./chrome/Shell";
+import { useI18n } from "./i18n/I18n";
+import { applyLocale } from "./i18n/locale";
 import { ControlRoom } from "./control/ControlRoom";
 import { ControlRoomStub } from "./control/ControlRoomStub";
 import { lineCountFromLocation } from "./document";
@@ -56,48 +58,58 @@ function editorFromLocation(pathname: string, hash: string): EditorRoute {
   return "home";
 }
 
+function EditorLoading() {
+  const { t } = useI18n();
+  return (
+    <p className="status" data-loading="editor">
+      {t("editor.loading")}
+    </p>
+  );
+}
+
 function Home({ prepHref }: { prepHref: string | null }) {
+  const { locale, t } = useI18n();
   return (
     <main className="home">
       <header className="topbar" data-topbar="">
-        <h1>Jarvis editor benchmark</h1>
+        <h1>{t("home.title")}</h1>
       </header>
       <div className="home-body">
-        <p>Open one editor with a generated 50,000-line file.</p>
+        <p>{t("home.lead")}</p>
         <ul>
           <li>
-            <a href="/board">Board</a>
+            <a href={applyLocale("/board", locale)}>{t("home.board")}</a>
           </li>
           <li>
-            <a href="/factory">Factory</a>
+            <a href={applyLocale("/factory", locale)}>{t("home.factory")}</a>
           </li>
           <li>
-            <a href="/registry">Runtime registry</a>
+            <a href={applyLocale("/registry", locale)}>{t("home.registry")}</a>
           </li>
           <li>
-            <a href="/control-room">Control Room</a>
+            <a href={applyLocale("/control-room", locale)}>{t("home.control")}</a>
           </li>
           <li>
-            <a href="/studio">Harness Studio</a>
+            <a href={applyLocale("/studio", locale)}>Harness Studio</a>
           </li>
           <li>
-            <a href="/lessons">Lessons</a>
+            <a href={applyLocale("/lessons", locale)}>{t("home.lessons")}</a>
           </li>
           <li>
-            <a href="/audit">RBAC audit</a>
+            <a href={applyLocale("/audit", locale)}>{t("home.audit")}</a>
           </li>
           <li>
-            <a href="/settings">Project settings</a>
+            <a href={applyLocale("/settings", locale)}>{t("home.settings")}</a>
           </li>
           <li>
-            <a href="/codemirror">CodeMirror 6</a>
+            <a href={applyLocale("/codemirror", locale)}>{t("home.codemirror")}</a>
           </li>
           <li>
-            <a href="/monaco">Monaco</a>
+            <a href={applyLocale("/monaco", locale)}>{t("home.monaco")}</a>
           </li>
           {prepHref ? (
             <li>
-              <a href={prepHref}>Universe prep</a>
+              <a href={applyLocale(prepHref, locale)}>{t("home.universe")}</a>
             </li>
           ) : null}
         </ul>
@@ -160,7 +172,7 @@ export function App() {
       ) : route === "settings" ? (
         <SettingsPage search={window.location.search} />
       ) : (
-        <Suspense fallback={<p className="status" data-loading="editor">Loading editor…</p>}>
+        <Suspense fallback={<EditorLoading />}>
           {route === "codemirror" ? (
             <CodeMirrorPane lineCount={lineCount} />
           ) : (
