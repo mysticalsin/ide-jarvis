@@ -1,0 +1,17 @@
+[package]
+name = "jarvis-gateway"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Model gateway: privacy hook, tier routing, BYO keys and subscription logins"
+publish = false
+
+# No new crates. serde and serde_json are the workspace pins.
+# jarvis-events is not a dependency: this crate does not write the event log.
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+jarvis-board = { path = "../jarvis-board" }
+jarvis-events = { path = "../jarvis-events" }

@@ -14,6 +14,7 @@ mod enterprise;
 mod events;
 mod factory;
 mod gates;
+mod gateway;
 mod hunks;
 mod inspector;
 mod memory;
@@ -55,7 +56,7 @@ pub fn listen_addr(port: Option<u16>) -> SocketAddr {
     SocketAddr::from((Ipv4Addr::LOCALHOST, port.unwrap_or(DEFAULT_PORT)))
 }
 
-/// Routes served by the daemon: health, events, the board, card start, terminals, mobile pairing, the plugin registry, and the hired-agent registry.
+/// Routes served by the daemon: health, events, the board, card start, terminals, mobile pairing, the plugin registry, the hired-agent registry, and the model gateway.
 pub fn router() -> Router {
     Router::new()
         .route("/v1/health", get(health))
@@ -73,6 +74,7 @@ pub fn router() -> Router {
         .merge(control::router())
         .merge(workflow::router())
         .merge(agent_registry::router())
+        .merge(gateway::router())
         .merge(jarvis_pty::router(start::pty_manager()))
         .layer(middleware::from_fn(allow_desktop_webview))
 }
