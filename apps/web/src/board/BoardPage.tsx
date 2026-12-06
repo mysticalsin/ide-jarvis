@@ -10,6 +10,13 @@ import {
   lastMessage,
   reasonLabel,
 } from "./format";
+import {
+  EMPTY_ROSTER_QUERY,
+  laneRank,
+  rosterFilterActive,
+  viewRoster,
+  type RosterQuery,
+} from "./rosterView";
 import { Inspector } from "./Inspector";
 import { LessonHook } from "../lessons/LessonHook";
 import { FactoryMergePanel, MergePanel, SignalRow } from "./MergeIntel";
@@ -61,14 +68,27 @@ function focusLane(lane: string) {
   document.querySelector(`[data-lane="${lane}"]`)?.scrollIntoView({ inline: "center", block: "nearest" });
 }
 
+const RISK_LABEL: Record<string, string> = {
+  fail: "Blocked",
+  wait: "Needs you",
+  idle: "Idle",
+  pass: "Clear",
+};
+
 function FleetStrip({
   board,
-  agents,
+  roster,
+  viewed,
+  query,
+  onQuery,
   nowMs,
   project,
 }: {
   board: BoardResponse;
-  agents: RegisteredAgent[];
+  roster: ReturnType<typeof fleetRoster>;
+  viewed: ReturnType<typeof fleetRoster>;
+  query: RosterQuery;
+  onQuery: (query: RosterQuery) => void;
   nowMs: number;
   project: string;
 }) {
@@ -84,7 +104,10 @@ function FleetStrip({
     ["review", review, "In review"],
     ["ready_to_merge", ready, "Ready to merge"],
   ] as const;
-  const roster = fleetRoster(board, agents);
+  const families = [...new Set(roster.map((agent) => agent.family))].sort((a, b) => a.localeCompare(b));
+  const lanes = [...new Set(roster.map((agent) => agent.lane))].sort(
+    (a, b) => laneRank(a) - laneRank(b) || a.localeCompare(b),
+  );
 
   return (
     <div className="fleet" data-fleet="">
@@ -107,15 +130,108 @@ function FleetStrip({
           </button>
         );
       })}
-      <p className="roster" data-fleet-agents={roster.map((agent) => agent.id).join(",")}>
-        {roster.length === 0 ? "No agents" : null}
-        {roster.map((agent) => (
-          <span key={agent.id} data-fleet-agent={agent.id} data-fleet-family={agent.family} data-fleet-state={agent.lane}>
-            {agent.id}
-            <span>{agent.family === "—" ? "" : ` ${agent.family}`}</span>
+      <details
+        className="roster-details"
+        data-roster-controls=""
+        data-roster-query={query.text}
+        data-roster-family={query.family}
+        data-roster-lane={query.lane}
+        data-roster-risk={query.risk}
+        data-roster-sort={query.sort}
+        data-roster-shown={viewed.length}
+        data-roster-total={roster.length}
+      >
+        <summary>
+          <span className="roster" data-fleet-agents={viewed.map((agent) => agent.id).join(",")}>
+            {roster.length === 0 ? "No agents" : null}
+            {roster.length > 0 && viewed.length === 0 ? "No matching agents" : null}
+            {viewed.map((agent) => (
+              <span
+                key={agent.id}
+                data-fleet-agent={agent.id}
+                data-fleet-family={agent.family}
+                data-fleet-state={agent.lane}
+                data-fleet-risk={agent.risk}
+              >
+                {agent.id}
+                <span>{agent.family === "—" ? "" : ` ${agent.family}`}</span>
+              </span>
+            ))}
           </span>
-        ))}
-      </p>
+          <span className="roster-count" data-roster-count="">
+            {viewed.length} of {roster.length}
+          </span>
+        </summary>
+        <div className="roster-bar">
+          <label>
+            Agent
+            <input
+              data-roster-query-input=""
+              value={query.text}
+              placeholder="Filter id"
+              onChange={(event) => onQuery({ ...query, text: event.target.value })}
+            />
+          </label>
+          <label>
+            Model
+            <select
+              data-roster-family-input=""
+              value={query.family}
+              onChange={(event) => onQuery({ ...query, family: event.target.value })}
+            >
+              <option value="">All models</option>
+              {families.map((family) => (
+                <option key={family} value={family}>
+                  {family === "—" ? "Unknown" : family}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Lane
+            <select
+              data-roster-lane-input=""
+              value={query.lane}
+              onChange={(event) => onQuery({ ...query, lane: event.target.value })}
+            >
+              <option value="">All lanes</option>
+              {lanes.map((lane) => (
+                <option key={lane} value={lane}>
+                  {LANE_LABEL[lane] ?? lane}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Risk
+            <select
+              data-roster-risk-input=""
+              value={query.risk}
+              onChange={(event) => onQuery({ ...query, risk: event.target.value as RosterQuery["risk"] })}
+            >
+              <option value="">All risks</option>
+              {Object.entries(RISK_LABEL).map(([risk, label]) => (
+                <option key={risk} value={risk}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Sort
+            <select
+              data-roster-sort-input=""
+              value={query.sort}
+              onChange={(event) => onQuery({ ...query, sort: event.target.value as RosterQuery["sort"] })}
+            >
+              <option value="name">Name</option>
+              <option value="family">Model</option>
+              <option value="lane">Lane</option>
+              <option value="risk">Risk</option>
+            </select>
+          </label>
+        </div>
+      </details>
     </div>
   );
 }
@@ -266,6 +382,7 @@ export function BoardPage({ search }: BoardPageProps) {
   const [streamed, setStreamed] = useState<Record<string, string>>({});
   const [registered, setRegistered] = useState<RegisteredAgent[]>([]);
   const agents = board ? registered : [];
+  const [rosterQuery, setRosterQuery] = useState<RosterQuery>(EMPTY_ROSTER_QUERY);
   const [auditOpen, setAuditOpen] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [ideaOpen, setIdeaOpen] = useState(false);
@@ -454,6 +571,10 @@ export function BoardPage({ search }: BoardPageProps) {
   const nowMs = now ?? Date.now();
   const lines = board ? formatBoardLines(board, nowMs) : "";
   const cards = board ? board.lanes.flatMap((column) => column.cards) : [];
+  const roster = board ? fleetRoster(board, agents) : [];
+  const viewedRoster = viewRoster(roster, rosterQuery);
+  const rosterFiltering = rosterFilterActive(rosterQuery);
+  const viewedAgentIds = new Set(viewedRoster.map((agent) => agent.id));
   const selectedCard = selected ? cards.find((card) => card.id === selected) : undefined;
   const factoryLabel = board
     ? (board.factory_status ?? "factory not connected")
@@ -532,7 +653,15 @@ export function BoardPage({ search }: BoardPageProps) {
         <div className="board-canvas" data-board-canvas="" aria-busy={!board && !error}>
           {board ? (
             <>
-            <FleetStrip board={board} agents={agents} nowMs={nowMs} project={project} />
+            <FleetStrip
+              board={board}
+              roster={roster}
+              viewed={viewedRoster}
+              query={rosterQuery}
+              onQuery={setRosterQuery}
+              nowMs={nowMs}
+              project={project}
+            />
             <MergePanel cards={cards} />
             <FactoryMergePanel
               status={board.factory_status ?? "factory not connected"}
@@ -544,21 +673,25 @@ export function BoardPage({ search }: BoardPageProps) {
                 No cards yet. Press N to capture an idea.
               </p>
             ) : null}
-            <div className="lanes">
+            <div className="lanes" data-roster-filtered={rosterFiltering ? "yes" : "no"}>
             {board.lanes.map((column) => {
-              const longest = column.lane === "needs_you" ? longestWaitMs(column.cards, nowMs) : null;
+              const visible = rosterFiltering
+                ? column.cards.filter((card) => card.agent_id != null && viewedAgentIds.has(card.agent_id))
+                : column.cards;
+              const longest =
+                column.lane === "needs_you" ? longestWaitMs(rosterFiltering ? visible : column.cards, nowMs) : null;
               return (
               <section
                 key={column.lane}
                 className={column.lane === "needs_you" ? "lane lane-needs" : "lane"}
                 data-lane={column.lane}
-                data-collapsed={column.cards.length === 0 ? "yes" : "no"}
-                data-empty={column.cards.length === 0 ? "lane" : undefined}
-                title={column.cards.length === 0 ? "No cards" : undefined}
+                data-collapsed={visible.length === 0 ? "yes" : "no"}
+                data-empty={visible.length === 0 ? "lane" : undefined}
+                title={visible.length === 0 ? "No cards" : undefined}
               >
                 <h2>
                   {LANE_LABEL[column.lane] ?? column.lane}
-                  <span>{column.cards.length}</span>
+                  <span>{rosterFiltering ? visible.length : column.cards.length}</span>
                   {longest != null ? (
                     <em className="lane-wait" data-longest-wait={formatMs(longest)}>
                       longest {formatMs(longest)}
@@ -566,7 +699,7 @@ export function BoardPage({ search }: BoardPageProps) {
                   ) : null}
                 </h2>
                 <div className="lane-cards">
-                {column.cards.map((card) => (
+                {visible.map((card) => (
                     <BoardCard
                       key={card.id}
                       card={card}

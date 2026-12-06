@@ -1391,14 +1391,74 @@ button:disabled {
   border-color: var(--wait);
 }
 
-.roster {
+.roster-details {
+  flex: 1 1 0;
+  min-width: 0;
+  margin-left: auto;
+}
+
+.roster-details summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  cursor: pointer;
+  list-style: none;
+}
+
+.roster-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.roster-bar {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
-  margin: 0 0 0 auto;
+  margin-top: 6px;
+}
+
+.roster-bar label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: var(--text-2xs);
+}
+
+.roster-bar input,
+.roster-bar select {
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  background: var(--bg);
+  font-size: var(--text-2xs);
+}
+
+.roster-bar input {
+  width: 7rem;
+}
+
+.roster-count {
+  margin: 0;
   color: var(--muted);
   font-family: var(--mono);
   font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.roster {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  overflow-x: auto;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--text-2xs);
+  white-space: nowrap;
 }
 
 .roster > span + span::before {
