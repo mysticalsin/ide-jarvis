@@ -11,6 +11,7 @@
   --pass: #6dcea0;
   --fail: #ffb4ab;
   --wait: #e6c07a;
+  --star: #ffffff;
   --radius: 2px;
   --control-radius: 6px;
   --sans: system-ui, -apple-system, sans-serif;
@@ -556,4 +557,137 @@ h1 {
   margin: 8px 12px 0;
   color: var(--fail);
   font-size: 12px;
+}
+
+.sky-shell {
+  display: flex;
+  align-items: stretch;
+  min-height: 100%;
+  outline: none;
+}
+
+.sky-shell:focus {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.sky-rail,
+.sky-inspector {
+  flex: 0 0 220px;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+  padding: 12px;
+}
+
+.sky-inspector {
+  border-right: 0;
+  border-left: 1px solid var(--line);
+  background: var(--panel-2);
+}
+
+.sky-center {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 16px 24px;
+}
+
+.sky-banner h1 {
+  margin-bottom: 6px;
+}
+
+.sky-banner p,
+.rail-label {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.sky-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 12px 0;
+}
+
+.sky-tools button,
+.sky-tools input {
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 8px;
+}
+
+.sky-tools button[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+
+.sky-tools button:disabled {
+  opacity: 0.45;
+}
+
+.sky-center table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.sky-center caption {
+  text-align: left;
+  margin-bottom: 6px;
+  color: var(--muted);
+}
+
+.sky-center th,
+.sky-center td {
+  text-align: left;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sky-center tr[data-star-id],
+.sky-center tr[data-lesson] {
+  cursor: pointer;
+}
+
+.sky-center tr[data-selected="yes"] {
+  background: var(--panel);
+}
+
+.sky-center ul {
+  padding-left: 1.1rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+
+[data-comet-action="read"] {
+  color: var(--accent);
+}
+
+[data-comet-action="write"] {
+  color: var(--star);
+}
+
+@media (max-width: 980px) {
+  .sky-shell {
+    flex-direction: column;
+  }
+
+  .sky-rail,
+  .sky-inspector {
+    flex-basis: auto;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sky-shell,
+  .sky-shell * {
+    animation: none;
+    transition: none;
+  }
 }
