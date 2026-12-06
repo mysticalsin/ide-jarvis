@@ -46,6 +46,7 @@ type Props = {
 export function CodeMirrorPane({ lineCount }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState("Opening the file…");
+  const [phase, setPhase] = useState<"opening" | "ready" | "error">("opening");
 
   useEffect(() => {
     const parent = hostRef.current;
@@ -88,9 +89,11 @@ export function CodeMirrorPane({ lineCount }: Props) {
         markReady();
         const shown = editor.state.doc.lines.toLocaleString("en-US");
         setStatus(`${shown} lines`);
+        setPhase("ready");
         document.title = "CodeMirror 6 benchmark";
       } catch (error) {
         publishFailure(config, error);
+        setPhase("error");
         setStatus(error instanceof Error ? error.message : String(error));
       }
     }, 0);
@@ -106,7 +109,12 @@ export function CodeMirrorPane({ lineCount }: Props) {
     <main className="shell" data-editor="codemirror">
       <header className="topbar" data-topbar="">
         <h1>CodeMirror 6</h1>
-        <p className="status" data-loading={status === "Opening the file…" ? "editor" : undefined}>
+        <p
+          className={phase === "error" ? "status status-fail" : "status"}
+          data-loading={status === "Opening the file…" ? "editor" : undefined}
+          data-editor-status={phase}
+          role={phase === "error" ? "alert" : undefined}
+        >
           {status}
         </p>
       </header>

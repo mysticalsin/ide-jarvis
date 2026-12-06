@@ -49,7 +49,11 @@ export function MergePanel({ cards }: { cards: Card[] }) {
     <section className="merge-intel" data-merge-panel="">
       <h2>Merge intelligence</h2>
       <p className="muted">Read from the event log. A signal with no event stays not recorded.</p>
-      {ordered.length === 0 ? <p data-merge-empty="">No cards</p> : null}
+      {ordered.length === 0 ? (
+        <p className="surface-inline" data-surface-state="empty" data-merge-empty="">
+          No cards
+        </p>
+      ) : null}
       {ordered.map((card) => (
         <div key={card.id} className="merge-row">
           <span className="merge-id">{card.id}</span>
@@ -76,7 +80,11 @@ export function FactoryMergePanel({
       <p className="muted" data-factory-panel-status={status}>
         {status}
       </p>
-      {tickets.length === 0 ? <p data-factory-tickets="none">No factory tickets on the board</p> : null}
+      {tickets.length === 0 ? (
+        <p className="surface-inline" data-surface-state="empty" data-factory-tickets="none">
+          No factory tickets on the board
+        </p>
+      ) : null}
       {tickets.map((ticket) => {
         const card = byId.get(ticket.id);
         return (

@@ -138,11 +138,32 @@ select {
 }
 
 .app-shell {
+  position: relative;
   display: flex;
   height: 100%;
   min-height: 0;
+  overflow: hidden;
   background: var(--bg);
   color: var(--ink);
+}
+
+.skip-link {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  z-index: 10;
+  min-height: 24px;
+  padding: 6px 10px;
+  background: var(--panel-2);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  transform: translateY(-150%);
+}
+
+.skip-link:focus,
+.skip-link:focus-visible {
+  transform: none;
 }
 
 .workspace {
@@ -151,6 +172,16 @@ select {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
+}
+
+.workspace:focus {
+  outline: none;
+}
+
+.workspace:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .rail {
@@ -223,14 +254,14 @@ select {
 }
 
 .rail-nav a:hover {
-  background: rgb(255 255 255 / 4%);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
   color: var(--ink);
 }
 
 .rail-nav a[aria-current="page"] {
   background: var(--panel-2);
   color: var(--ink);
-  box-shadow: inset 0 1px rgb(255 255 255 / 8%);
+  box-shadow: inset 0 1px color-mix(in srgb, var(--ink) 12%, transparent);
 }
 
 .topbar {
@@ -242,7 +273,7 @@ select {
   padding: 0 12px;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
-  box-shadow: inset 0 1px rgb(255 255 255 / 4%);
+  box-shadow: inset 0 1px color-mix(in srgb, var(--ink) 8%, transparent);
 }
 
 h1 {
@@ -282,6 +313,86 @@ h1 {
   white-space: nowrap;
 }
 
+.status-fail {
+  color: var(--fail);
+}
+
+.surface {
+  flex: 0 0 auto;
+  margin: 12px;
+  max-width: var(--prose);
+  padding: 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-left-width: 3px;
+  border-radius: var(--pane-radius);
+}
+
+.surface-loading {
+  border-left-color: var(--accent);
+}
+
+.surface-empty {
+  border-left-color: var(--muted);
+}
+
+.surface-error {
+  border-left-color: var(--fail);
+  background: color-mix(in srgb, var(--fail) 8%, var(--panel));
+}
+
+.surface-kicker {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--text-2xs);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.surface-title {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.surface-error .surface-title {
+  color: var(--fail);
+}
+
+.surface-detail {
+  margin: 6px 0 0;
+  max-width: var(--prose);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+.surface button {
+  margin-top: 10px;
+}
+
+.surface-inline {
+  margin: 4px 0 0;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--muted);
+  border-radius: var(--pane-radius);
+  color: var(--ink);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+.settings-section .surface {
+  margin: 0 10px 10px;
+}
+
+.panel-body .surface-kicker {
+  margin: 8px 10px 0;
+}
+
 .status-pill {
   margin: 0;
   padding: 2px 8px;
@@ -298,13 +409,15 @@ h1 {
 .topbar a[data-export-board],
 .card button,
 .inspector button,
-.idea-form button {
+.idea-form button,
+.surface button {
+  min-height: 24px;
   padding: 3px 8px;
   cursor: pointer;
   border: 1px solid var(--line);
   border-radius: var(--control-radius);
   background: var(--panel-2);
-  box-shadow: inset 0 1px rgb(255 255 255 / 12%);
+  box-shadow: inset 0 1px color-mix(in srgb, var(--ink) 12%, transparent);
   color: inherit;
   text-decoration: none;
   font-size: var(--text-xs);
@@ -315,23 +428,31 @@ h1 {
 .topbar a[data-export-board]:hover,
 .card button:hover,
 .inspector button:hover,
-.idea-form button:hover {
-  background: #161b24;
+.idea-form button:hover,
+.surface button:hover {
+  background: color-mix(in srgb, var(--ink) 8%, var(--panel-2));
 }
 
 button:disabled {
-  opacity: 0.45;
+  color: var(--muted);
+  cursor: not-allowed;
+  box-shadow: none;
 }
 
 .banner {
   margin: 0;
   padding: 6px 12px;
   border-bottom: 1px solid var(--line);
+  border-left: 3px solid var(--wait);
+  background: color-mix(in srgb, var(--wait) 12%, var(--panel));
+  color: var(--ink);
   font-size: var(--text-xs);
 }
 
 .banner-fail {
-  color: var(--fail);
+  border-left-color: var(--fail);
+  background: color-mix(in srgb, var(--fail) 12%, var(--panel));
+  color: var(--ink);
 }
 
 .idea-form {
@@ -373,6 +494,7 @@ button:disabled {
   flex: 1;
   flex-direction: column;
   min-height: 0;
+  overflow: hidden;
 }
 
 .workspace-body {
@@ -391,7 +513,7 @@ button:disabled {
   overflow: auto;
 }
 
-.loading {
+.loading:not(.surface) {
   margin: 0;
   padding: 16px 12px;
 }
@@ -506,7 +628,7 @@ button:disabled {
   height: 1.25rem;
   padding: 0 6px;
   border-radius: 999px;
-  background: rgb(255 255 255 / 6%);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
   color: var(--muted);
   font-size: var(--text-2xs);
   font-variant-numeric: tabular-nums;
@@ -525,7 +647,7 @@ button:disabled {
 }
 
 .card:hover {
-  background: #10141c;
+  background: color-mix(in srgb, var(--ink) 5%, var(--panel));
 }
 
 .card-selected {
@@ -577,6 +699,12 @@ button:disabled {
   flex-wrap: wrap;
   gap: 6px;
   margin-top: 8px;
+}
+
+.card-actions button,
+.card-actions input,
+.card-actions select {
+  scroll-margin-top: 40px;
 }
 
 .card-actions input[data-spec-ref],
@@ -731,9 +859,10 @@ button:disabled {
   box-shadow: none;
 }
 
-.tabs button[aria-pressed="true"] {
+.tabs button[aria-pressed="true"],
+.tabs button[aria-selected="true"] {
   background: var(--panel);
-  box-shadow: inset 0 1px rgb(255 255 255 / 12%);
+  box-shadow: inset 0 1px color-mix(in srgb, var(--ink) 12%, transparent);
 }
 
 .panel-body {
@@ -753,6 +882,12 @@ button:disabled {
 .panel-body [data-empty] {
   margin: 8px 10px;
   font-size: var(--text-xs);
+}
+
+.surface [data-empty],
+.surface .surface-title {
+  margin: 0;
+  font-size: var(--text-sm);
 }
 
 .terminal-host {
@@ -810,6 +945,44 @@ button:disabled {
 .home-body p {
   margin: 0;
   color: var(--muted);
+}
+
+.home-links {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.home-links a:hover {
+  color: var(--accent-hot);
+}
+
+.home-note {
+  max-width: var(--prose);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+
+.mock-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--wait);
+  border-radius: var(--control-radius);
+  color: var(--wait);
+  font-family: var(--mono);
+  font-size: var(--text-2xs);
+  letter-spacing: 0.04em;
 }
 
 .home ul {
@@ -968,7 +1141,7 @@ button:disabled {
 }
 
 .sky-tools button:disabled {
-  opacity: 0.45;
+  color: var(--muted);
 }
 
 .sky-center table {
@@ -1098,13 +1271,13 @@ button:disabled {
   }
 }
 
-/* Workspace shell: 15rem rail, 40px top bar, 17.5rem inspector, 6px controls.
-   Status colours are pass, wait, and fail. */
+/* Same shell metrics as the board: rail, top bar, inspector. */
 
 .factory-shell {
+  position: relative;
   display: grid;
-  grid-template-columns: 15rem minmax(0, 1fr) 17.5rem;
-  grid-template-rows: 40px minmax(0, 1fr);
+  grid-template-columns: var(--rail-width) minmax(0, 1fr) var(--inspector-width);
+  grid-template-rows: var(--topbar-height) minmax(0, 1fr);
   height: 100%;
   background: var(--bg);
 }
@@ -1375,6 +1548,7 @@ button:disabled {
 }
 
 .pill {
+  min-height: 24px;
   font: inherit;
   font-size: var(--text-2xs);
   line-height: 1.3;
@@ -1794,10 +1968,6 @@ html[data-theme="light"] .idea-form button:hover {
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
   padding: 4px 8px;
-}
-
-.row-actions button:disabled {
-  opacity: 0.45;
 }
 
 .badge {

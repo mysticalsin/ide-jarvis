@@ -29,6 +29,7 @@ function installEnvironment(): void {
 export function MonacoPane({ lineCount }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState("Opening the file…");
+  const [phase, setPhase] = useState<"opening" | "ready" | "error">("opening");
 
   useEffect(() => {
     const parent = hostRef.current;
@@ -72,9 +73,11 @@ export function MonacoPane({ lineCount }: Props) {
         });
         markReady();
         setStatus(`${lines.toLocaleString("en-US")} lines`);
+        setPhase("ready");
         document.title = "Monaco benchmark";
       } catch (error) {
         publishFailure(config, error);
+        setPhase("error");
         setStatus(error instanceof Error ? error.message : String(error));
       }
     }, 0);
@@ -90,7 +93,12 @@ export function MonacoPane({ lineCount }: Props) {
     <main className="shell" data-editor="monaco">
       <header className="topbar" data-topbar="">
         <h1>Monaco</h1>
-        <p className="status" data-loading={status === "Opening the file…" ? "editor" : undefined}>
+        <p
+          className={phase === "error" ? "status status-fail" : "status"}
+          data-loading={status === "Opening the file…" ? "editor" : undefined}
+          data-editor-status={phase}
+          role={phase === "error" ? "alert" : undefined}
+        >
           {status}
         </p>
       </header>

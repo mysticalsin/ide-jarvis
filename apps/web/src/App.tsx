@@ -2,6 +2,7 @@ import { lazy, Suspense } from "react";
 import { AuditLogPage } from "./audit/AuditLogPage";
 import { BoardPage } from "./board/BoardPage";
 import { AppShell } from "./chrome/Shell";
+import { SurfaceState } from "./chrome/SurfaceState";
 import { ControlRoom } from "./control/ControlRoom";
 import { ControlRoomStub } from "./control/ControlRoomStub";
 import { lineCountFromLocation } from "./document";
@@ -61,7 +62,7 @@ function Home({ prepHref }: { prepHref: string | null }) {
       </header>
       <div className="home-body">
         <p>Open one editor with a generated 50,000-line file.</p>
-        <ul>
+        <ul className="home-links">
           <li>
             <a href="/board">Board</a>
           </li>
@@ -91,9 +92,16 @@ function Home({ prepHref }: { prepHref: string | null }) {
           </li>
           {prepHref ? (
             <li>
-              <a href={prepHref}>Universe prep</a>
+              <a href={prepHref}>
+                Universe prep <span className="mock-tag">MOCK</span>
+              </a>
             </li>
-          ) : null}
+          ) : (
+            <li className="home-note">
+              Universe and Brain stay off until the prep flag is set. The prep screen is a MOCK fixture,
+              not a live fleet.
+            </li>
+          )}
         </ul>
       </div>
     </main>
@@ -152,7 +160,18 @@ export function App() {
       ) : route === "audit" ? (
         <AuditLogPage />
       ) : (
-        <Suspense fallback={<p className="status" data-loading="editor">Loading editor…</p>}>
+        <Suspense
+          fallback={
+            <div data-loading="editor">
+              <SurfaceState
+                kind="loading"
+                kicker="Editor"
+                title="Loading editor…"
+                detail="The editor pane opens when its module is ready."
+              />
+            </div>
+          }
+        >
           {route === "codemirror" ? (
             <CodeMirrorPane lineCount={lineCount} />
           ) : (

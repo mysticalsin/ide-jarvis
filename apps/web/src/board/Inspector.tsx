@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
+import { SurfaceState } from "../chrome/SurfaceState";
+import { ASTROCORTEX_DARK } from "../theme/astrocortex";
 import { HunkReview } from "./HunkReview";
 import { SignalRow } from "./MergeIntel";
 import type { MergeIntel } from "./types";
@@ -81,14 +83,23 @@ export function Inspector({
     <aside className="inspector" data-inspector={cardId} data-panel="inspector">
       <header className="panel-header">
         <h2>{cardId}</h2>
-        <button type="button" onClick={onClose}>
+        <button type="button" onClick={onClose} aria-label="Close inspector">
           Close
         </button>
       </header>
       {intel ? <SignalRow cardId={cardId} intel={intel} scope="panel" /> : null}
-      <div className="tabs" role="tablist">
+      <div className="tabs" role="tablist" aria-label="Control Room">
         {(["terminal", "diff", "timeline"] as const).map((name) => (
-          <button key={name} type="button" data-tab={name} aria-pressed={tab === name} onClick={() => setTab(name)}>
+          <button
+            key={name}
+            type="button"
+            role="tab"
+            id={`${cardId}-${name}-tab`}
+            data-tab={name}
+            aria-selected={tab === name}
+            aria-controls={`${cardId}-${name}-panel`}
+            onClick={() => setTab(name)}
+          >
             {name === "terminal" ? "Terminal" : name === "diff" ? "Diff" : "Timeline"}
           </button>
         ))}
@@ -98,19 +109,35 @@ export function Inspector({
           {workspace.branch || "detached"} · {workspace.path}
         </p>
       ) : null}
-      <div className="panel-body">
-        {error ? <p className="status">{error}</p> : null}
+      <div
+        className="panel-body"
+        role="tabpanel"
+        id={`${cardId}-${tab}-panel`}
+        aria-labelledby={`${cardId}-${tab}-tab`}
+        data-control-room=""
+        data-loading={loading && !body ? "inspector" : undefined}
+      >
         {loading && !body ? (
-          <p className="muted loading" data-loading="inspector" role="status">
-            Loading inspector…
-          </p>
+          <SurfaceState
+            kind="loading"
+            kicker="Control Room"
+            title="Loading workspace…"
+            detail="Checking this card for a terminal and a diff."
+          />
         ) : null}
+        {!loading && error ? <p className="status">{error}</p> : null}
         {body ? (
           tab === "terminal" ? (
             workspace && body.terminal_id ? (
               <LiveTerminal terminalId={body.terminal_id} streamBase={streamBase} onError={setError} />
             ) : (
-              <EmptyState kicker="No session" kind="terminal" detail="no workspace yet" />
+              <SurfaceState
+                kind="empty"
+                kicker="Control Room"
+                title="no workspace yet"
+                detail="This card has no workspace, so there is no terminal to attach."
+                empty="terminal"
+              />
             )
           ) : tab === "diff" ? (
             workspace ? (
@@ -119,7 +146,13 @@ export function Inspector({
                 <pre data-diff="">{diff}</pre>
               </>
             ) : (
-              <EmptyState kicker="No diff" kind="diff" detail="no workspace yet" />
+              <SurfaceState
+                kind="empty"
+                kicker="Diff"
+                title="no workspace yet"
+                detail="This card has no workspace, so there is no diff to show."
+                empty="diff"
+              />
             )
           ) : (body.events.length ?? 0) === 0 ? (
             <EmptyState kicker="No events" kind="timeline" detail="no events yet" />
@@ -164,9 +197,14 @@ function LiveTerminal({
     const term = new Terminal({
       fontSize: 12,
       fontFamily: 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace',
-      theme: { background: "#050508", foreground: "#e6ebf0", cursor: "#4ca8e8" },
+      theme: {
+        background: ASTROCORTEX_DARK.bg,
+        foreground: ASTROCORTEX_DARK.ink,
+        cursor: ASTROCORTEX_DARK.accent,
+      },
     });
     term.open(node);
+    node.querySelector("textarea")?.setAttribute("aria-label", "Control Room terminal input");
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
     const base = streamBase
       ? streamBase.replace(/\/$/, "")

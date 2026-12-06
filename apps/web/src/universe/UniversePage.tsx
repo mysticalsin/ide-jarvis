@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { MockBadge } from "../chrome/MockBadge";
 import type { KeyboardEvent } from "react";
+import { SurfaceState } from "../chrome/SurfaceState";
 import { ThemeSwitch } from "../theme/ThemeSwitch";
 import { stage2BrainFold } from "./brain.ts";
 import { stubFoldRequest, stubLayoutRequest } from "./fixture.ts";
@@ -23,9 +23,16 @@ export function UniversePage({ search, envFlag, initialMode }: UniversePageProps
   if (!universeBrainEnabled(search, envFlag)) {
     return (
       <main className="home" data-universe-flag="off">
-        <h1>Universe and Brain are off</h1>
+        <header className="topbar">
+          <h1>Universe and Brain are off</h1>
+        </header>
         <p>Stage 2 prep stays behind the universe flag.</p>
         <ThemeSwitch />
+        <SurfaceState
+          kind="empty"
+          title="Stage 2 prep stays behind the universe flag."
+          detail="This is not a live fleet. The prep screen, when enabled, is a MOCK fixture."
+        />
       </main>
     );
   }
@@ -120,7 +127,7 @@ function SkyShell({ initialMode }: { initialMode: SkyMode }) {
         <header className="sky-banner">
           <h1>Universe and Brain</h1>
           <p data-banner="stub">
-            <MockBadge /> fixture · STUB layout worker · Stage 2 prep
+            MOCK fixture · STUB layout worker · Stage 2 prep
           </p>
           <p>No live agents. No memory service. The list is the view.</p>
         </header>
@@ -147,13 +154,30 @@ function SkyShell({ initialMode }: { initialMode: SkyMode }) {
         <p id="replay-note" className="muted">
           Replay from the event log is not in this prep.
         </p>
-        {layoutSource === "error" ? <p data-layout-error="">Layout worker stub failed.</p> : null}
+        {layoutSource === "error" ? (
+          <>
+            <p data-layout-error="">Layout worker stub failed.</p>
+            <SurfaceState
+              kind="error"
+              kicker="MOCK"
+              title="Layout worker stub failed."
+              detail="This prep screen is a MOCK fixture. It does not invent a layout."
+              layoutError
+            />
+          </>
+        ) : null}
         {layoutSource === "waiting" ? (
           <>
             <p data-loading="universe" role="status">
               Loading layout… MOCK fixture
             </p>
             <p>Layout worker stub running.</p>
+            <SurfaceState
+              kind="loading"
+              kicker="MOCK"
+              title="Layout worker stub running."
+              detail="MOCK fixture. No live agents and no memory service."
+            />
           </>
         ) : null}
         {mode === "universe" && layout ? (

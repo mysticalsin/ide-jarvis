@@ -65,6 +65,9 @@ export function AppShell({
 }) {
   return (
     <div className="app-shell" data-app-shell="">
+      <a className="skip-link" href="#workspace">
+        Skip to workspace
+      </a>
       <nav className="rail" data-rail="" aria-label="Workspace">
         <div className="rail-brand">
           <span className="mark" aria-hidden="true" />
@@ -80,7 +83,9 @@ export function AppShell({
         <p className="rail-label">Editors</p>
         <ModeList modes={EDITORS} active={active} project={project} />
       </nav>
-      <div className="workspace">{children}</div>
+      <div className="workspace" id="workspace" tabIndex={-1}>
+        {children}
+      </div>
     </div>
   );
 }

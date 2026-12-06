@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { SurfaceState } from "../chrome/SurfaceState";
 import { ThemeSwitch } from "../theme/ThemeSwitch";
 
 type Capability = { capability: string };
@@ -106,9 +107,14 @@ export function RegistryPage() {
   const [toolNotes, setToolNotes] = useState<Record<string, string>>({});
   const [invokeNotes, setInvokeNotes] = useState<Record<string, string>>({});
   const request = useRef(0);
+  const loaded = useRef(false);
 
   const reload = useCallback(async () => {
     const requestId = ++request.current;
+    if (!loaded.current) {
+      setStatus("loading");
+      setError("");
+    }
     setLibraryStatus("loading");
     try {
       const skillsQuery = new URLSearchParams({ user: scope.user, project: scope.project });
@@ -119,9 +125,9 @@ export function RegistryPage() {
       ]);
       if (requestId !== request.current) return;
       if (!marketResponse.ok || !registryResponse.ok || !skillsResponse.ok) {
-        setStatus("unavailable");
         setLibraryStatus("ready");
         setError("Registry unavailable");
+        if (!loaded.current) setStatus("unavailable");
         return;
       }
       const market = (await marketResponse.json()) as { entries: Manifest[] };
@@ -135,14 +141,15 @@ export function RegistryPage() {
       setEntries(registry.entries);
       setLogs(registry.mcp_logs ?? {});
       setBindings(skills.entries);
+      loaded.current = true;
       setStatus("ready");
       setLibraryStatus("ready");
       setError("");
     } catch {
       if (requestId !== request.current) return;
-      setStatus("unavailable");
       setLibraryStatus("ready");
       setError("Registry unavailable");
+      if (!loaded.current) setStatus("unavailable");
     }
   }, [scope]);
 
@@ -195,15 +202,41 @@ export function RegistryPage() {
           <a href="/">Home</a>
         </div>
       </header>
-      {error ? (
-        <p className="registry-error" data-error>
+      {status === "loading" ? (
+        <SurfaceState
+          kind="loading"
+          kicker="Runtime registry"
+          title="Loading registry…"
+          detail="Installed entries and the marketplace are read from the daemon."
+        />
+      ) : null}
+      {status === "unavailable" ? (
+        <SurfaceState
+          kind="error"
+          kicker="Runtime registry"
+          title={error || "Registry unavailable"}
+          detail="Approval and install stay disabled until the registry can be read."
+          errorMarker
+          onRetry={() => void reload()}
+        />
+      ) : null}
+      {error && status === "ready" ? (
+        <p className="registry-error banner banner-fail" data-error role="alert">
           {error}
         </p>
       ) : null}
 
+      {status === "ready" ? (
+      <>
       <section className="settings-section" data-section="runtime-registry" aria-label="Runtime registry">
         <h2>Installed</h2>
-        {entries.length === 0 ? <p className="muted settings-empty">Nothing installed.</p> : null}
+        {entries.length === 0 ? (
+          <SurfaceState
+            kind="empty"
+            title="Nothing installed."
+            detail="Plugins, skills, and MCP servers you install show up here."
+          />
+        ) : null}
         {entries.map((entry) => {
           const state = approvalState(entry.approval);
           const privileged = isPrivileged(entry.manifest);
@@ -332,6 +365,13 @@ export function RegistryPage() {
       <section className="settings-section" data-section="marketplace" aria-label="Marketplace">
         <h2>Marketplace</h2>
         <p className="muted settings-empty">Discovery only. Installing copies an entry into the runtime registry.</p>
+        {catalog.length === 0 ? (
+          <SurfaceState
+            kind="empty"
+            title="No catalog entries."
+            detail="Discovery only. Nothing is listed until the marketplace responds."
+          />
+        ) : null}
         {catalog.map((manifest) => {
           const present = installed.has(manifest.id);
           return (
@@ -536,6 +576,8 @@ export function RegistryPage() {
           </article>
         ))}
       </section>
+      </>
+      ) : null}
     </main>
   );
 }

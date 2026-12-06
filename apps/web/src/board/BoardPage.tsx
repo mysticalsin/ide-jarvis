@@ -10,6 +10,7 @@ import {
   lastMessage,
   reasonLabel,
 } from "./format";
+import { SurfaceState } from "../chrome/SurfaceState";
 import { Inspector } from "./Inspector";
 import { LessonHook } from "../lessons/LessonHook";
 import { FactoryMergePanel, MergePanel, SignalRow } from "./MergeIntel";
@@ -260,6 +261,7 @@ function query(search: string): {
 export function BoardPage({ search }: BoardPageProps) {
   const { project, now, stream: streamBase, repo, base } = query(search);
   const [board, setBoard] = useState<BoardResponse | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [stream, setStream] = useState<"connecting" | "open" | "closed">("connecting");
   const [streamCount, setStreamCount] = useState(0);
@@ -276,6 +278,7 @@ export function BoardPage({ search }: BoardPageProps) {
   const requestId = useRef(0);
   const reload = useCallback(async () => {
     const id = ++requestId.current;
+    setLoading(true);
     try {
       const response = await fetch(
         `/v1/projects/${encodeURIComponent(project)}/board?t=${Date.now()}`,
@@ -293,6 +296,8 @@ export function BoardPage({ search }: BoardPageProps) {
     } catch (err) {
       if (id !== requestId.current) return;
       setError(err instanceof Error ? err.message : "board request failed");
+    } finally {
+      if (id === requestId.current) setLoading(false);
     }
   }, [project]);
 
@@ -511,18 +516,24 @@ export function BoardPage({ search }: BoardPageProps) {
             });
           }}
         >
-          <label>
+          <label htmlFor="idea-title">
             New idea
             <input
+              id="idea-title"
               data-idea-title=""
               value={ideaTitle}
+              autoFocus
               onChange={(event) => setIdeaTitle(event.target.value)}
             />
           </label>
           <button type="submit">Capture idea</button>
         </form>
       ) : null}
-      {error && board ? <p className="status banner">{error}</p> : null}
+      {error && board ? (
+        <p className="status banner banner-fail" role="alert">
+          {error}
+        </p>
+      ) : null}
       {commandError ? (
         <p className="banner banner-fail" data-command-error="">
           {commandError}
@@ -555,6 +566,7 @@ export function BoardPage({ search }: BoardPageProps) {
                 data-collapsed={column.cards.length === 0 ? "yes" : "no"}
                 data-empty={column.cards.length === 0 ? "lane" : undefined}
                 title={column.cards.length === 0 ? "No cards" : undefined}
+                aria-label={`${LANE_LABEL[column.lane] ?? column.lane}, ${column.cards.length} cards`}
               >
                 <h2>
                   {LANE_LABEL[column.lane] ?? column.lane}
@@ -710,7 +722,11 @@ export function BoardPage({ search }: BoardPageProps) {
           {auditOpen ? (
             <aside className="panel audit" data-audit="open" data-panel="audit">
               <h2>Audit</h2>
-              {board.rejected.length === 0 ? <p>No rejected events</p> : null}
+              {board.rejected.length === 0 ? (
+                <p className="surface-inline" data-surface-state="empty">
+                  No rejected events
+                </p>
+              ) : null}
               {board.rejected.map((row) => (
                 <p key={row.event_id} data-event-id={row.event_id} data-rejection={reasonLabel(row.reason)}>
                   <time dateTime={new Date(row.ts_ms).toISOString()} data-time={row.ts_ms}>
@@ -731,13 +747,24 @@ export function BoardPage({ search }: BoardPageProps) {
           </section>
             </>
           ) : error ? (
-            <p className="empty-banner" data-empty="board">
-              The board did not load. {error}
-            </p>
+            <div data-empty="board">
+              <SurfaceState
+                kind="error"
+                kicker="Board"
+                title={error}
+                detail="The lanes stay empty until the event log can be read. Retry does not write events."
+                onRetry={() => void reload()}
+              />
+            </div>
           ) : (
-            <p className="muted loading" data-loading="board" role="status">
-              Loading board…
-            </p>
+            <div data-loading="board" aria-busy={loading}>
+              <SurfaceState
+                kind="loading"
+                kicker="Board"
+                title="Loading board…"
+                detail="Reading the event log for this project."
+              />
+            </div>
           )}
           <StickyNotesLayer />
         </div>

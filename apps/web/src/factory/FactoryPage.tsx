@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { familyLabel, formatMs, notRecordedIntel } from "../board/format";
 import { SignalRow } from "../board/MergeIntel";
 import { MockBadge } from "../chrome/MockBadge";
+import { SurfaceState } from "../chrome/SurfaceState";
 import { ThemeSwitch } from "../theme/ThemeSwitch";
 import type { FactoryResponse, StageNode } from "./types";
 
@@ -33,26 +34,35 @@ function query(search: string): { project: string; stream: string | null } {
 function CanvasPage({ search }: FactoryPageProps) {
   const { project, stream: streamBase } = query(search);
   const [canvas, setCanvas] = useState<FactoryResponse | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [stream, setStream] = useState<"connecting" | "open" | "closed">("connecting");
   const [streamCount, setStreamCount] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
 
+  const requestId = useRef(0);
   const reload = useCallback(async () => {
+    const id = ++requestId.current;
+    setLoading(true);
     try {
       const response = await fetch(
         `/v1/projects/${encodeURIComponent(project)}/factory?t=${Date.now()}`,
         { cache: "no-store" },
       );
+      if (id !== requestId.current) return;
       if (!response.ok) {
         setError(`factory request failed: ${response.status}`);
         return;
       }
       const body = (await response.json()) as FactoryResponse;
+      if (id !== requestId.current) return;
       setCanvas(body);
       setError(null);
     } catch (err) {
+      if (id !== requestId.current) return;
       setError(err instanceof Error ? err.message : "factory request failed");
+    } finally {
+      if (id === requestId.current) setLoading(false);
     }
   }, [project]);
 
@@ -92,6 +102,9 @@ function CanvasPage({ search }: FactoryPageProps) {
 
   return (
     <main className="factory-shell">
+      <a className="skip-link" href="#factory-canvas">
+        Skip to factory canvas
+      </a>
       <aside className="factory-rail">
         <a className="factory-brand" href="/">
           Jarvis
@@ -123,20 +136,40 @@ function CanvasPage({ search }: FactoryPageProps) {
           {canvas ? canvas.template : error ? "Factory unavailable" : "Loading factory…"}
         </p>
         <p className="muted" data-source={canvas?.source ?? ""}>
-          {canvas ? "Event log projection" : ""}
+          {canvas ? "Event log projection" : loading ? "Reading the event log" : "Not loaded"}
         </p>
       </header>
       <section
         className="factory-canvas"
+        id="factory-canvas"
+        tabIndex={-1}
         data-factory-canvas=""
         aria-label="Factory stage projection"
         aria-busy={!canvas && !error}
       >
-        {error ? <p className="status">{error}</p> : null}
-        {!canvas && !error ? (
-          <p className="muted loading" data-loading="factory" role="status">
-            Loading factory…
+        {error && canvas ? (
+          <p className="banner banner-fail" role="alert">
+            {error}
           </p>
+        ) : null}
+        {!canvas && (loading || !error) ? (
+          <div data-loading="factory">
+            <SurfaceState
+              kind="loading"
+              kicker="Factory"
+              title="Loading projection…"
+              detail="Stage state is read from the event log."
+            />
+          </div>
+        ) : null}
+        {!canvas && !loading && error ? (
+          <SurfaceState
+            kind="error"
+            kicker="Factory"
+            title={error}
+            detail="The canvas is a projection. Retry reads the log again and does not write events."
+            onRetry={() => void reload()}
+          />
         ) : null}
         {canvas ? (
           <>
@@ -192,7 +225,11 @@ function CanvasPage({ search }: FactoryPageProps) {
               Elapsed {formatMs(selectedStage.elapsed_ms)}
             </p>
             {selectedStage.cards.length === 0 ? (
-              <p className="empty-state empty-inline">No cards in this stage.</p>
+              <SurfaceState
+                kind="empty"
+                title="No cards in this stage."
+                detail="Cards appear here when the event log places them in this stage."
+              />
             ) : (
               <ul className="inspector-cards">
                 {selectedStage.cards.map((card) => (
@@ -216,7 +253,11 @@ function CanvasPage({ search }: FactoryPageProps) {
             )}
           </>
         ) : canvas ? (
-          <p className="empty-state empty-inline">Select a stage.</p>
+          <SurfaceState
+            kind="empty"
+            title="Select a stage."
+            detail="Choose a stage to read the cards the event log placed there."
+          />
         ) : null}
         <p className="muted inspector-note">
           Template edges stay fixed. Node state is read from the event log.
