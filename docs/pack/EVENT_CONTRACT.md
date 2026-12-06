@@ -46,6 +46,7 @@ Source of truth: `scaffold/crates/jarvis-events/src/lib.rs`. This page explains 
 | `merged` | `sha` | Git service |
 | `deployed` | `env` | Deploy provider |
 | `lesson_captured` | `lesson_id` | Lesson engine |
+| `screenshot_attached` | `artifact_id`, `name`, `media_type`, `bytes`, `sha256`, `source` (`local` or `mock`) | Operator attaches a local image. The event is the pointer. The bytes are not in the log. `mock` means the image is a stand-in and was not captured from a screen. |
 | `blocked` / `unblocked` | `reason` / none | Any subsystem |
 | `dropped` | `reason` | User |
 
@@ -124,6 +125,7 @@ These do not change the lane when they are accepted:
 | `lesson_captured` | any non-terminal lane except Shipped | Append `lesson_id`. Stay. |
 | `blocked` | any non-terminal lane | Reason `no gates configured` sets `gates_note` and does not set `blocked`. Any other reason sets `blocked`. |
 | `unblocked` | any non-terminal lane | Clear `blocked`. Does not clear `gates_note`. |
+| `screenshot_attached` | any non-terminal lane | Append the artifact pointer. The lane stays. `mock` is labeled MOCK in the UI. Learned and Dropped reject it as `IllegalTransition`. |
 
 `merged` with no `merge_approved_by` is `MergeWithoutApproval`. The card stays in **Ready to merge**.
 

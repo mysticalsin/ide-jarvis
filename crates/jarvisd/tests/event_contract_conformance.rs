@@ -716,6 +716,20 @@ fn catalog() -> Vec<Envelope> {
             state: "wanted".into(),
         },
     ));
+    // `screenshot_attached` stays on a non-terminal lane. Learned and Dropped reject it.
+    events.push(envelope("shot-kind", 1, idea("shot-kind")));
+    events.push(envelope(
+        "shot-kind",
+        2,
+        EventKind::ScreenshotAttached {
+            artifact_id: "abc".into(),
+            name: "dot.png".into(),
+            media_type: "image/png".into(),
+            bytes: 70,
+            sha256: "c4".into(),
+            source: "local".into(),
+        },
+    ));
     events.push(envelope("hunk-note", 1, idea("hunk-note")));
     events.push(envelope(
         "hunk-note",

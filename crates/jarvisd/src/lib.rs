@@ -26,6 +26,7 @@ mod needs_input;
 mod qa;
 mod registry;
 mod review;
+mod screenshots;
 mod secrets;
 mod sessions;
 mod settings;
@@ -74,6 +75,7 @@ pub fn router() -> Router {
         .merge(review::router())
         .merge(merge_pr::router())
         .merge(inspector::router())
+        .merge(screenshots::router())
         .merge(factory::router())
         .merge(memory::router())
         .merge(registry::router())

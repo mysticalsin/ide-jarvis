@@ -159,7 +159,10 @@ function BoardCard({
       data-card-id={card.id}
       data-tone={tone}
       data-selected={selected ? "yes" : "no"}
-      onClickCapture={() => onOpen(card.id)}
+      onClickCapture={(event) => {
+        if (event.target instanceof Element && event.target.closest(".card-actions")) return;
+        onOpen(card.id);
+      }}
     >
       <div className="card-head">
         <h3 data-title={card.title}>{card.title}</h3>
@@ -202,6 +205,18 @@ function BoardCard({
         <span data-eta={eta} title={etaTitle} className={etaLane ? "chip" : "sr-only"}>
           {eta}
         </span>
+        {(card.screenshots?.length ?? 0) > 0 ? (
+          <span className="chip" data-screenshots={card.screenshots?.length ?? 0}>
+            {(card.screenshots?.length ?? 0) === 1
+              ? "1 screenshot"
+              : `${card.screenshots?.length ?? 0} screenshots`}
+          </span>
+        ) : null}
+        {card.screenshots?.some((shot) => shot.source === "mock") ? (
+          <span className="chip" data-screenshot-mock="card">
+            MOCK
+          </span>
+        ) : null}
       </div>
       {card.gates_note ? <p data-gates-note={card.gates_note}>{card.gates_note}</p> : null}
       {card.factory_machine && card.factory_state ? (

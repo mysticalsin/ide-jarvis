@@ -19,7 +19,14 @@ interface InspectorBody {
   events: InspectorEvent[];
 }
 
-type Tab = "terminal" | "diff" | "timeline";
+type Tab = "terminal" | "diff" | "timeline" | "screenshots";
+
+const TABS: Array<[Tab, string]> = [
+  ["terminal", "Terminal"],
+  ["diff", "Diff"],
+  ["timeline", "Timeline"],
+  ["screenshots", "Screenshots"],
+];
 
 export function Inspector({
   cardId,
@@ -87,9 +94,9 @@ export function Inspector({
       </header>
       {intel ? <SignalRow cardId={cardId} intel={intel} scope="panel" /> : null}
       <div className="tabs" role="tablist">
-        {(["terminal", "diff", "timeline"] as const).map((name) => (
+        {TABS.map(([name, label]) => (
           <button key={name} type="button" data-tab={name} aria-pressed={tab === name} onClick={() => setTab(name)}>
-            {name === "terminal" ? "Terminal" : name === "diff" ? "Diff" : "Timeline"}
+            {label}
           </button>
         ))}
       </div>
@@ -105,7 +112,9 @@ export function Inspector({
             Loading inspector…
           </p>
         ) : null}
-        {body ? (
+        {tab === "screenshots" ? (
+          <CardScreenshots cardId={cardId} project={project} />
+        ) : body ? (
           tab === "terminal" ? (
             workspace && body.terminal_id ? (
               <LiveTerminal terminalId={body.terminal_id} streamBase={streamBase} onError={setError} />
@@ -143,6 +152,126 @@ function EmptyState({ kicker, kind, detail }: { kicker: string; kind: string; de
     <div className="empty-state">
       <p className="empty-title">{kicker}</p>
       <p data-empty={kind}>{detail}</p>
+    </div>
+  );
+}
+
+interface Shot {
+  artifact_id: string;
+  name: string;
+  media_type: string;
+  bytes: number;
+  sha256: string;
+  source: string;
+}
+
+function CardScreenshots({ cardId, project }: { cardId: string; project: string }) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [shots, setShots] = useState<Shot[]>([]);
+  const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [missing, setMissing] = useState<Record<string, boolean>>({});
+
+  const load = async () => {
+    const response = await fetch(
+      `/v1/cards/${encodeURIComponent(cardId)}/screenshots?project_id=${encodeURIComponent(project)}&org_id=amaris&t=${Date.now()}`,
+      { cache: "no-store" },
+    );
+    if (!response.ok) {
+      setNote(await response.text());
+      setShots([]);
+      return;
+    }
+    const payload = (await response.json()) as { screenshots?: Shot[] };
+    setShots(payload.screenshots ?? []);
+    setNote(null);
+  };
+
+  useEffect(() => {
+    void load();
+  }, [cardId, project]);
+
+  const attach = async () => {
+    const file = fileRef.current?.files?.[0];
+    if (!file) {
+      setNote("choose a local image");
+      return;
+    }
+    setBusy(true);
+    try {
+      const response = await fetch(
+        `/v1/cards/${encodeURIComponent(cardId)}/screenshots?project_id=${encodeURIComponent(project)}&org_id=amaris`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": file.type || "application/octet-stream",
+            "x-jarvis-filename": file.name,
+            "x-jarvis-source": "local",
+          },
+          body: file,
+        },
+      );
+      if (!response.ok) {
+        setNote(await response.text());
+        return;
+      }
+      if (fileRef.current) fileRef.current.value = "";
+      await load();
+    } catch (err) {
+      setNote(err instanceof Error ? err.message : "attach failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div data-screenshots-panel="">
+      <form
+        className="shot-form"
+        data-screenshot-form=""
+        onSubmit={(event) => {
+          event.preventDefault();
+          void attach();
+        }}
+      >
+        <label>
+          Local image
+          <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-screenshot-file="" />
+        </label>
+        <button type="submit" data-screenshot-attach="" disabled={busy}>
+          Attach
+        </button>
+      </form>
+      <p className="shot-hint">Attaches a file from this machine. This does not capture the screen.</p>
+      {note ? (
+        <p className="status" data-screenshot-error="">
+          {note}
+        </p>
+      ) : null}
+      {shots.length === 0 ? <p data-empty="screenshots">no screenshots yet</p> : null}
+      <div className="shot-list">
+        {shots.map((shot) => (
+          <figure key={shot.artifact_id} data-screenshot-id={shot.artifact_id} data-screenshot-source={shot.source}>
+            {shot.source === "mock" ? (
+              <p className="shot-mock" data-mock="screenshot" data-screenshot-mock={shot.artifact_id}>
+                <strong>MOCK</strong> stand-in image. It was not captured from a screen.
+              </p>
+            ) : null}
+            {missing[shot.artifact_id] ? (
+              <p data-screenshot-missing={shot.artifact_id}>screenshot file missing</p>
+            ) : (
+              <img
+                alt={shot.name}
+                src={`/v1/cards/${encodeURIComponent(cardId)}/screenshots/${encodeURIComponent(shot.artifact_id)}?project_id=${encodeURIComponent(project)}&org_id=amaris`}
+                onError={() => setMissing((current) => ({ ...current, [shot.artifact_id]: true }))}
+              />
+            )}
+            <figcaption>
+              {shot.name} · {shot.source}
+            </figcaption>
+          </figure>
+        ))}
+      </div>
     </div>
   );
 }

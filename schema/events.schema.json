@@ -591,6 +591,45 @@
           ]
         },
         {
+          "description": "A local image was attached to the card. The bytes live beside the log.\n\n`source` is `local` when the operator attached a file, or `mock` when\nthe caller labeled the image as a stand-in that was not captured from\na screen. The board records the pointer and does not move the lane.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "screenshot_attached"
+            },
+            "artifact_id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "media_type": {
+              "type": "string"
+            },
+            "bytes": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "sha256": {
+              "type": "string"
+            },
+            "source": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "artifact_id",
+            "name",
+            "media_type",
+            "bytes",
+            "sha256",
+            "source"
+          ]
+        },
+        {
           "type": "object",
           "properties": {
             "type": {

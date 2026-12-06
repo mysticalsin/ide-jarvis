@@ -223,6 +223,19 @@ pub enum EventKind {
     LessonCaptured {
         lesson_id: String,
     },
+    /// A local image was attached to the card. The bytes live beside the log.
+    ///
+    /// `source` is `local` when the operator attached a file, or `mock` when
+    /// the caller labeled the image as a stand-in that was not captured from
+    /// a screen. The board records the pointer and does not move the lane.
+    ScreenshotAttached {
+        artifact_id: String,
+        name: String,
+        media_type: String,
+        bytes: u64,
+        sha256: String,
+        source: String,
+    },
     Blocked {
         reason: String,
     },
@@ -339,6 +352,7 @@ mod tests {
             "merged",
             "deployed",
             "lesson_captured",
+            "screenshot_attached",
             "blocked",
             "unblocked",
             "dropped",

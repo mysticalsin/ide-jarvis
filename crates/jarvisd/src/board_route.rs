@@ -337,6 +337,104 @@ pub(crate) fn card_org(card_id: &str) -> Result<Option<String>, String> {
     Ok(events.into_iter().next().map(|event| event.corr.org_id))
 }
 
+/// Screenshots projected for one card, with its current lane.
+pub(crate) fn card_screenshots(
+    project_id: &str,
+    card_id: &str,
+) -> Result<Option<(Lane, Vec<jarvis_board::ScreenshotRef>)>, String> {
+    let app = APP
+        .get()
+        .ok_or_else(|| "data directory was not initialized".to_owned())?;
+    let guard = app.lock();
+    Ok(guard
+        .boards
+        .get(project_id)
+        .and_then(|board| board.cards.get(card_id))
+        .map(|card| (card.lane, card.screenshots.clone())))
+}
+
+pub(crate) struct ScreenshotDraft {
+    pub artifact_id: String,
+    pub name: String,
+    pub media_type: String,
+    pub bytes: u64,
+    pub sha256: String,
+    pub source: String,
+}
+
+pub(crate) enum ScreenshotWrite {
+    Stored { lane: Lane },
+    Rejected(Rejection),
+    UnknownCard,
+    WrongOrg,
+}
+
+/// Append `screenshot_attached` when the board accepts it.
+///
+/// A rejection is not stored. Image bytes are not part of the event.
+pub(crate) fn record_screenshot(
+    org_id: &str,
+    project_id: &str,
+    card_id: &str,
+    draft: ScreenshotDraft,
+) -> Result<ScreenshotWrite, String> {
+    let app = APP
+        .get()
+        .ok_or_else(|| "data directory was not initialized".to_owned())?;
+    let mut guard = app.lock();
+    let existing = guard.store.read(card_id).map_err(|err| err.to_string())?;
+    let Some(first) = existing.first() else {
+        return Ok(ScreenshotWrite::UnknownCard);
+    };
+    if first.corr.org_id != org_id {
+        return Ok(ScreenshotWrite::WrongOrg);
+    }
+    if first.corr.project_id != project_id {
+        return Ok(ScreenshotWrite::UnknownCard);
+    }
+    let seq = existing
+        .last()
+        .map(|event| event.seq.saturating_add(1))
+        .unwrap_or(1);
+    let event = Envelope {
+        id: format!("shot-{card_id}-{seq}"),
+        seq,
+        ts_ms: now_ms(),
+        corr: jarvis_events::Correlation {
+            org_id: org_id.to_owned(),
+            project_id: project_id.to_owned(),
+            card_id: card_id.to_owned(),
+            ..jarvis_events::Correlation::default()
+        },
+        kind: EventKind::ScreenshotAttached {
+            artifact_id: draft.artifact_id,
+            name: draft.name,
+            media_type: draft.media_type,
+            bytes: draft.bytes,
+            sha256: draft.sha256,
+            source: draft.source,
+        },
+    };
+    let lane = {
+        let board = guard.boards.entry(project_id.to_owned()).or_default();
+        match board.apply(&event) {
+            Ok(()) => {}
+            Err(Rejection::UnknownCard) => return Ok(ScreenshotWrite::UnknownCard),
+            Err(rejection) => return Ok(ScreenshotWrite::Rejected(rejection)),
+        }
+        board
+            .cards
+            .get(card_id)
+            .map(|card| card.lane)
+            .ok_or_else(|| "card missing after screenshot_attached".to_owned())?
+    };
+    guard.store.append(&event).map_err(|err| err.to_string())?;
+    if let Ok(frame) = serde_json::to_string(&event) {
+        crate::events::publish(&frame);
+    }
+    Ok(ScreenshotWrite::Stored { lane })
+}
+
 /// Lane of `card_id` in `project_id`, if that card has been seen.
 pub(crate) fn card_lane(project_id: &str, card_id: &str) -> Result<Option<Lane>, String> {
     let app = APP
@@ -783,6 +881,7 @@ fn card_json(card: &Card, estimator: &Estimator, intel: Option<&MergeIntel>) -> 
         factory_state: card.factory_state.clone(),
         factory_lane,
         gates: jarvis_board::bridge::map_gates(gates_file(card), &card.gate_results),
+        screenshots: card.screenshots.clone(),
         eta,
         merge_intel: intel.cloned().unwrap_or_else(MergeIntel::not_recorded),
     }
@@ -926,6 +1025,8 @@ struct CardResponse {
     factory_lane: Option<Lane>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     gates: Vec<jarvis_board::bridge::ProjectedGate>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    screenshots: Vec<jarvis_board::ScreenshotRef>,
     eta: Option<EtaResponse>,
     merge_intel: MergeIntel,
 }

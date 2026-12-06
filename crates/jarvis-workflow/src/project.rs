@@ -398,6 +398,7 @@ fn kind_name(kind: &EventKind) -> &'static str {
         EventKind::Merged { .. } => "merged",
         EventKind::Deployed { .. } => "deployed",
         EventKind::LessonCaptured { .. } => "lesson_captured",
+        EventKind::ScreenshotAttached { .. } => "screenshot_attached",
         EventKind::Blocked { .. } => "blocked",
         EventKind::Unblocked => "unblocked",
         EventKind::Dropped { .. } => "dropped",

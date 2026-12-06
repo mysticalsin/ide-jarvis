@@ -1,0 +1,30 @@
+Local screenshot attach gate
+Date: 2026-12-06
+Branch: jarvis/stage2-card-screenshot
+Base: 05b1b47d8d78f848a1e06b5f7a6353893b7924e5 (jarvis/stage-1 after #65)
+
+cargo fmt --check
+exit 0
+
+cargo clippy --all-targets -- -D warnings
+exit 0
+
+cargo test
+exit 0
+crates/jarvisd/tests/card_screenshot.rs: 5 passed, 0 failed
+
+pnpm typecheck
+exit 0
+
+pnpm test
+exit 0
+apps/web/scripts/check-screenshots.mjs printed:
+local screenshot attaches to the card; MOCK is only on the stand-in
+
+scripts/check-no-t3-branding.sh
+exit 0
+No upstream editor branding in distributed surfaces.
+
+This file records those command exits. It is not a cross-family review verdict and does not set passes to true.
+US-011, US-014, and US-023 were not run and stay passes: false.
+Pull request #30 was not merged.

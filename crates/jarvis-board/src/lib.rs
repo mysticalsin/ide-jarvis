@@ -145,6 +145,10 @@ pub struct Card {
     /// Recorded `gate_result`s. A gate is passed only when one of these says so.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gate_results: Vec<bridge::GateRecord>,
+    /// Local images attached to this card, oldest first. Rebuilt from
+    /// `screenshot_attached`. The bytes are not in the log.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub screenshots: Vec<ScreenshotRef>,
     /// Worktree the running agent was started in. Rebuilt from `agent_started`.
     #[serde(skip)]
     workspace_path: Option<String>,
@@ -183,6 +187,7 @@ impl Card {
             factory_machine: None,
             factory_state: None,
             gate_results: Vec::new(),
+            screenshots: Vec::new(),
             workspace_path: None,
             last_seq: seq,
             resume_to: None,
@@ -419,6 +424,26 @@ impl Board {
                 }
             }
             (Unblocked, _) => card.blocked = None,
+            (
+                ScreenshotAttached {
+                    artifact_id,
+                    name,
+                    media_type,
+                    bytes,
+                    sha256,
+                    source,
+                },
+                _,
+            ) => {
+                card.screenshots.push(ScreenshotRef {
+                    artifact_id: artifact_id.clone(),
+                    name: name.clone(),
+                    media_type: media_type.clone(),
+                    bytes: *bytes,
+                    sha256: sha256.clone(),
+                    source: source.clone(),
+                });
+            }
             (EventKind::Dropped { .. }, _) => card.move_to(Lane::Dropped, ts),
             // FR-1.4: a hunk decision is evidence on the card, not a lane change.
             (HunkDecision { .. }, _) => {}
@@ -444,6 +469,19 @@ impl Board {
         }
         out
     }
+}
+
+/// Pointer to a screenshot file. The image bytes are not in the event.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ScreenshotRef {
+    pub artifact_id: String,
+    pub name: String,
+    pub media_type: String,
+    pub bytes: u64,
+    pub sha256: String,
+    /// `local` is a file the operator attached. `mock` is a stand-in that
+    /// was not captured from a screen; the UI shows MOCK.
+    pub source: String,
 }
 
 /// Agent-time estimate to "Ready to merge", from this project's own history.
@@ -1093,5 +1131,90 @@ mod tests {
         board.apply_all(&feed.out[feed.out.len() - 2..]);
         assert!(board.rejected.is_empty(), "{:?}", board.rejected);
         assert_eq!(board.cards["c"].lane, Lane::Working);
+    }
+
+    /// A local screenshot is evidence on the card. It does not move the lane.
+    #[test]
+    fn screenshot_attached_records_the_image_and_leaves_the_lane() {
+        let mut feed = Feed::new();
+        feed.push(
+            "c",
+            1,
+            EventKind::IdeaCaptured {
+                title: "shot".into(),
+            },
+        );
+        feed.push(
+            "c",
+            2,
+            EventKind::ScreenshotAttached {
+                artifact_id: "abc".into(),
+                name: "dot.png".into(),
+                media_type: "image/png".into(),
+                bytes: 70,
+                sha256: "c4".into(),
+                source: "local".into(),
+            },
+        );
+        let mut board = Board::default();
+        board.apply_all(&feed.out);
+        assert!(board.rejected.is_empty(), "{:?}", board.rejected);
+        let card = &board.cards["c"];
+        assert_eq!(card.lane, Lane::Ideas);
+        assert_eq!(card.screenshots.len(), 1);
+        assert_eq!(card.screenshots[0].source, "local");
+        assert_eq!(card.screenshots[0].name, "dot.png");
+        assert_eq!(
+            card.history.len(),
+            1,
+            "attaching a screenshot is not a lane visit"
+        );
+    }
+
+    /// Learned and Dropped reject a later screenshot. Nothing is recorded.
+    #[test]
+    fn screenshot_attached_on_a_dropped_card_is_an_illegal_transition() {
+        let mut feed = Feed::new();
+        feed.push(
+            "c",
+            1,
+            EventKind::IdeaCaptured {
+                title: "gone".into(),
+            },
+        );
+        feed.push(
+            "c",
+            2,
+            EventKind::Dropped {
+                reason: "no".into(),
+            },
+        );
+        let mut board = Board::default();
+        board.apply_all(&feed.out);
+        let err = board
+            .apply(&Envelope {
+                id: "e-shot".into(),
+                seq: 3,
+                ts_ms: 3,
+                corr: feed.out[0].corr.clone(),
+                kind: EventKind::ScreenshotAttached {
+                    artifact_id: "abc".into(),
+                    name: "dot.png".into(),
+                    media_type: "image/png".into(),
+                    bytes: 70,
+                    sha256: "c4".into(),
+                    source: "local".into(),
+                },
+            })
+            .expect_err("dropped cards reject screenshots");
+        assert!(matches!(
+            err,
+            Rejection::IllegalTransition {
+                from: Lane::Dropped,
+                ..
+            }
+        ));
+        assert!(board.cards["c"].screenshots.is_empty());
+        assert_eq!(board.cards["c"].lane, Lane::Dropped);
     }
 }

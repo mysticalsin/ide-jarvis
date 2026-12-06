@@ -32,6 +32,15 @@ export interface MergeIntel {
   };
 }
 
+export interface ScreenshotRef {
+  artifact_id: string;
+  name: string;
+  media_type: string;
+  bytes: number;
+  sha256: string;
+  source: string;
+}
+
 export interface Card {
   id: string;
   title: string;
@@ -49,6 +58,7 @@ export interface Card {
   factory_state?: string | null;
   factory_lane?: string | null;
   gates?: GateRow[];
+  screenshots?: ScreenshotRef[];
   history: LaneVisit[];
   eta: Eta | null;
   merge_intel?: MergeIntel;

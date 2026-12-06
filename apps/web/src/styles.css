@@ -2079,6 +2079,60 @@ html[data-theme="light"] .idea-form button:hover {
   letter-spacing: 0.04em;
 }
 
+.shot-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: end;
+  margin: 8px 10px 0;
+}
+
+.shot-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.shot-hint {
+  margin: 6px 10px 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.shot-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 10px 0;
+}
+
+.shot-list figure {
+  margin: 0;
+}
+
+.shot-list img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+
+.shot-list figcaption {
+  margin-top: 4px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 10px;
+}
+
+.shot-mock {
+  margin: 0 0 4px;
+  color: var(--wait);
+  font-size: var(--text-xs);
+}
+
 @media (max-width: 800px) {
   .control-layout {
     grid-template-columns: 1fr;
