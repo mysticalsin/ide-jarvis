@@ -14,8 +14,8 @@
         "Quality gate passes"
       ],
       "priority": 1,
-      "passes": false,
-      "notes": "Scaffold implements the types and state machine; schema generation still to do"
+      "passes": true,
+      "notes": "verified by Composer (composer-2.5) at 48d3be3d4695d4a64da06e79b1b19bbcb59475a5"
     },
     {
       "id": "US-002",
