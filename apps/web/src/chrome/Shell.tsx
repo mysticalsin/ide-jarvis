@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 const MODES = [
   { id: "home", href: "/", label: "Benchmark" },
   { id: "board", href: "/board", label: "Board" },
+  { id: "factory", href: "/factory", label: "Factory" },
   { id: "codemirror", href: "/codemirror", label: "CodeMirror 6" },
   { id: "monaco", href: "/monaco", label: "Monaco" },
 ] as const;
@@ -29,13 +30,17 @@ export function AppShell({
         </p>
         <p className="rail-label">Modes</p>
         <ul className="rail-nav">
-          {MODES.map((mode) => (
-            <li key={mode.id}>
-              <a href={mode.href} aria-current={active === mode.id ? "page" : undefined}>
-                {mode.label}
-              </a>
-            </li>
-          ))}
+          {MODES.map((mode) => {
+            const href =
+              mode.id === "factory" ? `/factory?project=${encodeURIComponent(project)}` : mode.href;
+            return (
+              <li key={mode.id}>
+                <a href={href} aria-current={active === mode.id ? "page" : undefined}>
+                  {mode.label}
+                </a>
+              </li>
+            );
+          })}
         </ul>
       </nav>
       <div className="workspace">{children}</div>
