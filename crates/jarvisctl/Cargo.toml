@@ -7,4 +7,10 @@ license.workspace = true
 [dependencies]
 jarvis-events = { path = "../jarvis-events" }
 jarvis-board = { path = "../jarvis-board" }
+# Workspace pin already used by jarvis-events. Lock: serde 1.0.229,
+# MIT OR Apache-2.0. Direct so replay JSON can derive Serialize.
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
 serde_json.workspace = true
