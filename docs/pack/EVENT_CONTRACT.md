@@ -26,6 +26,7 @@ Source of truth: `scaffold/crates/jarvis-events/src/lib.rs`. This page explains 
 | `agent_resumed` | none | User answer |
 | `agent_finished` | none | Adapter. A claim only |
 | `gate_result` | `gate`, `passed`, `evidence`, optional `advisory` (default false) | Gate runner |
+| `factory_observed` | `machine`, `state` | Factory sidecar. The board places the card with `lane_for`. It does not set CI or merge approval. |
 | `review_verdict` | `family`, `passed`, `head_sha` | Reviewer agent or human |
 | `qa_result` | `passed`, `evidence` | QA factory |
 | `pr_opened` | `number`, `url` | Git service |
@@ -87,7 +88,8 @@ For each event, in order:
 | `agent_resumed` | Needs you | Clear `needs_input`. Return to the lane that was left. If that memory is missing, return to **Working**. |
 | `agent_finished` | Working | Clear `ci_passed`. Move to **In review**. A claim only. |
 | `gate_result` passed, or `advisory: true` | Working, Review, QA, Ready to merge | Stay. `gate_failures` unchanged. Clear `gates_note`. |
-| `gate_result` failed, `advisory` false | Working, Review, QA, Ready to merge | `gate_failures += 1`. Move to **Working**. |
+| `gate_result` failed, `advisory` false | Working, Review, QA, Ready to merge | `gate_failures += 1`. Move to **Working**. The result is recorded. It does not mark any other gate passed. |
+| `factory_observed` | any lane that is not Learned or Dropped | `lane_for(machine, state)` places the card. An unknown state is `IllegalTransition` and the card stays. This does not set `ci_passed`, `merge_approved_by`, or a gate pass. |
 | `review_verdict` | In review | Author family equals reviewer family, including `other` with the same string: `SameFamilyReview`, stay. Else pass moves to **QA** and fail moves to **Working**. |
 | `qa_result` | QA | Pass moves to **Ready to merge**. Fail moves to **Working**. |
 | `merged` | Ready to merge | Requires `merge_approved_by`. Moves to **Merged**. |

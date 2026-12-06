@@ -44,9 +44,22 @@ export interface Card {
   ci_passed: boolean | null;
   pr: string | null;
   gate_failures: number;
+  gates_note?: string | null;
+  factory_machine?: string | null;
+  factory_state?: string | null;
+  factory_lane?: string | null;
+  gates?: GateRow[];
   history: LaneVisit[];
   eta: Eta | null;
   merge_intel?: MergeIntel;
+}
+
+export interface GateRow {
+  id: string;
+  source: string;
+  advisory: boolean;
+  passed: boolean | null;
+  evidence: string | null;
 }
 
 export interface LaneColumn {

@@ -596,6 +596,11 @@ fn card_json(card: &Card, estimator: &Estimator, intel: Option<&MergeIntel>) -> 
         p80_ms: eta.p80_ms,
         samples: eta.samples,
     });
+    let factory_lane = card
+        .factory_machine
+        .as_deref()
+        .zip(card.factory_state.as_deref())
+        .and_then(|(machine, state)| jarvis_board::factory::lane_for(machine, state));
     CardResponse {
         id: card.id.clone(),
         title: card.title.clone(),
@@ -613,8 +618,28 @@ fn card_json(card: &Card, estimator: &Estimator, intel: Option<&MergeIntel>) -> 
         lessons: card.lessons.clone(),
         history: card.history.clone(),
         gates_note: card.gates_note.clone(),
+        factory_machine: card.factory_machine.clone(),
+        factory_state: card.factory_state.clone(),
+        factory_lane,
+        gates: jarvis_board::bridge::map_gates(gates_file(card), &card.gate_results),
         eta,
         merge_intel: intel.cloned().unwrap_or_else(MergeIntel::not_recorded),
+    }
+}
+
+fn gates_file(card: &Card) -> Option<Result<jarvis_board::bridge::GatesFile, String>> {
+    let workspace = card.workspace_path()?;
+    let root = std::path::Path::new(workspace);
+    if !root.is_dir() || !root.join(".git").exists() {
+        return None;
+    }
+    let path = root.join("gates.json");
+    if !path.is_file() {
+        return None;
+    }
+    match std::fs::read_to_string(&path) {
+        Ok(text) => Some(jarvis_board::bridge::read_gates(&text)),
+        Err(err) => Some(Err(err.to_string())),
     }
 }
 
@@ -719,7 +744,16 @@ struct CardResponse {
     gate_failures: u32,
     lessons: Vec<String>,
     history: Vec<LaneVisit>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     gates_note: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    factory_machine: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    factory_state: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    factory_lane: Option<Lane>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    gates: Vec<jarvis_board::bridge::ProjectedGate>,
     eta: Option<EtaResponse>,
     merge_intel: MergeIntel,
 }

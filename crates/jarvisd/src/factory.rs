@@ -16,6 +16,7 @@ use axum::extract::Path;
 use axum::http::StatusCode;
 use axum::routing::post;
 use axum::{Json, Router};
+use jarvis_board::factory::lane_for;
 use jarvis_events::EventKind;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -90,9 +91,9 @@ async fn update_status(
 ) -> axum::response::Response {
     let command = json!({
         "cmd": "update",
-        "id": ticket_id,
-        "version": body.version,
-        "status": body.status,
+        "id": &ticket_id,
+        "version": &body.version,
+        "status": &body.status,
     });
     let result = tokio::task::spawn_blocking(move || call_sidecar(&command)).await;
     let payload = match result {
@@ -121,7 +122,7 @@ async fn update_status(
             .unwrap_or("changed elsewhere, reload");
         return json_status(StatusCode::CONFLICT, json!({"error": error}));
     }
-    let _ = (body.org_id, body.project_id);
+    let _ = observe_roadmap(&body.org_id, &body.project_id, &ticket_id, &body.status);
     json_status(StatusCode::OK, json!({"ok": true}))
 }
 
@@ -186,26 +187,67 @@ fn import_item(org_id: &str, project_id: &str, item: &Value) -> Result<usize, St
             _ => None,
         })
         .collect::<BTreeSet<_>>();
-    let Some(log) = log else {
-        return Ok(count);
-    };
-    for (index, line) in log.iter().enumerate() {
-        let Some(text) = line.as_str() else {
-            continue;
-        };
-        let lesson_id = format!("{index}:{text}");
-        if seen.contains(&lesson_id) {
-            continue;
+    if let Some(log) = log {
+        for (index, line) in log.iter().enumerate() {
+            let Some(text) = line.as_str() else {
+                continue;
+            };
+            let lesson_id = format!("{index}:{text}");
+            if seen.contains(&lesson_id) {
+                continue;
+            }
+            board_route::append_assigned_kind(
+                org_id,
+                project_id,
+                card_id,
+                EventKind::LessonCaptured { lesson_id },
+            )?;
+            count += 1;
         }
-        board_route::append_assigned_kind(
-            org_id,
-            project_id,
-            card_id,
-            EventKind::LessonCaptured { lesson_id },
-        )?;
-        count += 1;
+    }
+    if let Some(status) = item.get("status").and_then(Value::as_str) {
+        if observe_roadmap(org_id, project_id, card_id, status) {
+            count += 1;
+        }
     }
     Ok(count)
+}
+
+/// Record a ROADMAP state the factory already reported.
+///
+/// Unmapped statuses are ignored. The placement does not invent a gate pass,
+/// a green CI result, or a merge approval.
+fn observe_roadmap(org_id: &str, project_id: &str, card_id: &str, status: &str) -> bool {
+    if lane_for("ROADMAP", status).is_none() {
+        return false;
+    }
+    let events = match board_route::card_events(card_id) {
+        Ok(events) => events,
+        Err(_) => return false,
+    };
+    let has_idea = events
+        .iter()
+        .any(|event| matches!(event.kind, EventKind::IdeaCaptured { .. }));
+    if !has_idea {
+        return false;
+    }
+    let latest = events.iter().rev().find_map(|event| match &event.kind {
+        EventKind::FactoryObserved { machine, state } => Some((machine.as_str(), state.as_str())),
+        _ => None,
+    });
+    if latest == Some(("ROADMAP", status)) {
+        return false;
+    }
+    board_route::append_assigned_kind(
+        org_id,
+        project_id,
+        card_id,
+        EventKind::FactoryObserved {
+            machine: "ROADMAP".into(),
+            state: status.to_owned(),
+        },
+    )
+    .is_ok()
 }
 
 fn call_sidecar(command: &Value) -> Result<Value, String> {

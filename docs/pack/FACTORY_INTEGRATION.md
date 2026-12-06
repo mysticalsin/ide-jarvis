@@ -76,8 +76,15 @@ flowchart LR
 
 Writes always go through the factory's own functions (`roadmap_update` with its version token, `sf approve`, decision files bound to a packet SHA), so an approval in Jarvis is the same approval the factory already trusts.
 
+## Board projection bridge
+
+`jarvis-board::bridge` reads a repo's `gates.json` in the factory's shape (`commands[]` and `builtin[]`; `fix`, `serial`, `policy` and the other keys stay the factory's). The board projection lists each id. A `gate_result` overlays that id with the recorded exit and evidence. An id with no `gate_result` stays `passed: null`. That is not a pass. Builtin gates are listed and are not run here; US-018 still runs only `commands[]`.
+
+A factory ticket status is appended as `factory_observed` for machine `ROADMAP`. `lane_for` places the card on the board. The same event places any other card machine state. A state `lane_for` does not know is rejected and the card stays put. The placement does not set `ci_passed`, `merge_approved_by`, or a gate pass. `SHIP.merge` can sit in Ready to merge with CI still unknown, so Approve merge stays off.
+
 ## Stage 1 additions from this read
 
 - US-002 gains a criterion: `jarvis-board::factory` places every ROADMAP, EXECUTION, AUTOPILOT, SHIP and PROPOSAL state (done).
 - New story US-025: read `RM-*.md` tickets into events through the factory's `roadmap_items`, and write status through `roadmap_update`, never by editing files.
-- US-018 is unchanged: it already reads `gates.json` in the factory's format.
+- US-018 is unchanged: it already reads `gates.json` in the factory's format and runs `commands[]`.
+- The board projection now maps that file, plus `factory_observed` through `lane_for`, onto the card. Unrun gates stay not-run.

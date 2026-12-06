@@ -10,25 +10,9 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use jarvis_board::bridge::{read_gates, GateCommand};
 use jarvis_board::NO_GATES_CONFIGURED;
 use jarvis_events::EventKind;
-use serde::Deserialize;
-
-#[derive(Debug, Deserialize)]
-struct GatesFile {
-    #[serde(default)]
-    commands: Vec<GateCommand>,
-}
-
-#[derive(Debug, Deserialize)]
-struct GateCommand {
-    id: String,
-    argv: Vec<String>,
-    #[serde(default)]
-    advisory: bool,
-    #[serde(default)]
-    install: Option<String>,
-}
 
 /// Run `worktree/gates.json` when `worktree` is a git checkout.
 ///
@@ -47,7 +31,7 @@ pub fn run(worktree: &Path, data_dir: &Path, card_id: &str) -> Result<Vec<EventK
         }]);
     }
     let text = fs::read_to_string(&gates_path).map_err(|err| err.to_string())?;
-    let file: GatesFile = match serde_json::from_str(&text) {
+    let file = match read_gates(&text) {
         Ok(file) => file,
         Err(err) => {
             return Ok(vec![EventKind::GateResult {

@@ -99,6 +99,10 @@ fn http(port: u16, method: &str, path: &str, body: Option<&str>) -> Result<(u16,
 }
 
 fn write_factory(root: &Path, version: &str) {
+    write_factory_status(root, version, "wanted");
+}
+
+fn write_factory_status(root: &Path, version: &str, status: &str) {
     fs::create_dir_all(root.join("code")).unwrap();
     fs::create_dir_all(root.join("state")).unwrap();
     fs::write(
@@ -130,7 +134,7 @@ def roadmap_update(ticket_id, version, status):
             "id": "RM-9",
             "title": "Fix login",
             "version": version,
-            "status": "wanted",
+            "status": status,
             "log": ["opened", "noted the repro"]
         }])
         .to_string(),
@@ -176,9 +180,9 @@ fn a_ticket_adapter_calls_roadmap_items_through_the_python_sidecar_and_emits_ide
     write_factory(&factory, "v1");
     let daemon = Daemon::spawn(&dir.join("data"), Some(&factory));
     let synced = sync(&daemon);
-    assert_eq!(synced["imported"], 3, "{synced}");
+    assert_eq!(synced["imported"], 4, "{synced}");
     let events = card_events(&daemon);
-    assert_eq!(events.len(), 3, "{events:?}");
+    assert_eq!(events.len(), 4, "{events:?}");
     assert!(events.iter().all(|event| event["card_id"] == "RM-9"));
     assert_eq!(events[0]["kind"]["type"], "idea_captured");
     assert_eq!(events[0]["kind"]["title"], "Fix login");
@@ -187,12 +191,22 @@ fn a_ticket_adapter_calls_roadmap_items_through_the_python_sidecar_and_emits_ide
         .filter_map(|event| event["kind"]["lesson_id"].as_str())
         .collect();
     assert_eq!(lines, vec!["0:opened", "1:noted the repro"]);
+    let observed: Vec<&Value> = events
+        .iter()
+        .filter(|event| event["kind"]["type"] == "factory_observed")
+        .collect();
+    assert_eq!(observed.len(), 1, "{events:?}");
+    assert_eq!(observed[0]["kind"]["machine"], "ROADMAP");
+    assert_eq!(observed[0]["kind"]["state"], "wanted");
+    assert!(events
+        .iter()
+        .all(|event| event["kind"]["type"] != "gate_result"));
     let again = sync(&daemon);
     assert_eq!(
         again["imported"], 0,
         "a second sync must not repeat log lines"
     );
-    assert_eq!(card_events(&daemon).len(), 3);
+    assert_eq!(card_events(&daemon).len(), 4);
 }
 
 /// Status changes made in Jarvis go through `apps.roadmap_update` with the ticket's version token; Jarvis never writes ticket files directly.
@@ -257,6 +271,72 @@ fn given_a_stale_version_token_when_jarvis_writes_then_the_write_is_refused_and_
         .find(|card| card["id"] == "RM-9")
         .unwrap();
     assert_eq!(card["id"], "RM-9");
+}
+
+/// When a factory ticket is synced, its ROADMAP status is mapped through lane_for onto the board.
+#[test]
+fn when_a_factory_ticket_is_synced_its_roadmap_status_is_mapped_through_lane_for_onto_the_board() {
+    let dir = tempfile();
+    let factory = dir.join("factory");
+    write_factory_status(&factory, "v1", "review");
+    let daemon = Daemon::spawn(&dir.join("data"), Some(&factory));
+    sync(&daemon);
+    let events = card_events(&daemon);
+    assert!(events.iter().any(|event| {
+        event["kind"]["type"] == "factory_observed"
+            && event["kind"]["machine"] == "ROADMAP"
+            && event["kind"]["state"] == "review"
+    }));
+    assert!(events.iter().all(
+        |event| event["kind"]["type"] != "gate_result" && event["kind"]["type"] != "ci_result"
+    ));
+    assert!(events
+        .iter()
+        .all(|event| event["kind"]["type"] != "merge_approved"));
+    let board = board(&daemon);
+    let card = card_in(&board, "review", "RM-9");
+    assert_eq!(card["factory_machine"], "ROADMAP");
+    assert_eq!(card["factory_state"], "review");
+    assert_eq!(card["factory_lane"], "review");
+    assert!(card["ci_passed"].is_null(), "{card}");
+    assert!(card["merge_approved_by"].is_null(), "{card}");
+    assert_eq!(card["gate_failures"], 0);
+}
+
+/// An unmapped factory status does not move the card and does not emit a placement.
+#[test]
+fn an_unmapped_factory_status_does_not_move_the_card_and_does_not_emit_a_placement() {
+    let dir = tempfile();
+    let factory = dir.join("factory");
+    write_factory_status(&factory, "v1", "wanted");
+    let daemon = Daemon::spawn(&dir.join("data"), Some(&factory));
+    sync(&daemon);
+    let before = card_events(&daemon).len();
+    let (status, body) = daemon.http(
+        "POST",
+        "/v1/factory/tickets/RM-9/status",
+        Some(r#"{"org_id":"amaris","project_id":"jarvis","version":"v1","status":"nope"}"#),
+    );
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(card_events(&daemon).len(), before);
+    let board = board(&daemon);
+    let card = card_in(&board, "ideas", "RM-9");
+    assert_eq!(card["factory_state"], "wanted");
+    assert!(card["ci_passed"].is_null());
+}
+
+fn card_in<'a>(board: &'a Value, lane: &str, id: &str) -> &'a Value {
+    board["lanes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|column| column["lane"] == lane)
+        .unwrap_or_else(|| panic!("{id} missing lane {lane}: {board}"))["cards"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|card| card["id"] == id)
+        .unwrap_or_else(|| panic!("{id} is not in {lane}: {board}"))
 }
 
 /// Given the factory checkout is missing, Then the board shows "factory not connected" and keeps Jarvis-native cards working.
