@@ -63,10 +63,15 @@ export function AppShell({
   project: string;
   children: ReactNode;
 }) {
+  const desktopShell = document.documentElement.dataset.shell === "desktop";
   return (
-    <div className="app-shell" data-app-shell="">
+    <div className="app-shell" data-app-shell="" data-desktop-shell={desktopShell ? "1" : "0"}>
       <nav className="rail" data-rail="" aria-label="Workspace">
-        <div className="rail-brand">
+        <div
+          className="rail-brand"
+          data-rail-brand=""
+          data-tauri-drag-region={desktopShell ? "" : undefined}
+        >
           <span className="mark" aria-hidden="true" />
           <span>Jarvis</span>
           <ThemeSwitch />

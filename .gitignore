@@ -2,7 +2,8 @@ target/
 .jarvis/
 
 # Sidecar copied by scripts/package-mac.sh. Never commit the daemon binary.
-apps/desktop/src-tauri/binaries/
+apps/desktop/src-tauri/binaries/*
+!apps/desktop/src-tauri/binaries/README.md
 
 .env
 .env.*
@@ -11,7 +12,6 @@ apps/desktop/src-tauri/binaries/
 
 node_modules/
 dist/
-apps/desktop/src-tauri/binaries/
 .vite/
 playwright-report/
 test-results/

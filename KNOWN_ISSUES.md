@@ -76,3 +76,13 @@ Exit 0 covers those HTTP checks. It does not set US-023 to passing. The full out
 `jarvisd` now reads the PTY heuristic channel and appends `agent_needs_input` or `agent_resumed` when the card's lane allows it. A prompt that arrives while the card is still Ready is held and is not stored. Evidence: `docs/evidence/stage-2/needs-input-path.txt`.
 
 The test child is a MOCK shell stand-in. The prompt line is `MOCK Continue? [y/n]`. On 2026-12-06 `claude` and `codex` are not on `PATH`. US-011, US-014, and US-023 stay `passes: false`. This note does not change `docs/pack/prd.json`. Answering a real Claude Code permission prompt from the board was not done.
+
+## Mac disk image was not built
+
+On 2026-12-06 `scripts/package-mac.sh` on Linux x86_64 exited 2. No `.app` and no `.dmg` were produced. The Tauri config targets those bundles and leaves `signingIdentity` null. A signed or notarized installer was not created. Cold start was not measured on a Mac. The record is `docs/evidence/stage2-tauri-mac/README.md`.
+
+This note does not set `passes` to true. US-011, US-014, and US-023 stay `passes: false`.
+
+## Board clicks under Playwright
+
+On an earlier 2026-12-06 run, `pnpm --dir apps/web test` stopped in `scripts/check-ideas.mjs`. Playwright found Approve spec and reported that the ideas lane and the event projection intercept the pointer. `scripts/check-merge.mjs` reported the same interception on Approve merge. Replayed onto the current `jarvis/stage-1` tip, `pnpm --dir apps/web test` exited 0. That does not set `passes` to true.

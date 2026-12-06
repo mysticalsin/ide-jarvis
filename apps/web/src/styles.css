@@ -176,6 +176,13 @@ select {
   letter-spacing: -0.011em;
 }
 
+html[data-shell="desktop"] .rail-brand {
+  height: 48px;
+  padding-left: 78px;
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
 .mark {
   width: 8px;
   height: 8px;

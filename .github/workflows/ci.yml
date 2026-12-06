@@ -44,6 +44,9 @@ jobs:
       - name: scripts/check-no-t3-branding.sh
         run: bash scripts/check-no-t3-branding.sh
 
+      - name: Check the Mac bundle contract
+        run: bash scripts/check-mac-bundle.sh
+
   rust:
     name: cargo fmt, clippy -D warnings, test
     runs-on: ubuntu-24.04

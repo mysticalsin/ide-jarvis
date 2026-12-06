@@ -1823,6 +1823,7 @@ name = "jarvis-desktop"
 version = "0.1.0"
 dependencies = [
  "jarvisd",
+ "serde_json",
  "tauri",
  "tauri-build",
 ]
