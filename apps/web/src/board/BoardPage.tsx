@@ -14,7 +14,10 @@ import { Inspector } from "./Inspector";
 import { LessonHook } from "../lessons/LessonHook";
 import { FactoryMergePanel, MergePanel, SignalRow } from "./MergeIntel";
 import { StickyNotesLayer, StickyNotesProvider, StickyNotesToggle } from "./StickyNotes";
+import type { StickyCommand, StickyNote } from "./sticky-notes";
 import type { BoardResponse, Card } from "./types";
+
+const EMPTY_STICKIES: StickyNote[] = [];
 
 interface RegisteredAgent {
   id: string;
@@ -127,6 +130,7 @@ function BoardCard({
   streamed,
   selected,
   onOpen,
+  stickies,
   children,
 }: {
   card: Card;
@@ -135,6 +139,7 @@ function BoardCard({
   streamed: string | undefined;
   selected: boolean;
   onOpen: (cardId: string) => void;
+  stickies: StickyNote[];
   children?: ReactNode;
 }) {
   const etaLane = lane === "working" || lane === "review" || lane === "qa";
@@ -163,6 +168,12 @@ function BoardCard({
     >
       <div className="card-head">
         <h3 data-title={card.title}>{card.title}</h3>
+        {stickies.length > 0 ? (
+          <p className="card-sticky" data-card-sticky={card.id}>
+            <span className="sticky-mock">MOCK</span>
+            {stickies.map((note) => note.text).join(" · ")}
+          </p>
+        ) : null}
         <span className="wait-badge" data-in-lane={waited} data-wait={waited}>
           {waited}
         </span>
@@ -416,6 +427,30 @@ export function BoardPage({ search }: BoardPageProps) {
     [project, reload],
   );
 
+  const postSticky = useCallback(
+    async (body: StickyCommand) => {
+      try {
+        const response = await fetch(`/v1/projects/${encodeURIComponent(project)}/stickies`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ org_id: "amaris", ...body }),
+        });
+        const payload = (await response.json().catch(() => ({}))) as { error?: string };
+        if (!response.ok) {
+          setCommandError(payload.error ?? response.statusText);
+          return false;
+        }
+        setCommandError(null);
+        await reload();
+        return true;
+      } catch (err) {
+        setCommandError(err instanceof Error ? err.message : "sticky request failed");
+        return false;
+      }
+    },
+    [project, reload],
+  );
+
   const startClaude = useCallback(
     async (cardId: string) => {
       const response = await fetch(`/v1/cards/${encodeURIComponent(cardId)}/start`, {
@@ -462,7 +497,7 @@ export function BoardPage({ search }: BoardPageProps) {
       : "Loading board…";
 
   return (
-    <StickyNotesProvider project={project}>
+    <StickyNotesProvider project={project} saved={board?.stickies ?? EMPTY_STICKIES} onCommand={postSticky}>
     <main className="board-page" data-board="">
       <header className="topbar" data-topbar="">
         <h1>Board</h1>
@@ -575,6 +610,7 @@ export function BoardPage({ search }: BoardPageProps) {
                       streamed={streamed[card.id]}
                       selected={selected === card.id}
                       onOpen={setSelected}
+                      stickies={(board.stickies ?? EMPTY_STICKIES).filter((note) => note.card_id === card.id)}
                     >
                       <div className="card-actions" onClick={(event) => event.stopPropagation()}>
                         {column.lane === "review" ? (

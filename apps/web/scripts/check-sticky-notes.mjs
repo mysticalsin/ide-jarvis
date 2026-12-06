@@ -3,17 +3,20 @@
  * Each PASS line is one criterion. This script does not record a story pass.
  *
  * - Board shows a sticky-notes control marked MOCK
- * - Opening the overlay shows the MOCK local-only banner
+ * - Opening the overlay shows the MOCK sticky-log banner
  * - Adding a note shows its text on the board overlay
- * - Reloading the board keeps the note in local storage
+ * - Editing a note keeps the new text
+ * - Reloading the board keeps the note from the sticky log
  * - Dragging a note stores the new position
- * - Deleting a note removes it from the overlay and from local storage
+ * - Deleting a note removes it from the overlay
  * - Notes stay on the project they were written for
- * - The overlay does not post board commands or events
+ * - Sticky notes post to the sticky log and do not post board commands
+ * - A sticky note does not create a card
  * - The sticky-notes surface has no upstream editor branding
  */
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import net from "node:net";
+import os from "node:os";
 import { spawn, spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -83,12 +86,21 @@ const surfaces = [
 const branded = surfaces.find((source) => BRAND_NEEDLES.some((needle) => source.includes(needle)));
 if (branded) fail("The sticky-notes surface has no upstream editor branding", "needle found in source");
 
+const apiPort = await freePort();
+const dataDir = mkdtempSync(path.join(os.tmpdir(), "jarvis-stickies-"));
+const built = spawnSync("cargo", ["build", "-p", "jarvisd"], { cwd: repoRoot, stdio: "inherit" });
+if (built.status !== 0) fail("jarvisd built", `cargo exited ${built.status}`);
+const daemon = spawn(path.join(repoRoot, "target/debug/jarvisd"), ["--port", String(apiPort), "--data-dir", dataDir], {
+  stdio: "ignore",
+});
+
 const port = await freePort();
 const web = spawn(
   "pnpm",
   ["exec", "vite", "--host", "127.0.0.1", "--port", String(port), "--strictPort"],
   {
     cwd: webRoot,
+    env: { ...process.env, JARVIS_API: `http://127.0.0.1:${apiPort}` },
     stdio: ["ignore", "pipe", "pipe"],
   },
 );
@@ -104,6 +116,7 @@ try {
   const viteDied = new Promise((_, reject) => {
     web.on("exit", (code) => reject(new Error(`vite exited ${code}\n${webLog}`)));
   });
+  await Promise.race([waitForOk(`http://127.0.0.1:${apiPort}/v1/health`), viteDied]);
   await Promise.race([waitForOk(`http://127.0.0.1:${port}/board?project=alpha`), viteDied]);
 
   const browser = await chromium.launch();
@@ -125,16 +138,17 @@ try {
 
   await toggle.click();
   const banner = await page.locator("[data-sticky-banner]").innerText();
-  if (!banner.includes("MOCK") || !banner.includes("not on the event log")) {
-    fail("Opening the overlay shows the MOCK local-only banner", banner);
+  if (!banner.includes("MOCK") || !banner.includes("sticky log") || !banner.includes("does not move a lane")) {
+    fail("Opening the overlay shows the MOCK sticky-log banner", banner);
   }
   if ((await page.locator("[data-sticky-overlay]").getAttribute("data-sticky-project")) !== "alpha") {
-    fail("Opening the overlay shows the MOCK local-only banner", "project attribute");
+    fail("Opening the overlay shows the MOCK sticky-log banner", "project attribute");
   }
-  pass("Opening the overlay shows the MOCK local-only banner");
+  pass("Opening the overlay shows the MOCK sticky-log banner");
 
   await page.locator("[data-sticky-draft]").fill("hold the merge");
   await page.locator("[data-sticky-form] button[type='submit']").click();
+  await page.locator("[data-sticky-text]").waitFor();
   const noteText = await page.locator("[data-sticky-text]").innerText();
   if (noteText !== "hold the merge") fail("Adding a note shows its text on the board overlay", noteText);
   const storageKey = await page.locator("[data-sticky-overlay]").getAttribute("data-sticky-storage-key");
@@ -143,6 +157,19 @@ try {
   }
   pass("Adding a note shows its text on the board overlay");
 
+  if ((await page.locator("[data-card-id]").count()) !== 0) {
+    fail("A sticky note does not create a card", "a card appeared");
+  }
+  pass("A sticky note does not create a card");
+
+  await page.locator("[data-sticky-text]").click();
+  await page.locator("[data-sticky-draft]").fill("hold the merge today");
+  await page.locator("[data-sticky-form] button[type='submit']").click();
+  await page.waitForFunction(
+    () => document.querySelector("[data-sticky-text]")?.textContent === "hold the merge today",
+  );
+  pass("Editing a note keeps the new text");
+
   const beforeX = Number(await page.locator("[data-sticky-id]").getAttribute("data-sticky-x"));
   const handle = page.locator("[data-sticky-handle]");
   const box = await handle.boundingBox();
@@ -150,7 +177,11 @@ try {
   await page.mouse.move(box.x + 12, box.y + 8);
   await page.mouse.down();
   await page.mouse.move(box.x + 160, box.y + 70, { steps: 8 });
+  const moveSaved = page.waitForResponse(
+    (response) => response.url().includes("/stickies") && response.request().method() === "POST" && response.ok(),
+  );
   await page.mouse.up();
+  await moveSaved;
   const afterX = Number(await page.locator("[data-sticky-id]").getAttribute("data-sticky-x"));
   const afterY = Number(await page.locator("[data-sticky-id]").getAttribute("data-sticky-y"));
   if (!(afterX > beforeX) || !(afterY > 0)) {
@@ -158,16 +189,19 @@ try {
   }
   pass("Dragging a note stores the new position");
 
+  await page.evaluate(() => window.localStorage.clear());
   await page.reload();
   await page.locator("[data-sticky-toggle]").click();
+  await page.locator("[data-sticky-text]").waitFor();
   const reloaded = await page.locator("[data-sticky-text]").innerText();
-  const stored = await page.evaluate((key) => window.localStorage.getItem(key), storageKey);
-  if (reloaded !== "hold the merge" || !stored?.includes("hold the merge")) {
-    fail("Reloading the board keeps the note in local storage", stored ?? "");
+  const reloadedX = Number(await page.locator("[data-sticky-id]").getAttribute("data-sticky-x"));
+  if (reloaded !== "hold the merge today") {
+    fail("Reloading the board keeps the note from the sticky log", reloaded);
   }
-  const storedX = JSON.parse(stored)[0]?.x;
-  if (storedX !== afterX) fail("Reloading the board keeps the note in local storage", `position ${storedX}`);
-  pass("Reloading the board keeps the note in local storage");
+  if (!(Math.abs(reloadedX - afterX) < 0.001)) {
+    fail("Reloading the board keeps the note from the sticky log", `position ${reloadedX} wanted ${afterX}`);
+  }
+  pass("Reloading the board keeps the note from the sticky log");
 
   await page.goto(`http://127.0.0.1:${port}/board?project=beta`);
   await page.locator("[data-sticky-toggle]").click();
@@ -179,25 +213,24 @@ try {
   }
   await page.goto(`http://127.0.0.1:${port}/board?project=alpha`);
   await page.locator("[data-sticky-toggle]").click();
-  if ((await page.locator("[data-sticky-text]").innerText()) !== "hold the merge") {
+  if ((await page.locator("[data-sticky-text]").innerText()) !== "hold the merge today") {
     fail("Notes stay on the project they were written for", "alpha lost the note");
   }
   pass("Notes stay on the project they were written for");
 
   await page.locator("[data-sticky-delete]").click();
-  if ((await page.locator("[data-sticky-text]").count()) !== 0) {
-    fail("Deleting a note removes it from the overlay and from local storage", "note still on screen");
-  }
-  const afterDelete = await page.evaluate((key) => window.localStorage.getItem(key), storageKey);
-  if (afterDelete !== "[]") {
-    fail("Deleting a note removes it from the overlay and from local storage", afterDelete ?? "missing");
-  }
-  pass("Deleting a note removes it from the overlay and from local storage");
+  await page.waitForFunction(() => document.querySelectorAll("[data-sticky-text]").length === 0);
+  pass("Deleting a note removes it from the overlay");
 
-  if (posts.length !== 0) {
-    fail("The overlay does not post board commands or events", posts.join("\n"));
+  const stickyPosts = posts.filter((url) => url.includes("/stickies"));
+  const otherPosts = posts.filter((url) => !url.includes("/stickies"));
+  if (stickyPosts.length === 0) {
+    fail("Sticky notes post to the sticky log and do not post board commands", "no sticky post");
   }
-  pass("The overlay does not post board commands or events");
+  if (otherPosts.length !== 0) {
+    fail("Sticky notes post to the sticky log and do not post board commands", otherPosts.join("\n"));
+  }
+  pass("Sticky notes post to the sticky log and do not post board commands");
 
   const body = await page.locator("body").innerText();
   if (BRAND_NEEDLES.some((needle) => body.includes(needle))) {
@@ -211,6 +244,7 @@ try {
   fail("browser sticky-notes check", `${error instanceof Error ? error.stack : error}\n${webLog}`);
 } finally {
   web.kill("SIGTERM");
+  daemon.kill("SIGTERM");
 }
 
 const branding = spawnSync("bash", ["scripts/check-no-t3-branding.sh"], {

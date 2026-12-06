@@ -5,6 +5,7 @@
 import {
   addStickyNote,
   clampStickyOffset,
+  editStickyNote,
   MAX_STICKY_NOTES,
   MAX_STICKY_OFFSET,
   MAX_STICKY_TEXT,
@@ -106,6 +107,19 @@ broken.getItem = () => {
   throw new Error("storage blocked");
 };
 check("a storage read failure returns no notes", readStickyNotes(broken, "alpha").length === 0);
+
+const edited = editStickyNote(added.ok ? added.notes : [], added.ok ? added.notes[0].id : "", "  hold the merge today  ");
+check(
+  "editing a note keeps the trimmed text",
+  edited.ok === true && edited.notes[0]?.text === "hold the merge today",
+);
+const blankEdit = editStickyNote(added.ok ? added.notes : [], added.ok ? added.notes[0].id : "", "  ");
+check("empty sticky text is not stored on edit", blankEdit.ok === false && blankEdit.reason === "empty");
+
+const pinned = addStickyNote([], "on the card", 4, "ship");
+check("a note can name a card", pinned.ok === true && pinned.notes[0]?.card_id === "ship");
+const badCard = addStickyNote([], "nope", 5, "../x");
+check("a bad card id is rejected", badCard.ok === false && badCard.reason === "card" && badCard.notes.length === 0);
 
 if (failed > 0) {
   throw new Error(`${failed} sticky-note acceptance checks failed`);

@@ -130,3 +130,7 @@ These do not change the lane when they are accepted:
 `agent_needs_input` outside Working, Review, and QA is `IllegalTransition`. `agent_resumed` outside **Needs you** is `IllegalTransition`. `agent_finished` outside **Working** is `IllegalTransition`. `deployed` outside **Merged** is `IllegalTransition`.
 
 Needs you is ordered longest current wait first. That wait is not part of the ETA. ETA is p50 and p80 of completed Working, Review, and QA visits for the card's size, and it is absent until each of those lanes has at least five completed visits.
+
+## Sticky log
+
+Board sticky notes are not lane events. `jarvisd` appends them to `stickies.jsonl` in the data directory. `GET /v1/projects/{id}/board` projects that log into `stickies`. Place, move, edit, and remove each append one record. A restart folds the file again. A note does not create a card and does not change a lane. The overlay is marked `MOCK` because this projection is not a verified stage story.

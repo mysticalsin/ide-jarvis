@@ -1,3 +1,5 @@
+import type { StickyNote } from "./sticky-notes";
+
 export interface LaneVisit {
   lane: string;
   entered_ms: number;
@@ -81,4 +83,5 @@ export interface BoardResponse {
   rejected: RejectedEvent[];
   factory_status?: string;
   factory_tickets?: Array<{ id: string; version: string; status: string }>;
+  stickies?: StickyNote[];
 }

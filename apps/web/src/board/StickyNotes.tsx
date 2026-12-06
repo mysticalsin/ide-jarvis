@@ -10,15 +10,16 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { flushSync } from "react-dom";
 import {
   addStickyNote,
+  editStickyNote,
   moveStickyNote,
-  readStickyNotes,
-  removeStickyNote,
   STICKY_MOCK_LABEL,
   stickyStorageKey,
-  writeStickyNotes,
+  type StickyCommand,
   type StickyNote,
+  type StickyReject,
 } from "./sticky-notes";
 
 interface StickyNotesContextValue {
@@ -26,12 +27,17 @@ interface StickyNotesContextValue {
   open: boolean;
   notes: StickyNote[];
   draft: string;
-  rejected: "" | "empty" | "full";
+  cardDraft: string;
+  editing: string | null;
+  rejected: "" | StickyReject;
   toggle: () => void;
   setDraft: (value: string) => void;
-  add: () => void;
+  setCardDraft: (value: string) => void;
+  beginEdit: (note: StickyNote) => void;
+  save: () => void;
   remove: (id: string) => void;
   move: (id: string, x: number, y: number) => void;
+  commitMove: (id: string, x: number, y: number) => void;
 }
 
 const StickyNotesContext = createContext<StickyNotesContextValue | null>(null);
@@ -42,72 +48,134 @@ function useStickyNotes(): StickyNotesContextValue {
   return value;
 }
 
-export function StickyNotesProvider({ project, children }: { project: string; children: ReactNode }) {
+export function StickyNotesProvider({
+  project,
+  saved,
+  onCommand,
+  children,
+}: {
+  project: string;
+  saved: StickyNote[];
+  onCommand: (body: StickyCommand) => Promise<boolean>;
+  children: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const [draft, setDraftValue] = useState("");
-  const [rejected, setRejected] = useState<"" | "empty" | "full">("");
-  const [notes, setNotes] = useState<StickyNote[]>(() => readStickyNotes(window.localStorage, project));
+  const [cardDraft, setCardDraftValue] = useState("");
+  const [editing, setEditing] = useState<string | null>(null);
+  const [rejected, setRejected] = useState<"" | StickyReject>("");
+  const [notes, setNotes] = useState<StickyNote[]>(saved);
   const notesRef = useRef(notes);
   notesRef.current = notes;
 
   useEffect(() => {
-    const next = readStickyNotes(window.localStorage, project);
-    notesRef.current = next;
-    setNotes(next);
+    notesRef.current = saved;
+    setNotes(saved);
+  }, [saved]);
+
+  useEffect(() => {
     setDraftValue("");
+    setCardDraftValue("");
+    setEditing(null);
     setRejected("");
   }, [project]);
-
-  const commit = useCallback(
-    (next: StickyNote[]) => {
-      notesRef.current = next;
-      setNotes(next);
-      writeStickyNotes(window.localStorage, project, next);
-    },
-    [project],
-  );
 
   const setDraft = useCallback((value: string) => {
     setDraftValue(value);
     setRejected("");
   }, []);
 
-  const add = useCallback(() => {
-    const result = addStickyNote(notesRef.current, draft, Date.now());
+  const setCardDraft = useCallback((value: string) => {
+    setCardDraftValue(value);
+    setRejected("");
+  }, []);
+
+  const save = useCallback(() => {
+    if (editing) {
+      const result = editStickyNote(notesRef.current, editing, draft);
+      if (!result.ok) {
+        setRejected(result.reason);
+        return;
+      }
+      const text = result.notes.find((note) => note.id === editing)?.text ?? "";
+      void onCommand({ op: "edit", note_id: editing, text }).then((ok) => {
+        if (!ok) {
+          setRejected("error");
+          return;
+        }
+        setDraftValue("");
+        setEditing(null);
+        setRejected("");
+      });
+      return;
+    }
+    const result = addStickyNote(notesRef.current, draft, Date.now(), cardDraft);
     if (!result.ok) {
       setRejected(result.reason);
       return;
     }
-    commit(result.notes);
-    setDraftValue("");
-    setRejected("");
-  }, [commit, draft]);
+    const created = result.notes[result.notes.length - 1];
+    void onCommand({ op: "place", text: created?.text ?? "", card_id: created?.card_id }).then((ok) => {
+      if (!ok) {
+        setRejected("error");
+        return;
+      }
+      setDraftValue("");
+      setCardDraftValue("");
+      setRejected("");
+    });
+  }, [cardDraft, draft, editing, onCommand]);
 
   const remove = useCallback(
     (id: string) => {
-      commit(removeStickyNote(notesRef.current, id));
+      void onCommand({ op: "remove", note_id: id }).then((ok) => {
+        if (!ok) setRejected("error");
+      });
     },
-    [commit],
+    [onCommand],
   );
 
-  const move = useCallback(
+  const move = useCallback((id: string, x: number, y: number) => {
+    const next = moveStickyNote(notesRef.current, id, x, y);
+    notesRef.current = next;
+    flushSync(() => setNotes(next));
+  }, []);
+
+  const commitMove = useCallback(
     (id: string, x: number, y: number) => {
-      commit(moveStickyNote(notesRef.current, id, x, y));
+      const next = moveStickyNote(notesRef.current, id, x, y);
+      notesRef.current = next;
+      flushSync(() => setNotes(next));
+      const note = next.find((item) => item.id === id);
+      if (!note) return;
+      void onCommand({ op: "move", note_id: id, x: note.x, y: note.y });
     },
-    [commit],
+    [onCommand],
   );
+
+  const beginEdit = useCallback((note: StickyNote) => {
+    setEditing(note.id);
+    setDraftValue(note.text);
+    setRejected("");
+    setOpen(true);
+  }, []);
 
   const value: StickyNotesContextValue = {
     project,
     open,
     notes,
     draft,
+    cardDraft,
+    editing,
     rejected,
     toggle: () => setOpen((current) => !current),
     setDraft,
-    add,
+    setCardDraft,
+    beginEdit,
+    save,
     remove,
     move,
+    commitMove,
   };
 
   return <StickyNotesContext.Provider value={value}>{children}</StickyNotesContext.Provider>;
@@ -131,6 +199,15 @@ export function StickyNotesToggle() {
   );
 }
 
+function rejectCopy(reason: "" | StickyReject): string {
+  if (reason === "empty") return "Write a note first";
+  if (reason === "full") return "12 notes is the limit";
+  if (reason === "card") return "Card id must be a short slug";
+  if (reason === "missing") return "That note is gone";
+  if (reason === "error") return "Could not save the note";
+  return "";
+}
+
 export function StickyNotesLayer() {
   const sticky = useStickyNotes();
   const layerRef = useRef<HTMLDivElement>(null);
@@ -138,7 +215,7 @@ export function StickyNotesLayer() {
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
-    sticky.add();
+    sticky.save();
   };
 
   return (
@@ -149,13 +226,14 @@ export function StickyNotesLayer() {
       data-sticky-project={sticky.project}
       data-sticky-storage-key={stickyStorageKey(sticky.project)}
       data-sticky-count={sticky.notes.length}
+      data-sticky-editing={sticky.editing ?? ""}
       role="region"
       aria-label="Sticky notes"
     >
       <div className="sticky-dock">
         <p className="sticky-banner" data-sticky-banner="">
           <span className="sticky-mock">{STICKY_MOCK_LABEL}</span>
-          saved in this browser · not on the event log
+          sticky log · does not move a lane
         </p>
         <form data-sticky-form="" onSubmit={onSubmit}>
           <label>
@@ -167,10 +245,21 @@ export function StickyNotesLayer() {
               onChange={(event) => sticky.setDraft(event.target.value)}
             />
           </label>
-          <button type="submit">Add note</button>
+          {sticky.editing ? null : (
+            <label>
+              Card
+              <input
+                data-sticky-card=""
+                value={sticky.cardDraft}
+                placeholder="optional card id"
+                onChange={(event) => sticky.setCardDraft(event.target.value)}
+              />
+            </label>
+          )}
+          <button type="submit">{sticky.editing ? "Save note" : "Add note"}</button>
           {sticky.rejected ? (
             <p className="sticky-reject" data-sticky-rejected={sticky.rejected}>
-              {sticky.rejected === "empty" ? "Write a note first" : "12 notes is the limit"}
+              {rejectCopy(sticky.rejected)}
             </p>
           ) : null}
         </form>
@@ -210,6 +299,9 @@ function StickyCard({ note, layerRef }: { note: StickyNote; layerRef: RefObject<
       if (ev.pointerId !== pointerId) return;
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      const x = originX + ((ev.clientX - startX) / bounds.width) * 100;
+      const y = originY + ((ev.clientY - startY) / bounds.height) * 100;
+      sticky.commitMove(note.id, x, y);
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
@@ -222,6 +314,7 @@ function StickyCard({ note, layerRef }: { note: StickyNote; layerRef: RefObject<
       data-sticky-tone={note.tone}
       data-sticky-x={note.x}
       data-sticky-y={note.y}
+      data-sticky-card={note.card_id ?? ""}
       style={{ left: `${note.x}%`, top: `${note.y}%` }}
     >
       <header className="sticky-note-handle" data-sticky-handle={note.id} onPointerDown={startDrag}>
@@ -236,7 +329,9 @@ function StickyCard({ note, layerRef }: { note: StickyNote; layerRef: RefObject<
           Remove
         </button>
       </header>
-      <p data-sticky-text={note.id}>{note.text}</p>
+      <p data-sticky-text={note.id} onClick={() => sticky.beginEdit(note)}>
+        {note.text}
+      </p>
     </article>
   );
 }

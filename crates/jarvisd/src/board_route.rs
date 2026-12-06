@@ -19,6 +19,7 @@ use axum::http::header::{CONTENT_DISPOSITION, CONTENT_TYPE};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::Json;
+use jarvis_board::stickies::{ProjectStickies, StickyError, StickyNote, StickyRecord};
 use jarvis_board::{Board, Card, Estimator, Lane, LaneVisit, MergeIntel, Rejection};
 use jarvis_events::{Correlation, Envelope, EventKind, ModelFamily, TaskSize};
 use jarvis_store::{EventStore, StoreError};
@@ -34,6 +35,8 @@ struct Inner {
     data_dir: PathBuf,
     store: EventStore,
     boards: BTreeMap<String, Board>,
+    stickies_path: PathBuf,
+    stickies: BTreeMap<String, ProjectStickies>,
 }
 
 /// Open `data_dir` and rebuild every project board from the event log.
@@ -53,6 +56,7 @@ pub fn router() -> axum::Router {
         .route("/v1/projects/{id}/factory", get(get_factory))
         .route("/v1/projects/{id}/import", post(import_log))
         .route("/v1/projects/{id}/commands", post(post_command))
+        .route("/v1/projects/{id}/stickies", post(post_sticky))
         .with_state(app_state())
 }
 
@@ -79,11 +83,15 @@ impl App {
         let memory_path = data_dir.join(jarvis_memory::STUB_FILE);
         jarvis_memory::StubStore::open(&memory_path)
             .map_err(|err| format!("cannot open memory stub {}: {err}", memory_path.display()))?;
+        let stickies_path = data_dir.join("stickies.jsonl");
+        let stickies = load_stickies(&stickies_path)?;
         Ok(Arc::new(App {
             inner: Mutex::new(Inner {
                 data_dir,
                 store,
                 boards,
+                stickies_path,
+                stickies,
             }),
         }))
     }
@@ -220,7 +228,13 @@ pub(crate) fn board_document(project_id: &str) -> Result<serde_json::Value, Stri
         .get()
         .ok_or_else(|| "data directory was not initialized".to_owned())?;
     let guard = app.lock();
-    let document = project_board(project_id, guard.boards.get(project_id), &guard.store);
+    let notes = sticky_notes(&guard, project_id);
+    let document = project_board(
+        project_id,
+        guard.boards.get(project_id),
+        &guard.store,
+        &notes,
+    );
     serde_json::to_value(&document).map_err(|err| err.to_string())
 }
 
@@ -532,10 +546,12 @@ async fn get_board(
     Path(project_id): Path<String>,
 ) -> Json<BoardResponse> {
     let guard = app.lock();
+    let notes = sticky_notes(&guard, &project_id);
     Json(project_board(
         &project_id,
         guard.boards.get(&project_id),
         &guard.store,
+        &notes,
     ))
 }
 
@@ -546,7 +562,13 @@ async fn export_board(
     Path(project_id): Path<String>,
 ) -> axum::response::Response {
     let guard = app.lock();
-    let document = project_board(&project_id, guard.boards.get(&project_id), &guard.store);
+    let notes = sticky_notes(&guard, &project_id);
+    let document = project_board(
+        &project_id,
+        guard.boards.get(&project_id),
+        &guard.store,
+        &notes,
+    );
     drop(guard);
     let bytes = serde_json::to_vec(&document).expect("board json");
     let filename = export_filename(&project_id);
@@ -579,6 +601,140 @@ fn export_filename(project_id: &str) -> String {
     } else {
         format!("board-{safe}.json")
     }
+}
+
+#[derive(Deserialize)]
+struct StickyBody {
+    op: String,
+    org_id: String,
+    #[serde(default)]
+    text: Option<String>,
+    #[serde(default)]
+    note_id: Option<String>,
+    #[serde(default)]
+    x: Option<f64>,
+    #[serde(default)]
+    y: Option<f64>,
+    #[serde(default)]
+    card_id: Option<String>,
+}
+
+/// Append one sticky-log record. This does not apply a lane event.
+async fn post_sticky(
+    State(app): State<Arc<App>>,
+    Path(project_id): Path<String>,
+    Json(body): Json<StickyBody>,
+) -> axum::response::Response {
+    if body.org_id.trim().is_empty() {
+        return error_response(StatusCode::BAD_REQUEST, "missing org_id");
+    }
+    let mut guard = app.lock();
+    let mut next = guard.stickies.get(&project_id).cloned().unwrap_or_default();
+    let ts_ms = now_ms();
+    let record = match apply_sticky(&mut next, &project_id, &body, ts_ms) {
+        Ok(record) => record,
+        Err(err) => return sticky_error(err),
+    };
+    if let Err(err) = append_sticky(&guard.stickies_path, &record) {
+        return error_response(StatusCode::INTERNAL_SERVER_ERROR, err);
+    }
+    guard.stickies.insert(project_id, next);
+    let notes = sticky_notes(&guard, &record.project_id);
+    json_response(
+        StatusCode::CREATED,
+        &serde_json::json!({ "stickies": notes }),
+    )
+}
+
+fn apply_sticky(
+    board: &mut ProjectStickies,
+    project_id: &str,
+    body: &StickyBody,
+    ts_ms: i64,
+) -> Result<StickyRecord, StickyError> {
+    let org_id = body.org_id.trim();
+    match body.op.as_str() {
+        "place" => board.place(
+            body.text.as_deref().unwrap_or(""),
+            ts_ms,
+            org_id,
+            project_id,
+            body.card_id.as_deref(),
+        ),
+        "move" => {
+            let Some(note_id) = body.note_id.as_deref().filter(|id| !id.is_empty()) else {
+                return Err(StickyError::Missing);
+            };
+            board.move_note(
+                note_id,
+                body.x.unwrap_or(0.0),
+                body.y.unwrap_or(0.0),
+                ts_ms,
+                org_id,
+                project_id,
+            )
+        }
+        "edit" => {
+            let Some(note_id) = body.note_id.as_deref().filter(|id| !id.is_empty()) else {
+                return Err(StickyError::Missing);
+            };
+            board.edit(
+                note_id,
+                body.text.as_deref().unwrap_or(""),
+                ts_ms,
+                org_id,
+                project_id,
+            )
+        }
+        "remove" => {
+            let Some(note_id) = body.note_id.as_deref().filter(|id| !id.is_empty()) else {
+                return Err(StickyError::Missing);
+            };
+            board.remove(note_id, ts_ms, org_id, project_id)
+        }
+        _ => Err(StickyError::Unknown),
+    }
+}
+
+fn sticky_error(err: StickyError) -> axum::response::Response {
+    let status = match err {
+        StickyError::Empty | StickyError::BadCard | StickyError::Unknown => StatusCode::BAD_REQUEST,
+        StickyError::Full => StatusCode::CONFLICT,
+        StickyError::Missing => StatusCode::NOT_FOUND,
+    };
+    error_response(status, err.to_string())
+}
+
+fn sticky_notes(guard: &Inner, project_id: &str) -> Vec<StickyNote> {
+    guard
+        .stickies
+        .get(project_id)
+        .map(|board| board.notes().to_vec())
+        .unwrap_or_default()
+}
+
+fn load_stickies(path: &std::path::Path) -> Result<BTreeMap<String, ProjectStickies>, String> {
+    if !path.exists() {
+        return Ok(BTreeMap::new());
+    }
+    let text = std::fs::read_to_string(path)
+        .map_err(|err| format!("cannot read sticky log {}: {err}", path.display()))?;
+    let records = jarvis_board::stickies::parse_log(&text)?;
+    jarvis_board::stickies::project_logs(&records)
+}
+
+fn append_sticky(path: &std::path::Path, record: &StickyRecord) -> Result<(), String> {
+    use std::io::Write;
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .map_err(|err| format!("cannot open sticky log {}: {err}", path.display()))?;
+    let line = serde_json::to_string(record).map_err(|err| err.to_string())?;
+    writeln!(file, "{line}").map_err(|err| format!("cannot append sticky log: {err}"))?;
+    file.sync_all()
+        .map_err(|err| format!("cannot sync sticky log: {err}"))?;
+    Ok(())
 }
 
 /// The factory canvas is the same board the event log already projected.
@@ -668,7 +824,12 @@ fn store_status(err: &StoreError) -> StatusCode {
     }
 }
 
-fn project_board(project_id: &str, board: Option<&Board>, store: &EventStore) -> BoardResponse {
+fn project_board(
+    project_id: &str,
+    board: Option<&Board>,
+    store: &EventStore,
+    stickies: &[StickyNote],
+) -> BoardResponse {
     let empty = Board::default();
     let board = board.unwrap_or(&empty);
     let now_ms = now_ms();
@@ -720,6 +881,7 @@ fn project_board(project_id: &str, board: Option<&Board>, store: &EventStore) ->
         rejected,
         factory_status: crate::factory::status_label(),
         factory_tickets: crate::factory::tickets(),
+        stickies: stickies.to_vec(),
     }
 }
 
@@ -843,6 +1005,7 @@ struct BoardResponse {
     rejected: Vec<RejectedEvent>,
     factory_status: String,
     factory_tickets: Vec<serde_json::Value>,
+    stickies: Vec<StickyNote>,
 }
 
 /// Append one user or factory event, assigning the next `seq` for its card.

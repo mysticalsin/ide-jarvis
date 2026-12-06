@@ -2197,6 +2197,15 @@ html[data-theme="light"] .idea-form button:hover {
   font-size: var(--text-xs);
 }
 
+.card-sticky {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  color: var(--wait);
+  font-size: var(--text-xs);
+}
+
 .sticky-note {
   position: absolute;
   z-index: 1;
