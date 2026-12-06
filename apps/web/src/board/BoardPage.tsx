@@ -52,18 +52,26 @@ function ReviewButton({
   );
 }
 
-function query(search: string): { project: string; now: number | null; stream: string | null } {
+function query(search: string): {
+  project: string;
+  now: number | null;
+  stream: string | null;
+  repo: string;
+  base: string;
+} {
   const params = new URLSearchParams(search);
   const project = params.get("project") || "jarvis";
   const stream = params.get("stream");
+  const repo = params.get("repo") || "";
+  const base = params.get("base") || "";
   const nowRaw = params.get("now");
-  if (nowRaw == null || nowRaw === "") return { project, now: null, stream };
+  if (nowRaw == null || nowRaw === "") return { project, now: null, stream, repo, base };
   const now = Number(nowRaw);
-  return { project, now: Number.isFinite(now) ? now : null, stream };
+  return { project, now: Number.isFinite(now) ? now : null, stream, repo, base };
 }
 
 export function BoardPage({ search }: BoardPageProps) {
-  const { project, now, stream: streamBase } = query(search);
+  const { project, now, stream: streamBase, repo, base } = query(search);
   const [board, setBoard] = useState<BoardResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [stream, setStream] = useState<"connecting" | "open" | "closed">("connecting");
@@ -72,6 +80,9 @@ export function BoardPage({ search }: BoardPageProps) {
   const [agents, setAgents] = useState<RegisteredAgent[]>([]);
   const [auditOpen, setAuditOpen] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+  const [ideaOpen, setIdeaOpen] = useState(false);
+  const [ideaTitle, setIdeaTitle] = useState("");
+  const [commandError, setCommandError] = useState<string | null>(null);
 
   const requestId = useRef(0);
   const reload = useCallback(async () => {
@@ -170,6 +181,60 @@ export function BoardPage({ search }: BoardPageProps) {
     return () => socket.close();
   }, [reload, streamBase]);
 
+  const sendCommand = useCallback(
+    async (body: Record<string, unknown>) => {
+      const response = await fetch(`/v1/projects/${encodeURIComponent(project)}/commands`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ org_id: "amaris", ...body }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) {
+        setCommandError(payload.error ?? response.statusText);
+        return false;
+      }
+      setCommandError(null);
+      await reload();
+      return true;
+    },
+    [project, reload],
+  );
+
+  const startClaude = useCallback(
+    async (cardId: string) => {
+      const response = await fetch(`/v1/cards/${encodeURIComponent(cardId)}/start`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          agent_id: "claude-code",
+          project_id: project,
+          org_id: "amaris",
+          repo_id: "repo",
+          repo_path: repo,
+          slug: cardId,
+          base_commit: base,
+        }),
+      });
+      if (!response.ok) {
+        setCommandError(await response.text());
+        return;
+      }
+      setCommandError(null);
+    },
+    [base, project, repo],
+  );
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== "n" || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.target instanceof HTMLElement && event.target.closest("input, textarea, select")) return;
+      event.preventDefault();
+      setIdeaOpen(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   const nowMs = now ?? Date.now();
   const lines = board ? formatBoardLines(board, nowMs) : "";
 
@@ -191,6 +256,37 @@ export function BoardPage({ search }: BoardPageProps) {
         </p>
       </header>
       {error ? <p className="status">{error}</p> : null}
+      {commandError ? <p data-command-error="">{commandError}</p> : null}
+      {ideaOpen ? (
+        <form
+          data-new-idea=""
+          onSubmit={(event) => {
+            event.preventDefault();
+            const cardId =
+              ideaTitle
+                .trim()
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, "-")
+                .replace(/^-|-$/g, "") || "idea";
+            void sendCommand({ action: "idea", title: ideaTitle.trim(), card_id: cardId }).then((ok) => {
+              if (ok) {
+                setIdeaTitle("");
+                setIdeaOpen(false);
+              }
+            });
+          }}
+        >
+          <label>
+            New idea
+            <input
+              data-idea-title=""
+              value={ideaTitle}
+              onChange={(event) => setIdeaTitle(event.target.value)}
+            />
+          </label>
+          <button type="submit">Capture idea</button>
+        </form>
+      ) : null}
       {board ? (
         <>
           <div className="lanes">
@@ -245,6 +341,64 @@ export function BoardPage({ search }: BoardPageProps) {
                           onRequest={requestReview}
                         />
                       ) : null}
+                      <div onClick={(event) => event.stopPropagation()}>
+                        {column.lane === "ideas" ? (
+                          <>
+                            <button
+                              type="button"
+                              data-drop={card.id}
+                              onClick={() => void sendCommand({ action: "drop", card_id: card.id, reason: "dropped" })}
+                            >
+                              Drop
+                            </button>
+                            <input data-spec-ref={card.id} placeholder="openspec/changes/…" />
+                            <select data-spec-size={card.id} defaultValue="M">
+                              <option>S</option>
+                              <option>M</option>
+                              <option>L</option>
+                            </select>
+                            <button
+                              type="button"
+                              data-approve-spec={card.id}
+                              onClick={() => {
+                                const spec = document.querySelector<HTMLInputElement>(
+                                  `[data-spec-ref="${card.id}"]`,
+                                )?.value;
+                                const size = document.querySelector<HTMLSelectElement>(
+                                  `[data-spec-size="${card.id}"]`,
+                                )?.value;
+                                void sendCommand({
+                                  action: "spec",
+                                  card_id: card.id,
+                                  spec_ref: spec,
+                                  size,
+                                  repo_path: repo,
+                                });
+                              }}
+                            >
+                              Approve spec
+                            </button>
+                          </>
+                        ) : null}
+                        {column.lane === "specced" ? (
+                          <button
+                            type="button"
+                            data-mark-ready={card.id}
+                            onClick={() => void sendCommand({ action: "ready", card_id: card.id })}
+                          >
+                            Mark ready
+                          </button>
+                        ) : null}
+                        {column.lane === "ready" ? (
+                          <button
+                            type="button"
+                            data-start-claude={card.id}
+                            onClick={() => void startClaude(card.id)}
+                          >
+                            Start Claude Code
+                          </button>
+                        ) : null}
+                      </div>
                     </article>
                   );
                 })}
