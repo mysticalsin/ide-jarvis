@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { familyLabel, formatMs, notRecordedIntel } from "../board/format";
 import { SignalRow } from "../board/MergeIntel";
 import { MockBadge } from "../chrome/MockBadge";
+import { DaemonBanner } from "../daemon/DaemonBanner";
+import { useEventStream } from "../daemon/useEventStream";
 import { ThemeSwitch } from "../theme/ThemeSwitch";
 import type { FactoryResponse, StageNode } from "./types";
 
@@ -34,7 +36,6 @@ function CanvasPage({ search }: FactoryPageProps) {
   const { project, stream: streamBase } = query(search);
   const [canvas, setCanvas] = useState<FactoryResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [stream, setStream] = useState<"connecting" | "open" | "closed">("connecting");
   const [streamCount, setStreamCount] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
 
@@ -68,23 +69,16 @@ function CanvasPage({ search }: FactoryPageProps) {
     });
   }, [canvas]);
 
-  useEffect(() => {
-    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    const socketUrl = streamBase
-      ? `${streamBase.replace(/\/$/, "")}/v1/events/stream`
-      : `${protocol}//${window.location.host}/v1/events/stream`;
-    const socket = new WebSocket(socketUrl);
-    socket.onopen = () => {
-      setStream("open");
+  const { stream, banner, failedAttempt, reconnect } = useEventStream({
+    streamBase,
+    onOpen: () => {
       void reload();
-    };
-    socket.onclose = () => setStream("closed");
-    socket.onmessage = () => {
+    },
+    onMessage: () => {
       setStreamCount((count) => count + 1);
       void reload();
-    };
-    return () => socket.close();
-  }, [reload, streamBase]);
+    },
+  });
 
   const byId = new Map(canvas?.stages.map((stage) => [stage.id, stage]) ?? []);
   const selectedStage = canvas?.stages.find((stage) => stage.id === selected) ?? null;
@@ -132,6 +126,7 @@ function CanvasPage({ search }: FactoryPageProps) {
         aria-label="Factory stage projection"
         aria-busy={!canvas && !error}
       >
+        <DaemonBanner banner={banner} failedAttempt={failedAttempt} onReconnect={reconnect} />
         {error ? <p className="status">{error}</p> : null}
         {!canvas && !error ? (
           <p className="muted loading" data-loading="factory" role="status">

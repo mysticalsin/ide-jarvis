@@ -10,6 +10,8 @@ import {
   lastMessage,
   reasonLabel,
 } from "./format";
+import { DaemonBanner } from "../daemon/DaemonBanner";
+import { useEventStream } from "../daemon/useEventStream";
 import { Inspector } from "./Inspector";
 import { LessonHook } from "../lessons/LessonHook";
 import { FactoryMergePanel, MergePanel, SignalRow } from "./MergeIntel";
@@ -261,7 +263,6 @@ export function BoardPage({ search }: BoardPageProps) {
   const { project, now, stream: streamBase, repo, base } = query(search);
   const [board, setBoard] = useState<BoardResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [stream, setStream] = useState<"connecting" | "open" | "closed">("connecting");
   const [streamCount, setStreamCount] = useState(0);
   const [streamed, setStreamed] = useState<Record<string, string>>({});
   const [registered, setRegistered] = useState<RegisteredAgent[]>([]);
@@ -365,19 +366,12 @@ export function BoardPage({ search }: BoardPageProps) {
     [project, reload],
   );
 
-  useEffect(() => {
-    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    const socketUrl = streamBase
-      ? `${streamBase.replace(/\/$/, "")}/v1/events/stream`
-      : `${protocol}//${window.location.host}/v1/events/stream`;
-    const socket = new WebSocket(socketUrl);
-    socket.onopen = () => {
-      setStream("open");
+  const { stream, banner, failedAttempt, reconnect } = useEventStream({
+    streamBase,
+    onOpen: () => {
       void reload();
-    };
-    socket.onclose = () => setStream("closed");
-    socket.onmessage = (message) => {
-      const text = typeof message.data === "string" ? message.data : "";
+    },
+    onMessage: (text) => {
       try {
         const event = JSON.parse(text) as {
           card_id?: string;
@@ -393,9 +387,8 @@ export function BoardPage({ search }: BoardPageProps) {
       }
       setStreamCount((count) => count + 1);
       void reload();
-    };
-    return () => socket.close();
-  }, [reload, streamBase]);
+    },
+  });
 
   const sendCommand = useCallback(
     async (body: Record<string, unknown>) => {
@@ -491,6 +484,7 @@ export function BoardPage({ search }: BoardPageProps) {
           {project} · event stream {stream}
         </p>
       </header>
+      <DaemonBanner banner={banner} failedAttempt={failedAttempt} onReconnect={reconnect} />
       {ideaOpen ? (
         <form
           className="idea-form"

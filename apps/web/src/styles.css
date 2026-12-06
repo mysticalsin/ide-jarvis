@@ -334,6 +334,41 @@ button:disabled {
   color: var(--fail);
 }
 
+.banner-daemon {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--wait);
+  background: color-mix(in srgb, var(--wait) 14%, var(--panel));
+}
+
+.banner-daemon p {
+  flex: 1;
+  margin: 0;
+}
+
+.banner-daemon button {
+  padding: 3px 8px;
+  cursor: pointer;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  background: var(--panel-2);
+  color: var(--ink);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+.banner-daemon button:disabled {
+  cursor: default;
+}
+
+.factory-canvas .banner-daemon {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: -0.75rem -0.75rem 0.75rem;
+}
+
 .idea-form {
   display: flex;
   align-items: center;
