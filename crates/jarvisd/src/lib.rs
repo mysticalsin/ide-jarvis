@@ -12,6 +12,7 @@ mod events;
 mod factory;
 mod gates;
 mod inspector;
+mod memory;
 mod merge_pr;
 mod mobile;
 mod review;
@@ -51,6 +52,7 @@ pub fn router() -> Router {
         .merge(merge_pr::router())
         .merge(inspector::router())
         .merge(factory::router())
+        .merge(memory::router())
         .merge(jarvis_pty::router(start::pty_manager()))
         .layer(middleware::from_fn(allow_desktop_webview))
 }

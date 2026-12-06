@@ -29,6 +29,7 @@ jarvis-agents = { path = "../jarvis-agents" }
 jarvis-rbac = { path = "../jarvis-rbac" }
 jarvis-workspace = { path = "../jarvis-workspace" }
 jarvis-pty = { path = "../jarvis-pty" }
+jarvis-memory = { path = "../jarvis-memory" }
 jsonschema = { version = "=0.64.1", default-features = false }
 
 # tokio-tungstenite 0.30.0 MIT, same pin as jarvis-pty tests. Checked 2026-12-06.
@@ -39,4 +40,5 @@ futures-util = "=0.3.34"
 jarvis-events = { path = "../jarvis-events" }
 jarvis-board = { path = "../jarvis-board" }
 jarvis-store = { path = "../jarvis-store" }
+jarvis-memory = { path = "../jarvis-memory" }
 serde_json.workspace = true

@@ -1793,6 +1793,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "jarvis-memory"
+version = "0.1.0"
+dependencies = [
+ "rusqlite",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "jarvis-pty"
 version = "0.1.0"
 dependencies = [
@@ -1858,6 +1867,7 @@ dependencies = [
  "jarvis-agents",
  "jarvis-board",
  "jarvis-events",
+ "jarvis-memory",
  "jarvis-pty",
  "jarvis-rbac",
  "jarvis-store",
