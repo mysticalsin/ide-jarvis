@@ -1,0 +1,10 @@
+{
+  "label": "MOCK",
+  "note": "MOCK fixture stand-in. Not a CodeGraph index.",
+  "edges": [
+    {"caller": "src/app.rs", "callee": "src/api/routes.rs"},
+    {"caller": "src/api/routes.rs", "callee": "src/auth/login.rs"},
+    {"caller": "src/auth/login.rs", "callee": "src/auth/session.rs"},
+    {"caller": "src/billing/invoice.rs", "callee": "src/billing/tax.rs"}
+  ]
+}
