@@ -9,7 +9,7 @@
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1 --port 4173 --strictPort",
     "typecheck": "tsc --noEmit",
-    "test": "node scripts/check-benchmark.mjs && node scripts/check-board.mjs",
+    "test": "node scripts/check-benchmark.mjs && node scripts/check-board.mjs && node scripts/check-audit.mjs",
     "benchmark": "node scripts/benchmark.mjs"
   },
   "dependencies": {

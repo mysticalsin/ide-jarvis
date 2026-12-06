@@ -37,6 +37,15 @@ export function familyLabel(family: Card["author_family"]): string {
   return family.other;
 }
 
+export function reasonLabel(reason: unknown): string {
+  if (typeof reason === "string") return reason;
+  if (reason && typeof reason === "object" && !Array.isArray(reason)) {
+    const keys = Object.keys(reason as Record<string, unknown>);
+    if (keys.length === 1) return keys[0] ?? JSON.stringify(reason);
+  }
+  return JSON.stringify(reason);
+}
+
 export function lastMessage(card: Card, streamed: string | undefined): string {
   return card.needs_input ?? streamed ?? "—";
 }

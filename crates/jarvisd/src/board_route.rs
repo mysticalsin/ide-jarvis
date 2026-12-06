@@ -179,7 +179,11 @@ async fn get_board(
     Path(project_id): Path<String>,
 ) -> Json<BoardResponse> {
     let guard = app.lock();
-    Json(project_board(&project_id, guard.boards.get(&project_id)))
+    Json(project_board(
+        &project_id,
+        guard.boards.get(&project_id),
+        &guard.store,
+    ))
 }
 
 async fn import_log(
@@ -254,7 +258,7 @@ fn store_status(err: &StoreError) -> StatusCode {
     }
 }
 
-fn project_board(project_id: &str, board: Option<&Board>) -> BoardResponse {
+fn project_board(project_id: &str, board: Option<&Board>, store: &EventStore) -> BoardResponse {
     let empty = Board::default();
     let board = board.unwrap_or(&empty);
     let now_ms = now_ms();
@@ -280,12 +284,23 @@ fn project_board(project_id: &str, board: Option<&Board>) -> BoardResponse {
             .collect();
         lanes.push(LaneResponse { lane, cards });
     }
+    let events = event_index(store);
     let rejected = board
         .rejected
         .iter()
-        .map(|(event_id, reason)| RejectedEvent {
-            event_id: event_id.clone(),
-            reason: reason.clone(),
+        .map(|(event_id, reason)| {
+            let source = events.get(event_id);
+            RejectedEvent {
+                event_id: event_id.clone(),
+                ts_ms: source.map(|event| event.ts_ms).unwrap_or(0),
+                card_id: source
+                    .map(|event| event.corr.card_id.clone())
+                    .unwrap_or_default(),
+                event_type: source
+                    .map(event_type_name)
+                    .unwrap_or_else(|| "unknown".to_owned()),
+                reason: reason.clone(),
+            }
         })
         .collect();
     BoardResponse {
@@ -293,6 +308,34 @@ fn project_board(project_id: &str, board: Option<&Board>) -> BoardResponse {
         lanes,
         rejected,
     }
+}
+
+fn event_index(store: &EventStore) -> BTreeMap<String, Envelope> {
+    let mut index = BTreeMap::new();
+    let Ok(ids) = store.card_ids() else {
+        return index;
+    };
+    for id in ids {
+        let Ok(events) = store.read(&id) else {
+            continue;
+        };
+        for event in events {
+            index.insert(event.id.clone(), event);
+        }
+    }
+    index
+}
+
+fn event_type_name(event: &Envelope) -> String {
+    serde_json::to_value(&event.kind)
+        .ok()
+        .and_then(|value| {
+            value
+                .get("type")
+                .and_then(|kind| kind.as_str())
+                .map(str::to_owned)
+        })
+        .unwrap_or_else(|| "unknown".to_owned())
 }
 
 fn card_json(card: &Card, estimator: &Estimator) -> CardResponse {
@@ -391,6 +434,9 @@ struct EtaResponse {
 #[derive(Serialize)]
 struct RejectedEvent {
     event_id: String,
+    ts_ms: i64,
+    card_id: String,
+    event_type: String,
     reason: Rejection,
 }
 
