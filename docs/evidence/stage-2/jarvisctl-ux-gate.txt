@@ -1,0 +1,23 @@
+jarvisctl CLI UX gate
+Date: 2026-12-06
+Branch: jarvis/stage2-jarvisctl-ux
+Base: jarvis/stage-1 at 94c3a6317778bb0004c5cb47262ffa83d0dc80f2
+
+cargo fmt --check
+exit 0
+
+cargo clippy --all-targets -- -D warnings
+exit 0
+
+cargo test
+exit 0
+61 suites, 249 passed, 0 failed
+crates/jarvisctl/tests/ux.rs: 17 passed, 0 failed
+
+scripts/check-no-t3-branding.sh
+exit 0
+No upstream editor branding in distributed surfaces.
+
+This file records those command exits. It is not a cross-family review verdict.
+US-011, US-014, and US-023 were not modified. docs/pack/prd.json was not modified.
+apps/web was not changed. pnpm typecheck and pnpm test were not run.

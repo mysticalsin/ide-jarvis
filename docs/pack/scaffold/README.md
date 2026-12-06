@@ -15,11 +15,15 @@ examples/events.jsonl  sample log: 6 finished cards, 6 live ones, 1 rule break
 ```bash
 cargo test                       # 11 tests
 cargo clippy --all-targets -- -D warnings
+cargo run -p jarvisctl -- help
 cargo run -p jarvisctl -- board examples/events.jsonl --now 63600000
+cargo run -p jarvisctl -- replay examples/events.jsonl --now 63600000
 cargo run -p jarvisctl -- board examples/events.jsonl --json
 ```
 
-Expected output of the third command (verified 2026-12-06):
+`jarvisctl` with no arguments prints help and exits 0. A command-line mistake exits 2 and names the problem on stderr (`unknown command`, `missing <events.jsonl>`, `unknown argument`, `missing value for --now`, `invalid --now`). A log that cannot be read, or a JSONL line that fails to parse, exits 1. Parse errors keep the `line N` prefix from the event contract. `replay` prints one line per event and then the same board text as `board` for that log and `--now`.
+
+Expected output of `board examples/events.jsonl --now 63600000` (verified 2026-12-06):
 
 ```
 Working (1)
