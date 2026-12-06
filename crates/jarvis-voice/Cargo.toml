@@ -3,7 +3,7 @@ name = "jarvis-voice"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Voice provider trait and config-selected pipelines"
+description = "Voice provider trait, config-selected pipelines, and a MOCK voice channel"
 publish = false
 
 # serde and serde_json are the workspace pins. Checked 2026-12-06.

@@ -31,6 +31,7 @@ mod sessions;
 mod settings;
 mod sidecar;
 mod start;
+mod voice;
 mod workflow;
 
 use axum::body::Body;
@@ -61,7 +62,7 @@ pub fn listen_addr(port: Option<u16>) -> SocketAddr {
     SocketAddr::from((Ipv4Addr::LOCALHOST, port.unwrap_or(DEFAULT_PORT)))
 }
 
-/// Routes served by the daemon: health, events, the enterprise audit read, the board, card start, terminals, lessons, mobile pairing, the plugin registry, the hired-agent registry, the model gateway, the secrets-vault flag, and project settings.
+/// Routes served by the daemon: health, events, the enterprise audit read, the board, card start, terminals, lessons, mobile pairing, the plugin registry, the hired-agent registry, the model gateway, the secrets-vault flag, project settings, and the MOCK voice channel.
 pub fn router() -> Router {
     Router::new()
         .route("/v1/health", get(health))
@@ -69,6 +70,7 @@ pub fn router() -> Router {
         .merge(enterprise::router())
         .merge(secrets::router())
         .merge(board_route::router())
+        .merge(voice::router())
         .merge(mobile::router())
         .merge(start::router())
         .merge(review::router())

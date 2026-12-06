@@ -1,10 +1,13 @@
-//! Voice provider trait (ADR-009, PRD M14 / FR-14.1).
+//! Voice provider trait (ADR-009, PRD M14 / FR-14.1) and a MOCK voice channel.
 //!
 //! Settings pick the pipeline and, for speech-to-speech, the model. Call sites
-//! keep using [`resolve`]. This crate does not open sockets, read credentials,
-//! or write the event log.
+//! keep using [`resolve`]. [`channel`] maps text onto the palette and onto
+//! board and control hooks. This crate does not open sockets, read credentials,
+//! read a microphone, or write the event log.
 
 #![forbid(unsafe_code)]
+
+pub mod channel;
 
 use serde::{Deserialize, Serialize};
 use std::fmt;

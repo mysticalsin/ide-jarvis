@@ -10,6 +10,7 @@ import { LessonStudio } from "./lessons/LessonStudio";
 import { RegistryPage } from "./registry/RegistryPage";
 import { SettingsPage } from "./settings/SettingsPage";
 import { HarnessStudio } from "./studio/HarnessStudio";
+import { VoicePage } from "./voice/VoicePage";
 import { universePrepHref } from "./universe/flags";
 import { UniversePage } from "./universe/UniversePage";
 
@@ -29,6 +30,7 @@ type EditorRoute =
   | "studio"
   | "lessons"
   | "settings"
+  | "voice"
   | "universe"
   | "brain"
   | "control-room"
@@ -49,6 +51,7 @@ function editorFromLocation(pathname: string, hash: string): EditorRoute {
   if (path.endsWith("/studio")) return "studio";
   if (path.endsWith("/audit")) return "audit";
   if (path.endsWith("/settings")) return "settings";
+  if (path.endsWith("/voice")) return "voice";
   if (path.endsWith("/codemirror")) return "codemirror";
   if (path.endsWith("/monaco")) return "monaco";
   if (path.endsWith("/universe")) return "universe";
@@ -88,6 +91,9 @@ function Home({ prepHref }: { prepHref: string | null }) {
           </li>
           <li>
             <a href="/settings">Project settings</a>
+          </li>
+          <li>
+            <a href="/voice">Voice</a>
           </li>
           <li>
             <a href="/codemirror">CodeMirror 6</a>
@@ -143,6 +149,10 @@ export function App() {
 
   if (route === "studio") {
     return <HarnessStudio search={search} />;
+  }
+
+  if (route === "voice") {
+    return <VoicePage search={search} />;
   }
 
   return (

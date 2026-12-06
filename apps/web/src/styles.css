@@ -2712,3 +2712,96 @@ html[data-theme="light"] .idea-form button:hover {
     grid-template-columns: 1fr;
   }
 }
+
+.voice-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.voice-stub {
+  margin: 12px;
+  max-width: 40rem;
+  padding: 8px 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+}
+
+.voice-stub header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.voice-stub h2 {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.voice-stub [data-voice-mock] {
+  color: var(--wait);
+  font-size: var(--text-2xs);
+  letter-spacing: 0.04em;
+}
+
+.voice-stub p,
+.voice-stub li {
+  margin: 4px 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.voice-stub [data-voice-session],
+.voice-stub [data-voice-disconnected] {
+  color: var(--wait);
+}
+
+.voice-stub ol,
+.voice-stub ul {
+  margin: 4px 0;
+  padding-left: 18px;
+}
+
+.voice-stub form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.voice-stub label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 12rem;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.voice-stub input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  color: var(--ink);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  padding: 4px 8px;
+}
+
+.voice-stub button {
+  font: inherit;
+  font-size: var(--text-xs);
+  color: var(--ink);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  padding: 4px 8px;
+}

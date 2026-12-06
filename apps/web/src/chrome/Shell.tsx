@@ -10,6 +10,7 @@ const WORK = [
   { id: "lessons", href: "/lessons", label: "Lessons" },
   { id: "audit", href: "/audit", label: "RBAC audit" },
   { id: "settings", href: "/settings", label: "Project settings" },
+  { id: "voice", href: "/voice", label: "Voice" },
 ] as const;
 
 const EDITORS = [
@@ -19,7 +20,14 @@ const EDITORS = [
 ] as const;
 
 function modeHref(id: string, href: string, project: string): string {
-  if (id === "board" || id === "control" || id === "factory" || id === "lessons" || id === "settings") {
+  if (
+    id === "board" ||
+    id === "control" ||
+    id === "factory" ||
+    id === "lessons" ||
+    id === "settings" ||
+    id === "voice"
+  ) {
     return `${href}?project=${encodeURIComponent(project)}`;
   }
   return href;
