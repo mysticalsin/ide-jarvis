@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
+import { HunkReview } from "./HunkReview";
 import { SignalRow } from "./MergeIntel";
 import type { MergeIntel } from "./types";
 
@@ -40,29 +41,13 @@ export function Inspector({
 
   useEffect(() => {
     let cancelled = false;
-    void (async () => {
+    const load = async () => {
       const response = await fetch(
         `/v1/cards/${encodeURIComponent(cardId)}/inspector?project_id=${encodeURIComponent(project)}&t=${Date.now()}`,
         { cache: "no-store" },
       );
       const payload = (await response.json()) as InspectorBody;
       if (!cancelled) setBody(payload);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [cardId, project]);
-
-  useEffect(() => {
-    if (tab !== "diff" || !body?.workspace) return;
-    let cancelled = false;
-    const load = async () => {
-      const response = await fetch(
-        `/v1/cards/${encodeURIComponent(cardId)}/diff?project_id=${encodeURIComponent(project)}&t=${Date.now()}`,
-        { cache: "no-store" },
-      );
-      const payload = (await response.json()) as { diff?: string; error?: string };
-      if (!cancelled) setDiff(payload.diff ?? payload.error ?? "");
     };
     void load();
     const timer = window.setInterval(() => void load(), 400);
@@ -70,7 +55,7 @@ export function Inspector({
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [tab, body?.workspace, cardId, project]);
+  }, [cardId, project]);
 
   const workspace = body?.workspace ?? null;
 
@@ -101,7 +86,10 @@ export function Inspector({
         ) : null}
         {tab === "diff" ? (
           workspace ? (
-            <pre data-diff="">{diff}</pre>
+            <>
+              <HunkReview cardId={cardId} project={project} onRaw={setDiff} />
+              <pre data-diff="">{diff}</pre>
+            </>
           ) : (
             <p data-empty="diff">no workspace yet</p>
           )

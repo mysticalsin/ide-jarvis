@@ -42,6 +42,26 @@ pub struct Envelope {
     pub kind: EventKind,
 }
 
+/// What the human did with one diff hunk (FR-1.4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum HunkAction {
+    Accept,
+    Reject,
+    Comment,
+}
+
+/// Whether a hunk comment reached a live agent session.
+///
+/// `Mock` is stored on the event so the review view can label the handoff.
+/// The comment text is still the decision; nothing pretends an agent read it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentHandoff {
+    Sent,
+    Mock,
+}
+
 /// Model family, used to enforce "the reviewer is not the author's family".
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -110,6 +130,18 @@ pub enum EventKind {
         family: ModelFamily,
         passed: bool,
         head_sha: String,
+    },
+    /// A human accepted, rejected, or commented on one diff hunk.
+    ///
+    /// The board records the decision and leaves the lane where it is.
+    HunkDecision {
+        path: String,
+        hunk_id: String,
+        action: HunkAction,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        comment: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        agent_handoff: Option<AgentHandoff>,
     },
     /// QA ran the real app like a user.
     QaResult {
@@ -261,6 +293,7 @@ mod tests {
             "agent_finished",
             "gate_result",
             "review_verdict",
+            "hunk_decision",
             "qa_result",
             "qa_started",
             "qa_passed",

@@ -284,6 +284,47 @@
           ]
         },
         {
+          "description": "A human accepted, rejected, or commented on one diff hunk.\n\nThe board records the decision and leaves the lane where it is.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "hunk_decision"
+            },
+            "path": {
+              "type": "string"
+            },
+            "hunk_id": {
+              "type": "string"
+            },
+            "action": {
+              "$ref": "#/$defs/HunkAction"
+            },
+            "comment": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "agent_handoff": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/AgentHandoff"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "path",
+            "hunk_id",
+            "action"
+          ]
+        },
+        {
           "description": "QA ran the real app like a user.",
           "type": "object",
           "properties": {
@@ -616,6 +657,23 @@
             "host"
           ]
         }
+      ]
+    },
+    "HunkAction": {
+      "description": "What the human did with one diff hunk (FR-1.4).",
+      "type": "string",
+      "enum": [
+        "accept",
+        "reject",
+        "comment"
+      ]
+    },
+    "AgentHandoff": {
+      "description": "Whether a hunk comment reached a live agent session.\n\n`Mock` is stored on the event so the review view can label the handoff.\nThe comment text is still the decision; nothing pretends an agent read it.",
+      "type": "string",
+      "enum": [
+        "sent",
+        "mock"
       ]
     }
   }

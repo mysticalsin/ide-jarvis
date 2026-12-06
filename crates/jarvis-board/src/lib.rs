@@ -420,6 +420,8 @@ impl Board {
             }
             (Unblocked, _) => card.blocked = None,
             (EventKind::Dropped { .. }, _) => card.move_to(Lane::Dropped, ts),
+            // FR-1.4: a hunk decision is evidence on the card, not a lane change.
+            (HunkDecision { .. }, _) => {}
             _ => return Err(illegal(card)),
         }
         card.last_seq = e.seq;
@@ -744,6 +746,63 @@ mod tests {
                 Lane::Working
             ]
         );
+    }
+
+    /// FR-1.4: accept, reject, and comment-to-agent are recorded and the lane stays put.
+    #[test]
+    fn fr_1_4_hunk_decision_records_accept_reject_and_comment_without_moving_the_lane() {
+        use jarvis_events::{AgentHandoff, HunkAction};
+        use EventKind::*;
+        let mut f = Feed::new();
+        f.push("c", 0, IdeaCaptured { title: "t".into() })
+            .push(
+                "c",
+                1,
+                SpecApproved {
+                    spec_ref: "s".into(),
+                    size: TaskSize::S,
+                    touched_paths: vec![],
+                },
+            )
+            .push("c", 2, TaskReady)
+            .push("c", 3, started(ModelFamily::Anthropic))
+            .push(
+                "c",
+                4,
+                HunkDecision {
+                    path: "src/a.ts".into(),
+                    hunk_id: "src/a.ts#1".into(),
+                    action: HunkAction::Accept,
+                    comment: None,
+                    agent_handoff: None,
+                },
+            )
+            .push(
+                "c",
+                5,
+                HunkDecision {
+                    path: "src/b.ts".into(),
+                    hunk_id: "src/b.ts#1".into(),
+                    action: HunkAction::Reject,
+                    comment: None,
+                    agent_handoff: None,
+                },
+            )
+            .push(
+                "c",
+                6,
+                HunkDecision {
+                    path: "README".into(),
+                    hunk_id: "README#1".into(),
+                    action: HunkAction::Comment,
+                    comment: Some("keep the heading".into()),
+                    agent_handoff: Some(AgentHandoff::Mock),
+                },
+            );
+        let mut b = Board::default();
+        b.apply_all(&f.out);
+        assert!(b.rejected.is_empty(), "{:?}", b.rejected);
+        assert_eq!(b.cards["c"].lane, Lane::Working);
     }
 
     #[test]

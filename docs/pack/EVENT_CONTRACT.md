@@ -28,6 +28,7 @@ Source of truth: `scaffold/crates/jarvis-events/src/lib.rs`. This page explains 
 | `gate_result` | `gate`, `passed`, `evidence`, optional `advisory` (default false) | Gate runner |
 | `factory_observed` | `machine`, `state` | Factory sidecar. The board places the card with `lane_for`. It does not set CI or merge approval. |
 | `review_verdict` | `family`, `passed`, `head_sha` | Reviewer agent or human |
+| `hunk_decision` | `path`, `hunk_id`, `action` (`accept`, `reject`, `comment`), optional `comment`, optional `agent_handoff` (`sent`, `mock`) | Human review of one diff hunk. The board records it and does not move the lane. `mock` means the comment is stored and no live agent session received it. |
 | `qa_result` | `passed`, `evidence` | QA factory |
 | `qa_started` | `run_id` | QA factory, written by `jarvisd` from adapter observations. The card stays in QA |
 | `qa_passed` | `run_id`, `evidence` | QA factory, written by `jarvisd`. Empty evidence is rejected |
