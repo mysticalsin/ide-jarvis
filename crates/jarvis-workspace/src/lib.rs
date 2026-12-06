@@ -7,6 +7,8 @@
 //! Virtualization.framework and does not append board events.
 //! `ContainerProvider` is the container supervisor: OCI `runc`, or gVisor
 //! `runsc` when the spec asks for it. It is not the microVM provider.
+//! Egress rules are recorded and denied by default. `FileSecretSource` injects
+//! only named private files. Neither starts a proxy or reads the process environment.
 
 mod apple_vz;
 mod container;
@@ -22,9 +24,10 @@ pub use apple_vz::{
 };
 pub use container::{
     blocked_reason, budgets_exceeded, classify_egress, container_plan, docker_network_create_args,
-    docker_run_args, AllowedEndpoint, BudgetKind, CardDisposition, CardManifest, ContainerPlan,
-    ContainerProvider, ContainerRuntime, ContainerSpec, ContainerState, ContainerSupervisor,
-    ContainerWorkspace, EgressClass, EgressEnforcement, EgressPolicy, EngineMode, Fidelity,
+    docker_run_args, redact_secret_values, render_egress_rules, AllowedEndpoint, BudgetKind,
+    CardDisposition, CardManifest, ContainerPlan, ContainerProvider, ContainerRuntime,
+    ContainerSpec, ContainerState, ContainerSupervisor, ContainerWorkspace, EgressClass,
+    EgressEnforcement, EgressPolicy, EngineMode, Fidelity, FileSecretSource, GrantSecretSource,
     MapSecretSource, Reaped, RecordedEgress, ResourceBudget, ResourceUsage, SecretSource,
     UsageOutcome, CONTAINER_PROVIDER_KIND, DEFAULT_RETENTION_MS,
 };

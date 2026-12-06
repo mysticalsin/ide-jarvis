@@ -80,6 +80,15 @@ impl ContainerProvider {
             .join(format!("{card_id}.json"))
     }
 
+    /// Allowlist rules written beside [`Self::egress_path`]. No proxy is started.
+    #[must_use]
+    pub fn egress_rules_path(&self, repo_id: &str, card_id: &str) -> PathBuf {
+        self.data_dir
+            .join("container-egress")
+            .join(repo_id)
+            .join(format!("{card_id}.rules"))
+    }
+
     #[must_use]
     pub fn secret_env_path(&self, repo_id: &str, card_id: &str) -> PathBuf {
         self.data_dir
@@ -402,8 +411,11 @@ impl ContainerProvider {
     }
 
     fn write_egress(&self, workspace: &ContainerWorkspace) -> Result<(), WorkspaceError> {
+        let recorded = recorded_egress(&workspace.egress);
+        let rules_path = self.egress_rules_path(&workspace.repo_id, &workspace.card_id);
+        write_text(&rules_path, &recorded.rules)?;
         let path = self.egress_path(&workspace.repo_id, &workspace.card_id);
-        write_json(&path, &recorded_egress(&workspace.egress))
+        write_json(&path, &recorded)
     }
 
     fn write_env(
@@ -418,13 +430,7 @@ impl ContainerProvider {
                 ensure_private_dir(root)?;
             }
         }
-        let mut body = String::new();
-        for (name, value) in pairs {
-            body.push_str(name);
-            body.push('=');
-            body.push_str(value);
-            body.push('\n');
-        }
+        let body = super::encode_env_file(pairs)?;
         let tmp = path.with_extension("env.tmp");
         fs::write(&tmp, body).map_err(|source| WorkspaceError::io(&tmp, source))?;
         set_mode(&tmp, 0o600)?;
@@ -446,10 +452,9 @@ impl ContainerProvider {
         fs::create_dir_all(&dest).map_err(|source| WorkspaceError::io(&dest, source))?;
         let logs_path = dest.join("logs.txt");
         fs::write(&logs_path, logs).map_err(|source| WorkspaceError::io(&logs_path, source))?;
-        write_json(
-            &dest.join("egress.json"),
-            &recorded_egress(&workspace.egress),
-        )?;
+        let recorded = recorded_egress(&workspace.egress);
+        write_text(&dest.join("egress.rules"), &recorded.rules)?;
+        write_json(&dest.join("egress.json"), &recorded)?;
         write_json(&dest.join("record.json"), workspace)?;
         Ok(())
     }
@@ -471,6 +476,7 @@ impl ContainerProvider {
         for path in [
             self.record_path(&workspace.repo_id, &workspace.card_id),
             self.egress_path(&workspace.repo_id, &workspace.card_id),
+            self.egress_rules_path(&workspace.repo_id, &workspace.card_id),
             self.secret_env_path(&workspace.repo_id, &workspace.card_id),
         ] {
             if path.exists() {
@@ -595,6 +601,16 @@ fn same_plan(existing: &ContainerWorkspace, prepared: &Prepared) -> bool {
         && existing.budget == prepared.budget
         && existing.base_commit == prepared.base_commit
         && existing.branch == prepared.branch
+}
+
+fn write_text(path: &Path, body: &str) -> Result<(), WorkspaceError> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|source| WorkspaceError::io(parent, source))?;
+    }
+    let tmp = path.with_extension("tmp");
+    fs::write(&tmp, body).map_err(|source| WorkspaceError::io(&tmp, source))?;
+    fs::rename(&tmp, path).map_err(|source| WorkspaceError::io(path, source))?;
+    Ok(())
 }
 
 fn write_json(path: &Path, value: &impl Serialize) -> Result<(), WorkspaceError> {
