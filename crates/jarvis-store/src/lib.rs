@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS events (
     body JSON NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS events_card_id_seq ON events (card_id, seq);
+CREATE INDEX IF NOT EXISTS events_org_project ON events (org_id, project_id, ts_ms);
 ";
 
 const INSERT_EVENT: &str = "
@@ -40,6 +41,12 @@ SELECT body FROM events WHERE card_id = ?1 ORDER BY seq ASC
 
 const SELECT_CARD_IDS: &str = "
 SELECT DISTINCT card_id FROM events ORDER BY card_id ASC
+";
+
+const SELECT_PROJECT: &str = "
+SELECT body FROM events
+WHERE org_id = ?1 AND project_id = ?2
+ORDER BY ts_ms ASC, card_id ASC, seq ASC
 ";
 
 /// Failure while opening the log, inserting an event, or reading it back.
@@ -139,6 +146,22 @@ impl EventStore {
     pub fn read(&self, card_id: &str) -> Result<Vec<Envelope>> {
         let mut stmt = self.conn.prepare(SELECT_CARD)?;
         let rows = stmt.query_map(params![card_id], |row| row.get::<_, String>(0))?;
+        let mut events = Vec::new();
+        for body in rows {
+            let body = body?;
+            events.push(serde_json::from_str(&body)?);
+        }
+        Ok(events)
+    }
+
+    /// Events for one org and project, in `(ts_ms, card_id, seq)` order.
+    ///
+    /// Callers that build a projection, including the crash-report bundle,
+    /// use this instead of scanning every card. Rows for any other org or
+    /// project are not returned.
+    pub fn read_project(&self, org_id: &str, project_id: &str) -> Result<Vec<Envelope>> {
+        let mut stmt = self.conn.prepare(SELECT_PROJECT)?;
+        let rows = stmt.query_map(params![org_id, project_id], |row| row.get::<_, String>(0))?;
         let mut events = Vec::new();
         for body in rows {
             let body = body?;

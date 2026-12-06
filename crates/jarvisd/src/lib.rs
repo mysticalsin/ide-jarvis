@@ -9,6 +9,7 @@ use std::path::PathBuf;
 mod agent_registry;
 mod board_route;
 mod control;
+mod crash_bundle;
 mod ensure;
 mod enterprise;
 mod events;
@@ -40,6 +41,7 @@ use axum::response::Response;
 use axum::routing::get;
 use axum::{extract::Request, Router};
 
+pub use crash_bundle::install_crash_note_hook;
 pub use ensure::{default_port, ensure_daemon, DaemonSession};
 pub use qa::{events_from_qa_observations, map_qa_signal};
 pub use sidecar::spawn_t4;
@@ -61,7 +63,7 @@ pub fn listen_addr(port: Option<u16>) -> SocketAddr {
     SocketAddr::from((Ipv4Addr::LOCALHOST, port.unwrap_or(DEFAULT_PORT)))
 }
 
-/// Routes served by the daemon: health, events, the enterprise audit read, the board, card start, terminals, lessons, mobile pairing, the plugin registry, the hired-agent registry, the model gateway, the secrets-vault flag, and project settings.
+/// Routes served by the daemon: health, events, the enterprise audit read, the board, card start, terminals, lessons, mobile pairing, the plugin registry, the hired-agent registry, the model gateway, the secrets-vault flag, project settings, and crash-report export.
 pub fn router() -> Router {
     Router::new()
         .route("/v1/health", get(health))
@@ -84,6 +86,7 @@ pub fn router() -> Router {
         .merge(harness::router())
         .merge(lessons::router())
         .merge(settings::router())
+        .merge(crash_bundle::router())
         .merge(jarvis_pty::router(start::pty_manager()))
         .layer(middleware::from_fn(allow_desktop_webview))
 }

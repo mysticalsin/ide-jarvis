@@ -4,6 +4,7 @@ import { BoardPage } from "./board/BoardPage";
 import { AppShell } from "./chrome/Shell";
 import { ControlRoom } from "./control/ControlRoom";
 import { ControlRoomStub } from "./control/ControlRoomStub";
+import { CrashBundlePage } from "./crash/CrashBundlePage";
 import { lineCountFromLocation } from "./document";
 import { FactoryPage } from "./factory/FactoryPage";
 import { LessonStudio } from "./lessons/LessonStudio";
@@ -34,6 +35,7 @@ type EditorRoute =
   | "control-room"
   | "control"
   | "audit"
+  | "crash-bundle"
   | "home";
 
 function editorFromLocation(pathname: string, hash: string): EditorRoute {
@@ -42,6 +44,7 @@ function editorFromLocation(pathname: string, hash: string): EditorRoute {
   const path = raw.split("?")[0].replace(/\/+$/, "") || "/";
   if (path.endsWith("/control-room")) return "control-room";
   if (path.endsWith("/control")) return "control";
+  if (path.endsWith("/crash-bundle")) return "crash-bundle";
   if (path.endsWith("/board")) return "board";
   if (path.endsWith("/factory")) return "factory";
   if (path.endsWith("/registry")) return "registry";
@@ -88,6 +91,9 @@ function Home({ prepHref }: { prepHref: string | null }) {
           </li>
           <li>
             <a href="/settings">Project settings</a>
+          </li>
+          <li>
+            <a href="/crash-bundle">Crash report</a>
           </li>
           <li>
             <a href="/codemirror">CodeMirror 6</a>
@@ -151,6 +157,8 @@ export function App() {
         <Home prepHref={prepHref} />
       ) : route === "lessons" ? (
         <LessonStudio search={search} />
+      ) : route === "crash-bundle" ? (
+        <CrashBundlePage search={search} />
       ) : route === "board" ? (
         <BoardPage search={search} />
       ) : route === "control" ? (
