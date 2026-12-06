@@ -1,25 +1,105 @@
-//! `GET /v1/terminals/{id}/attach` — mounted later by `jarvisd`.
+//! Terminal routes mounted by `jarvisd`.
+//!
+//! `GET /v1/terminals` lists sessions. `GET /v1/terminals/{id}` is the process
+//! inspector. `GET /v1/terminals/{id}/scrollback?q=` searches the retained
+//! buffer. `GET /v1/terminals/{id}/attach` is the live socket.
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::routing::get;
+use axum::Json;
 use axum::Router;
 use bytes::Bytes;
 use futures_util::{SinkExt, StreamExt};
+use serde::Deserialize;
+use serde_json::{json, Value};
 
-use crate::session::{Attached, PtyManager, SessionInner};
+use crate::session::{
+    Attached, ProcessSnapshot, PtyManager, ScrollSearch, SessionId, SessionInner,
+};
 
-/// Router with the terminal attach socket.
+/// `WebSocketUpgrade::on_upgrade`, JSON, and `404` are all responses.
+type Response = axum::response::Response;
+
+/// Router with the terminal wall, process inspector, scrollback search, and attach socket.
 ///
 /// Binary and text frames from the client are written to the PTY. The server
 /// sends PTY output as binary frames: the scrollback replay first, then live
 /// output. Unknown ids answer `404` and do not upgrade.
 pub fn router(manager: PtyManager) -> Router {
     Router::new()
+        .route("/v1/terminals", get(list_terminals))
+        .route("/v1/terminals/{id}", get(inspect_terminal))
+        .route("/v1/terminals/{id}/scrollback", get(search_scrollback))
         .route("/v1/terminals/{id}/attach", get(attach))
         .with_state(manager)
+}
+
+#[derive(Deserialize)]
+struct ScrollQuery {
+    #[serde(default)]
+    q: String,
+}
+
+async fn list_terminals(State(manager): State<PtyManager>) -> Json<Value> {
+    let terminals: Vec<Value> = manager.list().iter().map(snapshot_json).collect();
+    Json(json!({ "terminals": terminals }))
+}
+
+async fn inspect_terminal(State(manager): State<PtyManager>, Path(id): Path<String>) -> Response {
+    match manager.inspect(&SessionId::new(id)) {
+        Ok(snapshot) => Json(snapshot_json(&snapshot)).into_response(),
+        Err(err) => error(StatusCode::NOT_FOUND, err.to_string()),
+    }
+}
+
+async fn search_scrollback(
+    State(manager): State<PtyManager>,
+    Path(id): Path<String>,
+    Query(query): Query<ScrollQuery>,
+) -> Response {
+    match manager.search_scrollback(&SessionId::new(id), &query.q) {
+        Ok(search) => Json(search_json(&query.q, &search)).into_response(),
+        Err(err) => error(StatusCode::NOT_FOUND, err.to_string()),
+    }
+}
+
+fn snapshot_json(snap: &ProcessSnapshot) -> Value {
+    json!({
+        "id": snap.id,
+        "project_id": snap.project_id,
+        "card_id": snap.card_id,
+        "agent_id": snap.agent_id,
+        "owner": snap.owner.as_str(),
+        "program": snap.program,
+        "args": snap.args,
+        "cwd": snap.cwd,
+        "pid": snap.pid,
+        "running": snap.running,
+        "needs_input": snap.needs_input,
+        "cols": snap.cols,
+        "rows": snap.rows,
+        "exit_code": snap.exit_code,
+    })
+}
+
+fn search_json(query: &str, search: &ScrollSearch) -> Value {
+    let hits: Vec<Value> = search
+        .hits
+        .iter()
+        .map(|hit| json!({ "line": hit.line, "text": hit.text }))
+        .collect();
+    json!({
+        "query": query,
+        "hits": hits,
+        "truncated": search.truncated,
+    })
+}
+
+fn error(status: StatusCode, message: String) -> Response {
+    (status, Json(json!({ "error": message }))).into_response()
 }
 
 async fn attach(
@@ -32,9 +112,6 @@ async fn attach(
         Err(_) => StatusCode::NOT_FOUND.into_response(),
     }
 }
-
-/// `WebSocketUpgrade::on_upgrade` and `404` are both responses.
-type Response = axum::response::Response;
 
 async fn session_socket(mut socket: WebSocket, mut attached: Attached) {
     let session = std::sync::Arc::clone(&attached.session);

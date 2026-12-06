@@ -26,6 +26,15 @@ pub enum SessionOwner {
     Human,
 }
 
+impl SessionOwner {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SessionOwner::Agent => "agent",
+            SessionOwner::Human => "human",
+        }
+    }
+}
+
 /// Identifier of one running (or finished) terminal.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SessionId(String);
@@ -53,6 +62,61 @@ pub struct Size {
     pub rows: u16,
 }
 
+/// Project, card, and agent shown on the terminal wall.
+///
+/// Human shells with no card use [`SessionLabel::blank`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionLabel {
+    pub project_id: String,
+    pub card_id: String,
+    pub agent_id: String,
+}
+
+impl SessionLabel {
+    pub fn blank() -> Self {
+        Self {
+            project_id: String::new(),
+            card_id: String::new(),
+            agent_id: String::new(),
+        }
+    }
+}
+
+/// Process fields the PTY session already owns: the child it spawned,
+/// the cwd and program from the spawn request, and the running flag.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProcessSnapshot {
+    pub id: String,
+    pub project_id: String,
+    pub card_id: String,
+    pub agent_id: String,
+    pub owner: SessionOwner,
+    pub program: String,
+    pub args: Vec<String>,
+    pub cwd: String,
+    pub pid: Option<u32>,
+    pub running: bool,
+    pub needs_input: bool,
+    pub cols: u16,
+    pub rows: u16,
+    pub exit_code: Option<u32>,
+}
+
+/// One retained scrollback line that contains the query.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScrollHit {
+    /// 1-based index inside the retained window.
+    pub line: usize,
+    pub text: String,
+}
+
+/// Matches from the in-memory scrollback. At most 200 hits.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScrollSearch {
+    pub hits: Vec<ScrollHit>,
+    pub truncated: bool,
+}
+
 /// What to run inside a new PTY.
 ///
 /// `env` is applied on top of the daemon's environment: each pair overrides
@@ -68,6 +132,8 @@ pub struct SpawnRequest {
     /// Agent-owned sessions emit board events when a prompt goes quiet.
     /// Human-owned sessions only set the UI flag.
     pub owner: SessionOwner,
+    /// Wall label. Blank when the session has no card.
+    pub label: SessionLabel,
 }
 
 /// Failure from spawn, resize, write, or lookup.
@@ -168,6 +234,13 @@ pub(crate) struct SessionInner {
     live: Mutex<Live>,
     next_sub: AtomicU64,
     owner: SessionOwner,
+    label: SessionLabel,
+    program: String,
+    args: Vec<String>,
+    cwd: String,
+    pid: Option<u32>,
+    size: Mutex<Size>,
+    exit_code: Mutex<Option<u32>>,
     detector: Mutex<Detector>,
     detector_cv: Condvar,
     watch_stop: AtomicBool,
@@ -195,6 +268,8 @@ pub(crate) struct Attached {
 
 /// Bounded so a slow client cannot queue the whole stream in the daemon.
 const SUBSCRIBER_CHUNKS: usize = 8;
+/// Matches returned by one scrollback search.
+const SEARCH_HITS: usize = 200;
 const READ_SIZE: usize = 64 * 1024;
 
 impl Default for PtyManager {
@@ -249,6 +324,7 @@ impl PtyManager {
         let mut child = pair.slave.spawn_command(cmd).map_err(spawn_err)?;
         // The child has its own slave descriptors. Drop the parent's copy.
         drop(pair.slave);
+        let pid = child.process_id();
 
         let id_num = self.inner.next_id.fetch_add(1, Ordering::Relaxed);
         let id = SessionId(id_num.to_string());
@@ -264,6 +340,17 @@ impl PtyManager {
             }),
             next_sub: AtomicU64::new(1),
             owner: req.owner,
+            label: req.label,
+            program: req.program.to_string_lossy().into_owned(),
+            args: req
+                .args
+                .iter()
+                .map(|arg| arg.to_string_lossy().into_owned())
+                .collect(),
+            cwd: req.cwd.display().to_string(),
+            pid,
+            size: Mutex::new(req.size),
+            exit_code: Mutex::new(None),
             detector: Mutex::new(Detector::new()),
             detector_cv: Condvar::new(),
             watch_stop: AtomicBool::new(false),
@@ -292,9 +379,10 @@ impl PtyManager {
         }
 
         let mut killer = child.clone_killer();
+        let reap_session = Arc::clone(&inner);
         if let Err(err) = std::thread::Builder::new()
             .name(format!("jarvis-pty-reap-{}", id.as_str()))
-            .spawn(move || supervise(child, stop_rx))
+            .spawn(move || supervise(child, stop_rx, reap_session))
         {
             let _ = killer.kill();
             inner.stop_watch();
@@ -356,6 +444,32 @@ impl PtyManager {
     /// Agent-owned sessions push [`EventKind::AgentNeedsInput`] and
     /// [`EventKind::AgentResumed`]. Human-owned sessions push nothing.
     /// A second call fails; the first caller owns the receiver.
+    /// Every session the daemon still owns, oldest id first.
+    pub fn list(&self) -> Vec<ProcessSnapshot> {
+        let mut listed = {
+            let sessions = self.inner.sessions.lock().expect("sessions");
+            sessions
+                .iter()
+                .map(|(id, owned)| owned.inner.snapshot(id))
+                .collect::<Vec<_>>()
+        };
+        listed.sort_by(|left, right| cmp_id(&left.id, &right.id));
+        listed
+    }
+
+    /// Process fields for one session. This reads the PTY child and the
+    /// spawn request; it does not sample CPU, memory, or sockets.
+    pub fn inspect(&self, id: &SessionId) -> Result<ProcessSnapshot, PtyError> {
+        let session = self.session(id)?;
+        Ok(session.snapshot(id.as_str()))
+    }
+
+    /// Case-insensitive search of the retained scrollback for `query`.
+    pub fn search_scrollback(&self, id: &SessionId, query: &str) -> Result<ScrollSearch, PtyError> {
+        let session = self.session(id)?;
+        Ok(session.search(query))
+    }
+
     pub fn events(&self, id: &SessionId) -> Result<SessionEvents, PtyError> {
         let session = self.session(id)?;
         let rx = session
@@ -394,7 +508,9 @@ impl SessionInner {
                 pixel_width: 0,
                 pixel_height: 0,
             })
-            .map_err(spawn_err)
+            .map_err(spawn_err)?;
+        *self.size.lock().expect("size") = size;
+        Ok(())
     }
 
     pub(crate) fn write_all(&self, data: &[u8]) -> Result<(), PtyError> {
@@ -414,6 +530,43 @@ impl SessionInner {
 
     fn needs_input_quiet(&self) -> Option<Duration> {
         self.detector.lock().expect("detector").quiet_elapsed()
+    }
+
+    fn snapshot(&self, id: &str) -> ProcessSnapshot {
+        let size = *self.size.lock().expect("size");
+        let exit_code = *self.exit_code.lock().expect("exit");
+        ProcessSnapshot {
+            id: id.to_owned(),
+            project_id: self.label.project_id.clone(),
+            card_id: self.label.card_id.clone(),
+            agent_id: self.label.agent_id.clone(),
+            owner: self.owner,
+            program: self.program.clone(),
+            args: self.args.clone(),
+            cwd: self.cwd.clone(),
+            pid: self.pid,
+            running: self.is_running(),
+            needs_input: self.needs_input(),
+            cols: size.cols,
+            rows: size.rows,
+            exit_code,
+        }
+    }
+
+    fn search(&self, query: &str) -> ScrollSearch {
+        let live = self.live.lock().expect("live");
+        let (pairs, truncated) = live.scrollback.search(query, SEARCH_HITS);
+        ScrollSearch {
+            hits: pairs
+                .into_iter()
+                .map(|(line, text)| ScrollHit { line, text })
+                .collect(),
+            truncated,
+        }
+    }
+
+    fn set_exit(&self, code: u32) {
+        *self.exit_code.lock().expect("exit") = Some(code);
     }
 
     fn note_output(&self, chunk: &[u8]) {
@@ -566,21 +719,37 @@ fn read_loop(mut reader: Box<dyn Read + Send>, session: Arc<SessionInner>) {
     session.mark_eof();
 }
 
-fn supervise(mut child: Box<dyn Child + Send + Sync>, stop: std_mpsc::Receiver<()>) {
+fn supervise(
+    mut child: Box<dyn Child + Send + Sync>,
+    stop: std_mpsc::Receiver<()>,
+    session: Arc<SessionInner>,
+) {
     loop {
         match child.try_wait() {
-            Ok(Some(_)) => return,
+            Ok(Some(status)) => {
+                session.set_exit(status.exit_code());
+                return;
+            }
             Ok(None) => {}
             Err(_) => return,
         }
         match stop.recv_timeout(Duration::from_millis(50)) {
             Ok(()) | Err(std_mpsc::RecvTimeoutError::Disconnected) => {
                 let _ = child.kill();
-                let _ = child.wait();
+                if let Ok(status) = child.wait() {
+                    session.set_exit(status.exit_code());
+                }
                 return;
             }
             Err(std_mpsc::RecvTimeoutError::Timeout) => continue,
         }
+    }
+}
+
+fn cmp_id(left: &str, right: &str) -> std::cmp::Ordering {
+    match (left.parse::<u64>(), right.parse::<u64>()) {
+        (Ok(a), Ok(b)) => a.cmp(&b),
+        _ => left.cmp(right),
     }
 }
 

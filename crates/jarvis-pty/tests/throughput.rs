@@ -4,7 +4,7 @@ use std::ffi::OsString;
 use std::time::Duration;
 
 use futures_util::StreamExt;
-use jarvis_pty::{PtyManager, SessionOwner, Size, SpawnRequest};
+use jarvis_pty::{PtyManager, SessionLabel, SessionOwner, Size, SpawnRequest};
 use tokio::time::timeout;
 use tokio_tungstenite::connect_async;
 use tokio_tungstenite::tungstenite::Message;
@@ -32,6 +32,7 @@ async fn given_a_session_running_yes_pipe_head_c_50000000_when_attached_then_all
             ],
             size: Size { cols: 80, rows: 24 },
             owner: SessionOwner::Human,
+            label: SessionLabel::blank(),
         })
         .expect("spawn yes | head");
 

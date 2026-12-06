@@ -108,6 +108,31 @@ impl Scrollback {
         out.extend_from_slice(&self.partial);
         Bytes::from(out)
     }
+
+    /// Case-insensitive substring search over the retained lines.
+    /// `limit` caps the hit list; further matches set the bool.
+    pub(crate) fn search(&self, query: &str, limit: usize) -> (Vec<(usize, String)>, bool) {
+        let needle = query.trim();
+        if needle.is_empty() || limit == 0 {
+            return (Vec::new(), false);
+        }
+        let needle = needle.to_ascii_lowercase();
+        let snapshot = self.snapshot();
+        let text = String::from_utf8_lossy(&snapshot);
+        let mut hits = Vec::new();
+        let mut truncated = false;
+        for (index, line) in text.split('\n').enumerate() {
+            let cleaned = line.trim_end_matches('\r');
+            if cleaned.to_ascii_lowercase().contains(&needle) {
+                if hits.len() == limit {
+                    truncated = true;
+                    break;
+                }
+                hits.push((index + 1, cleaned.to_owned()));
+            }
+        }
+        (hits, truncated)
+    }
 }
 
 fn count_newlines(data: &[u8]) -> usize {
@@ -165,6 +190,19 @@ mod tests {
         assert_eq!(lines[1], "2002");
         assert_eq!(lines[9_999], "12000");
         assert!(snap.len() < pushed);
+    }
+
+    #[test]
+    fn search_is_case_insensitive_and_a_blank_query_matches_nothing() {
+        let mut scrollback = Scrollback::with_limit(10);
+        scrollback.push(Bytes::from_static(b"Hello NEEDLE\r\n"));
+        scrollback.push(Bytes::from_static(b"other\n"));
+        let (hits, truncated) = scrollback.search("needle", 10);
+        assert!(!truncated);
+        assert_eq!(hits, vec![(1, "Hello NEEDLE".to_string())]);
+        let (none, also) = scrollback.search("   ", 10);
+        assert!(none.is_empty());
+        assert!(!also);
     }
 
     #[test]

@@ -9,7 +9,9 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
-use jarvis_pty::{OutputStream, PtyManager, SessionId, SessionOwner, Size, SpawnRequest};
+use jarvis_pty::{
+    OutputStream, PtyManager, SessionId, SessionLabel, SessionOwner, Size, SpawnRequest,
+};
 use tokio::net::TcpStream;
 use tokio::time::timeout;
 use tokio_tungstenite::tungstenite::Message;
@@ -153,6 +155,7 @@ async fn given_the_client_disconnects_and_reconnects_when_reattached_then_the_la
             args: vec![OsString::from("-c"), OsString::from("seq 1 12000")],
             size: Size { cols: 80, rows: 24 },
             owner: SessionOwner::Human,
+            label: SessionLabel::blank(),
         })
         .expect("spawn seq");
     let addr = serve(manager.clone()).await;
@@ -197,6 +200,7 @@ fn request(cwd: PathBuf, marker: &str, size: Size) -> SpawnRequest {
         args: vec![OsString::from("-c"), OsString::from(SHELL)],
         size,
         owner: SessionOwner::Human,
+        label: SessionLabel::blank(),
     }
 }
 
