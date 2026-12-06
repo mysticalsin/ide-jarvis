@@ -1793,6 +1793,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "jarvis-memory"
+version = "0.1.0"
+dependencies = [
+ "rusqlite",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "jarvis-plugins"
 version = "0.1.0"
 dependencies = [
@@ -1811,6 +1820,15 @@ dependencies = [
  "portable-pty",
  "tokio",
  "tokio-tungstenite 0.30.0",
+]
+
+[[package]]
+name = "jarvis-rbac"
+version = "0.1.0"
+dependencies = [
+ "rusqlite",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1857,8 +1875,10 @@ dependencies = [
  "jarvis-agents",
  "jarvis-board",
  "jarvis-events",
+ "jarvis-memory",
  "jarvis-plugins",
  "jarvis-pty",
+ "jarvis-rbac",
  "jarvis-store",
  "jarvis-workspace",
  "jsonschema",

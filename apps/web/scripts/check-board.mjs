@@ -122,7 +122,7 @@ try {
   await page.goto(
     `http://127.0.0.1:4173/board?project=jarvis&now=${now}&stream=${encodeURIComponent(`ws://127.0.0.1:${apiPort}`)}`,
   );
-  await page.waitForSelector("[data-board-lines]");
+  await page.waitForSelector("[data-board-lines]", { state: "attached" });
   await page.waitForSelector('[data-stream="open"]');
   await page.waitForTimeout(400);
   await page.waitForSelector('[data-stream="open"]');
@@ -235,6 +235,58 @@ try {
     "data-last-message",
   );
   if (moved !== "permission: deploy") fail(`moved card last message ${moved}`);
+
+  // fleet visibility: the strip names working, needs-you, and every agent on a card.
+  const fleetWorking = await page.locator("[data-fleet-working]").getAttribute("data-fleet-working");
+  const workingCount = await page.locator('[data-lane="working"] [data-card-id]').count();
+  if (fleetWorking !== String(workingCount)) fail(`fleet working ${fleetWorking} vs lane ${workingCount}`);
+  const fleetNeeds = await page.locator("[data-fleet-needs]").getAttribute("data-fleet-needs");
+  const needsCount = await page.locator('[data-lane="needs_you"] [data-card-id]').count();
+  if (fleetNeeds !== String(needsCount)) fail(`fleet needs-you ${fleetNeeds} vs lane ${needsCount}`);
+  const roster = (await page.locator("[data-fleet-agents]").getAttribute("data-fleet-agents")) ?? "";
+  const agentIds = await page.locator("[data-card-id] [data-agent]").evaluateAll((nodes) =>
+    [...new Set(nodes.map((node) => node.getAttribute("data-agent")).filter((id) => id))],
+  );
+  for (const id of agentIds) {
+    if (!roster.split(",").includes(id)) fail(`fleet roster missing ${id} (${roster})`);
+  }
+  if ((await page.locator('[data-lane="dropped"]').getAttribute("data-collapsed")) !== "yes") {
+    fail("empty lanes should collapse so the live fleet stays in view");
+  }
+  if ((await page.locator('[data-lane="needs_you"]').getAttribute("data-collapsed")) !== "no") {
+    fail("Needs you lane should stay expanded");
+  }
+  console.log("fleet visibility: strip shows working, needs-you, agents, and collapsed empty lanes");
+
+  // card density: agent, family, and branch share one meta row.
+  const meta = page.locator('[data-card-id="pty-pool"] [data-meta]');
+  if ((await meta.count()) !== 1) fail("card should have one meta row");
+  const metaText = (await meta.innerText()) ?? "";
+  if (!metaText.includes("devon-2") || !metaText.includes("anthropic") || !metaText.includes("jarvis/x")) {
+    fail(`meta row ${metaText}`);
+  }
+  const rows = await page.locator('[data-card-id="pty-pool"] p').count();
+  if (rows > 3) fail(`card has ${rows} text rows`);
+  console.log("card density: one meta row holds agent, family, and branch");
+
+  // needs-you clarity: the request is the ask, and the lane names the longest wait.
+  const ask = (await page.locator('[data-lane="needs_you"] [data-card-id="auth-fix"] [data-needs-request]').innerText()) ?? "";
+  if (!ask.includes("permission: deploy") || !ask.toLowerCase().includes("waiting")) {
+    fail(`needs-you ask ${ask}`);
+  }
+  const tone = await page.locator('[data-lane="needs_you"] [data-card-id="auth-fix"]').getAttribute("data-tone");
+  if (tone !== "wait") fail(`needs-you tone ${tone}`);
+  const wait = await page.locator('[data-lane="needs_you"] [data-card-id="pty-pool"] [data-wait]').getAttribute("data-wait");
+  const longest = await page.locator('[data-lane="needs_you"] [data-longest-wait]').getAttribute("data-longest-wait");
+  const fleetLongest = await page.locator("[data-fleet-longest]").getAttribute("data-fleet-longest");
+  if (!wait || wait !== longest || wait !== fleetLongest) {
+    fail(`longest wait card=${wait} lane=${longest} fleet=${fleetLongest}`);
+  }
+  const branded = await page.locator("body").innerText();
+  const upstreamName = ["T3" + " Code", "t3" + "code", "pingdotgg/" + "t3" + "code"];
+  if (upstreamName.some((name) => branded.includes(name))) fail("upstream editor branding in the board");
+  console.log("needs-you clarity: request, Waiting label, and longest wait match");
+
   await browser.close();
   console.log(`board lines match jarvisctl; Needs you updated in ${elapsed} ms`);
 } finally {

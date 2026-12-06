@@ -62,10 +62,16 @@ impl App {
     fn open(data_dir: PathBuf) -> Result<Arc<Self>, String> {
         std::fs::create_dir_all(&data_dir)
             .map_err(|err| format!("cannot create data dir {}: {err}", data_dir.display()))?;
+        // First migration of the enterprise data model. The flag stays off,
+        // so this boot is still the single org `local`.
+        crate::enterprise::install(&data_dir)?;
         let db_path = data_dir.join("events.sqlite");
         let store = EventStore::open(&db_path)
             .map_err(|err| format!("cannot open event log {}: {err}", db_path.display()))?;
         let boards = load_boards(&store).map_err(|err| format!("cannot rebuild board: {err}"))?;
+        let memory_path = data_dir.join(jarvis_memory::STUB_FILE);
+        jarvis_memory::StubStore::open(&memory_path)
+            .map_err(|err| format!("cannot open memory stub {}: {err}", memory_path.display()))?;
         Ok(Arc::new(App {
             inner: Mutex::new(Inner {
                 data_dir,

@@ -7,10 +7,12 @@ use std::net::{Ipv4Addr, SocketAddr};
 
 mod board_route;
 mod ensure;
+mod enterprise;
 mod events;
 mod factory;
 mod gates;
 mod inspector;
+mod memory;
 mod merge_pr;
 mod mobile;
 mod registry;
@@ -43,6 +45,7 @@ pub fn router() -> Router {
     Router::new()
         .route("/v1/health", get(health))
         .merge(events::router())
+        .merge(enterprise::router())
         .merge(board_route::router())
         .merge(mobile::router())
         .merge(start::router())
@@ -50,6 +53,7 @@ pub fn router() -> Router {
         .merge(merge_pr::router())
         .merge(inspector::router())
         .merge(factory::router())
+        .merge(memory::router())
         .merge(registry::router())
         .merge(jarvis_pty::router(start::pty_manager()))
         .layer(middleware::from_fn(allow_desktop_webview))
