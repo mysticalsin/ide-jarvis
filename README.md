@@ -9,6 +9,7 @@ Slug when published: `ide-jarvis`.
 1. `docs/pack/PRD.md` is the product requirements.
 2. `docs/pack/MASTER_BUILD_PROMPT.md` and `AGENTS.md` are the build loop.
 3. The Rust workspace at the repo root is the Stage 1 scaffold: event contract, board rules, and factory lane mapping. `cargo test` runs 11 tests and must stay green.
+4. [docs/ops/HOW_TO_RUN.md](docs/ops/HOW_TO_RUN.md) is the runbook: install Rust and Node, `cargo build -p jarvisd`, start the daemon on `127.0.0.1:7341`, start `apps/web`, `GET /v1/health`, and open the board. `scripts/smoke-prod.sh` runs that path and exits non-zero if a step fails. A sample log is [docs/evidence/prod/smoke-prod.txt](docs/evidence/prod/smoke-prod.txt).
 
 ## Layout
 

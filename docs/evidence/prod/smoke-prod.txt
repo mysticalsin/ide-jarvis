@@ -1,0 +1,20 @@
+==> check tools
+rustc 1.100.1 (20ddd0171 2026-11-25)
+cargo 1.100.1 (3acc79c0c 2026-11-05)
+node v22.23.4
+pnpm 10.33.4
+==> cargo build -p jarvisd
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
+==> start jarvisd on 127.0.0.1:7341
+listening 127.0.0.1:7341
+==> install and start apps/web
+Lockfile is up to date, resolution step is skipped
+Already up to date
+
+Done in 357ms using pnpm v10.33.4
+==> GET /v1/health
+GET /v1/health {"status":"ok","version":"0.1.0"}
+==> open the board
+GET /v1/projects/jarvis/board lanes=12
+board open: project=jarvis heading=Board lanes=12
+smoke-prod: ok
