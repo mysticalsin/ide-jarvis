@@ -76,7 +76,8 @@ fn new_binary_crate_jarvisd_tokio_axum_binds_127_0_0_1_7341_by_default_port_over
 
     let mut daemon = Daemon::spawn(&["--port", &port.to_string()]);
     daemon.wait_until_accepting(port);
-    let addrs = listening_v4(daemon.id());
+    // The accept can succeed before /proc/net/tcp lists the listen socket.
+    let addrs = wait_for_listen(daemon.id(), &format!("127.0.0.1:{port}"));
     assert_eq!(
         addrs,
         vec![format!("127.0.0.1:{port}")],
@@ -402,6 +403,17 @@ fn find_subsequence(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     haystack
         .windows(needle.len())
         .position(|window| window == needle)
+}
+
+fn wait_for_listen(pid: u32, expected: &str) -> Vec<String> {
+    let start = Instant::now();
+    loop {
+        let addrs = listening_v4(pid);
+        if addrs.iter().any(|addr| addr == expected) || start.elapsed() > Duration::from_secs(2) {
+            return addrs;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
 }
 
 fn listening_v4(pid: u32) -> Vec<String> {

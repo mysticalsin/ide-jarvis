@@ -3,14 +3,22 @@
 //! `board` prints the 12-lane projection. `replay` prints one line per event
 //! and then that same board. `help` and `version` exit 0. Usage mistakes
 //! exit 2. A log that cannot be read or parsed exits 1.
+//!
+//! `evidence stage2` checks the Stage 2 evidence pack. A well-formed pack may
+//! record FAIL. The command does not change a verdict.
 
 mod cli;
 mod render;
+mod stage2_evidence;
 
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    match cli::parse(std::env::args().skip(1)) {
+    let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(String::as_str) == Some("evidence") {
+        return stage2_evidence::run(&args);
+    }
+    match cli::parse(args.into_iter().skip(1)) {
         Ok(cli::Invocation::Help(topic)) => {
             print!("{}", cli::help_text(topic));
             ExitCode::SUCCESS

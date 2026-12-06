@@ -1,0 +1,18 @@
+{
+  "criteria": [
+    {
+      "id": "full_template",
+      "statement": "One ticket runs the Software factory 12-stage template end to end",
+      "status": "FAIL",
+      "reason": "Not executed. No event log shows one ticket moving Ideas through Learned on the Software factory 12-stage template.",
+      "artifact": null
+    },
+    {
+      "id": "qa_failure_returns_to_build",
+      "statement": "A QA failure returns work to the build stage",
+      "status": "FAIL",
+      "reason": "Not executed. No event log shows a failed qa_result returning a card from QA to Working.",
+      "artifact": null
+    }
+  ]
+}

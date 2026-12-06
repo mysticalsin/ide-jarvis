@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "run_id": "2026-12-06-stage2-gate",
+  "recorded_on": "2026-12-06",
+  "base_commit": "b8719ce1c0ef8c0efdfced0261c119681d03d19a",
+  "branch": "jarvis/stage2-evidence-pack",
+  "verdict": "FAIL",
+  "reason": "The Stage 2 gate was not executed. A missing run is recorded as FAIL and is not a pass.",
+  "what_works": "The Stage 2 evidence pack records a run without changing its verdict. This run's layout is complete, and the checker accepts a FAIL record.",
+  "what_does_not": "The Stage 2 gate does not pass. No ticket ran the Software factory 12-stage template end to end, and no QA failure was observed returning work to the build stage.",
+  "what_was_not_checked": "Live agents, a screen recording, factory ticket sync, and pull request 30. US-011, US-014, and US-023 stay passes false in docs/pack/prd.json. Pull request 30 is not a pass and is not merged here.",
+  "owner_decisions": "Tony decides when the Stage 1 gate is rerun. This pack does not start Stage 2 stories and does not mark the Stage 2 gate passed."
+}
