@@ -5,10 +5,11 @@
 //! this one append-only stream. Nothing on screen is allowed to exist without
 //! an event behind it.
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// Correlation identifiers carried by every event (see EVENT_CONTRACT.md).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Correlation {
     pub org_id: String,
     pub project_id: String,
@@ -31,7 +32,7 @@ pub struct Correlation {
 }
 
 /// One event. `seq` is strictly increasing per card; `ts_ms` is wall clock.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Envelope {
     pub id: String,
     pub seq: u64,
@@ -42,7 +43,7 @@ pub struct Envelope {
 }
 
 /// Model family, used to enforce "the reviewer is not the author's family".
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ModelFamily {
     Anthropic,
@@ -52,7 +53,7 @@ pub enum ModelFamily {
     Other(String),
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum EventKind {
     /// A raw idea lands in the backlog (typed, spoken, or from Slack/GitHub).
@@ -126,7 +127,7 @@ pub enum EventKind {
     },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TaskSize {
     S,
@@ -134,13 +135,22 @@ pub enum TaskSize {
     L,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Workspace {
     Worktree { path: String },
     Container { id: String },
     MicroVm { id: String },
     Remote { host: String },
+}
+
+/// JSON Schema for [`Envelope`], generated from the Rust types.
+///
+/// `schema/events.schema.json` is this document, pretty-printed, and is
+/// checked back in. Regenerate with `JARVIS_WRITE_SCHEMA=1 cargo test -p jarvis-events`.
+pub fn events_json_schema() -> serde_json::Value {
+    let schema = schemars::schema_for!(Envelope);
+    serde_json::to_value(schema).expect("schema serializes")
 }
 
 /// Parse a JSON Lines stream. Bad lines are reported with their line number,
@@ -189,5 +199,72 @@ mod tests {
     fn bad_line_is_reported_with_its_number() {
         let err = parse_jsonl("\n{not json}\n").unwrap_err();
         assert!(err.starts_with("line 2"), "{err}");
+    }
+
+    /// Acceptance: `crates/jarvis-events` defines `Envelope`, `Correlation`, `EventKind` as in EVENT_CONTRACT.md.
+    #[test]
+    fn acceptance_envelope_correlation_and_event_kind_match_the_contract() {
+        let schema = events_json_schema();
+        let text = schema.to_string();
+        for required in [
+            "org_id",
+            "project_id",
+            "card_id",
+            "idea_captured",
+            "spec_approved",
+            "task_ready",
+            "agent_started",
+            "agent_needs_input",
+            "agent_resumed",
+            "agent_finished",
+            "gate_result",
+            "review_verdict",
+            "qa_result",
+            "pr_opened",
+            "ci_result",
+            "merge_approved",
+            "merged",
+            "deployed",
+            "lesson_captured",
+            "blocked",
+            "unblocked",
+            "dropped",
+        ] {
+            assert!(text.contains(required), "schema missing {required}");
+        }
+        let sample = r#"{"id":"e57","seq":57,"ts_ms":60000000,"org_id":"amaris","project_id":"jarvis","card_id":"pty-pool","agent_id":"devon-2","kind":{"type":"agent_needs_input","reason":"permission: run docker compose up"}}"#;
+        let parsed: Envelope = serde_json::from_str(sample).expect("contract example parses");
+        assert!(matches!(parsed.kind, EventKind::AgentNeedsInput { .. }));
+        assert_eq!(parsed.corr.card_id, "pty-pool");
+    }
+
+    /// Acceptance: Given a JSONL file with one malformed line on line 2, When `parse_jsonl` runs, Then it returns an error starting with "line 2".
+    #[test]
+    fn acceptance_jsonl_file_malformed_on_line_2_errors_starting_with_line_2() {
+        let path = std::env::temp_dir().join("jarvis-us001-malformed.jsonl");
+        let good = r#"{"id":"e1","seq":1,"ts_ms":0,"org_id":"amaris","project_id":"jarvis","card_id":"c1","kind":{"type":"task_ready"}}"#;
+        std::fs::write(&path, format!("{good}\n{{not json}}\n")).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        let err = parse_jsonl(&text).unwrap_err();
+        assert!(err.starts_with("line 2"), "{err}");
+    }
+
+    /// Acceptance: A JSON Schema file is generated to `schema/events.schema.json` from the Rust types and committed.
+    #[test]
+    fn acceptance_json_schema_file_is_generated_from_the_rust_types() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../schema/events.schema.json");
+        let generated = serde_json::to_string_pretty(&events_json_schema()).unwrap() + "\n";
+        if std::env::var("JARVIS_WRITE_SCHEMA").ok().as_deref() == Some("1") {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, &generated).unwrap();
+        }
+        let committed = std::fs::read_to_string(&path).unwrap_or_else(|e| {
+            panic!("schema/events.schema.json missing ({e}); regenerate with JARVIS_WRITE_SCHEMA=1")
+        });
+        assert_eq!(
+            committed, generated,
+            "committed schema drifted from the Rust types"
+        );
     }
 }
