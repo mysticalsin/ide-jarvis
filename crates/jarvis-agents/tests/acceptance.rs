@@ -110,8 +110,36 @@ impl BridgeEventExpect {
                 None
             },
             kind: self.kind,
+            gates_file: None,
         }
     }
+}
+
+/// session.started may name gates.json; a verdict on that line is not a gate result
+#[test]
+fn session_started_may_name_gates_json_and_a_verdict_on_that_line_is_not_a_gate_result() {
+    let mut state = BridgeState::default();
+    let events = map_provider_line(
+        r#"{"type":"session.started","cardId":"c1","orgId":"amaris","projectId":"jarvis","family":"anthropic","branch":"jarvis/c1-fix","workspace":{"kind":"worktree","path":"/data/worktrees/R/c1"},"gates":{"file":"/data/worktrees/R/c1/gates.json","passed":true}}"#,
+        &mut state,
+    );
+    assert_eq!(events.len(), 1, "one start event, not a gate result");
+    assert!(
+        matches!(events[0].kind, EventKind::AgentStarted { .. }),
+        "session.started stays agent_started: {:?}",
+        events[0].kind
+    );
+    assert_eq!(
+        events[0].gates_file.as_deref(),
+        Some("/data/worktrees/R/c1/gates.json"),
+        "the line names gates.json"
+    );
+    assert!(
+        events
+            .iter()
+            .all(|event| !matches!(event.kind, EventKind::GateResult { .. })),
+        "a passed field on session.started is not a gate result: {events:?}"
+    );
 }
 
 fn bridge(kind: EventKind) -> jarvis_agents::BridgeEvent {

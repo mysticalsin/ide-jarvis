@@ -3,7 +3,13 @@
 
 Home is `<data>/t4` (`HOME` and `T4_HOME`). A `session.start` JSON line on
 stdin is answered with `session.started` on stdout, which the daemon maps to
-`agent_started`. The process exits when its parent exits.
+`agent_started`. When `cwd` contains `gates.json`, that line names the file.
+The process does not run the file and does not report a gate verdict.
+
+A `session.finish` line is answered with `turn.completed` for the same card.
+The daemon maps that to `agent_finished` and runs `gates.json` itself.
+
+The process exits when its parent exits.
 """
 
 import json
@@ -21,7 +27,30 @@ def watch_parent():
     os._exit(0)
 
 
+def text(msg, key):
+    value = msg.get(key)
+    if isinstance(value, str):
+        return value
+    return ""
+
+
+def gates_file(cwd):
+    if not cwd:
+        return None
+    path = os.path.abspath(os.path.join(cwd, "gates.json"))
+    if os.path.isfile(path):
+        return path
+    return None
+
+
+def write(event):
+    sys.stdout.write(json.dumps(event) + "\n")
+    sys.stdout.flush()
+
+
 threading.Thread(target=watch_parent, daemon=True).start()
+
+sessions = {}
 
 for line in sys.stdin:
     line = line.strip()
@@ -31,17 +60,43 @@ for line in sys.stdin:
         msg = json.loads(line)
     except json.JSONDecodeError:
         continue
-    if msg.get("type") != "session.start":
+    if not isinstance(msg, dict):
         continue
-    event = {
-        "type": "session.started",
-        "cardId": msg.get("cardId", ""),
-        "orgId": msg.get("orgId", ""),
-        "projectId": msg.get("projectId", ""),
-        "agentId": msg.get("agentId", ""),
-        "family": msg.get("family", "anthropic"),
-        "branch": msg.get("branch", ""),
-        "workspace": {"kind": "worktree", "path": msg.get("cwd", "")},
-    }
-    sys.stdout.write(json.dumps(event) + "\n")
-    sys.stdout.flush()
+    kind = msg.get("type")
+    if kind == "session.start":
+        card = text(msg, "cardId")
+        sessions[card] = {
+            "cardId": card,
+            "orgId": text(msg, "orgId"),
+            "projectId": text(msg, "projectId"),
+            "agentId": text(msg, "agentId"),
+        }
+        event = {
+            "type": "session.started",
+            "cardId": card,
+            "orgId": text(msg, "orgId"),
+            "projectId": text(msg, "projectId"),
+            "agentId": text(msg, "agentId"),
+            "family": text(msg, "family") or "anthropic",
+            "branch": text(msg, "branch"),
+            "workspace": {"kind": "worktree", "path": text(msg, "cwd")},
+        }
+        named = gates_file(text(msg, "cwd"))
+        if named:
+            event["gates"] = {"file": named}
+        write(event)
+        continue
+    if kind == "session.finish":
+        card = text(msg, "cardId")
+        prior = sessions.get(card, {})
+        finished = {
+            "type": "turn.completed",
+            "cardId": card or prior.get("cardId", ""),
+            "orgId": text(msg, "orgId") or prior.get("orgId", ""),
+            "projectId": text(msg, "projectId") or prior.get("projectId", ""),
+            "agentId": text(msg, "agentId") or prior.get("agentId", ""),
+            "state": "completed",
+        }
+        if not finished["cardId"]:
+            continue
+        write(finished)

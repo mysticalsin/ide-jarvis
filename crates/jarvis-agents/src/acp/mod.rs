@@ -565,6 +565,7 @@ pub(crate) fn bridge(scope: &CardScope, kind: EventKind) -> BridgeEvent {
         card_id: scope.card_id.clone(),
         agent_id: Some(scope.agent_id.clone()),
         kind,
+        gates_file: None,
     }
 }
 
