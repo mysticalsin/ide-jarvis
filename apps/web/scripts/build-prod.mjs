@@ -137,11 +137,19 @@ try {
 
   await page.goto(`http://127.0.0.1:${port}/board?project=jarvis`);
   await page.waitForSelector("[data-board]");
-  await page.waitForSelector("[data-loading='board'], .board-page .banner, .lanes");
-  const loading = await page.locator("[data-loading='board']").count();
+  // Loading flashes, then a dead daemon becomes data-empty="board". Wait until
+  // that flash is gone so the count is the settled board, not the first paint.
+  await page.waitForFunction(() => {
+    const loading = document.querySelector("[data-loading='board']");
+    const failed = document.querySelector("[data-empty='board']");
+    const banner = document.querySelector(".board-page .banner");
+    const lanes = document.querySelector("[data-board-canvas] .lanes");
+    return !loading && (failed || banner || lanes);
+  });
+  const failed = await page.locator("[data-empty='board']").count();
   const banner = await page.locator(".board-page .banner").count();
   const lanes = await page.locator("[data-board-canvas] .lanes").count();
-  if (loading + banner + lanes === 0) fail("production board showed neither loading, an error, nor lanes");
+  if (failed + banner + lanes === 0) fail("production board showed neither loading, an error, nor lanes");
   if (lanes === 0 && (await page.locator("[data-fleet-agent]").count()) !== 0) {
     fail("production board rendered agents without a projection");
   }
