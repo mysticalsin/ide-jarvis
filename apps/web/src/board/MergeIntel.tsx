@@ -22,7 +22,7 @@ export function SignalRow({
         ? { "data-merge-panel-intel": cardId }
         : { "data-merge-intel": cardId };
   return (
-    <p className="signal-row" {...marker}>
+    <div className="signal-row" {...marker}>
       <span className="signal" data-conflict={conflict} data-state={conflict}>
         conflict {conflictText(intel.conflict)}
       </span>
@@ -31,7 +31,7 @@ export function SignalRow({
       <EvidenceBadge name="cross_family_review" label="review" state={intel.review.cross_family_review} />
       <EvidenceBadge name="qa" label="qa" state={intel.review.qa} />
       <EvidenceBadge name="ci" label="ci" state={intel.review.ci} />
-    </p>
+    </div>
   );
 }
 
