@@ -29,6 +29,27 @@ pub struct Correlation {
     pub parent_run_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub harness_version: Option<String>,
+    /// Model id that actually ran. Set on registry run events.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_id: Option<String>,
+    /// Adapter build that served the run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub adapter_version: Option<String>,
+    /// Workspace snapshot this run used. A restart reuses the same id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workspace_snapshot_id: Option<String>,
+    /// Typed permission request on `agent_needs_input`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_kind: Option<RequestKind>,
+    /// Process exit code on an unexpected `blocked` event. Absent for a signal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exit_code: Option<i32>,
+    /// Last 200 lines of process output on an unexpected `blocked` event.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_tail: Option<String>,
+    /// Workspace id a restart must reuse. Set on an unexpected `blocked` event.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restart_workspace_id: Option<String>,
 }
 
 /// One event. `seq` is strictly increasing per card; `ts_ms` is wall clock.
@@ -71,6 +92,20 @@ pub enum ModelFamily {
     Google,
     OpenWeights,
     Other(String),
+}
+
+/// Why an agent stopped for a human. Carried on `agent_needs_input`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RequestKind {
+    /// Writing a file outside the card workspace.
+    FileWriteOutsideWorkspace,
+    /// Running a command.
+    Command,
+    /// Opening a network connection.
+    Network,
+    /// Reading or writing a secret.
+    Secret,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -325,6 +360,31 @@ mod tests {
             EventKind::SpecApproved { touched_paths, .. } => assert!(touched_paths.is_empty()),
             other => panic!("expected spec_approved, got {other:?}"),
         }
+    }
+
+    /// Older envelopes omit the registry fields. They still parse.
+    #[test]
+    fn registry_fields_are_optional_and_round_trip() {
+        let legacy = r#"{"id":"e1","seq":1,"ts_ms":0,"org_id":"amaris","project_id":"jarvis","card_id":"c1","kind":{"type":"agent_needs_input","reason":"allow cargo test"}}"#;
+        let parsed: Envelope = serde_json::from_str(legacy).expect("legacy event parses");
+        assert!(parsed.corr.request_kind.is_none());
+        assert!(parsed.corr.exit_code.is_none());
+        assert!(parsed.corr.output_tail.is_none());
+
+        let mut event = parsed;
+        event.corr.request_kind = Some(RequestKind::Command);
+        event.corr.harness_version = Some("h1".into());
+        event.corr.model_id = Some("m1".into());
+        event.corr.adapter_version = Some("a1".into());
+        event.corr.workspace_snapshot_id = Some("snap".into());
+        event.corr.exit_code = Some(7);
+        event.corr.output_tail = Some("last line".into());
+        event.corr.restart_workspace_id = Some("ws-1".into());
+        let text = serde_json::to_string(&event).unwrap();
+        let again: Envelope = serde_json::from_str(&text).unwrap();
+        assert_eq!(again, event);
+        assert!(text.contains("\"request_kind\":\"command\""));
+        assert!(text.contains("\"workspace_snapshot_id\":\"snap\""));
     }
 
     /// Acceptance: Given a JSONL file with one malformed line on line 2, When `parse_jsonl` runs, Then it returns an error starting with "line 2".
