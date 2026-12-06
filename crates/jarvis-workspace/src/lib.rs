@@ -108,6 +108,11 @@ pub enum WorkspaceError {
     NotFound {
         id: String,
     },
+    /// The same card id is recorded for more than one repo. Callers must not
+    /// pick a tree, because that would open another card's files.
+    AmbiguousCard {
+        card_id: String,
+    },
     Invalid {
         message: String,
     },
@@ -144,6 +149,9 @@ impl std::fmt::Display for WorkspaceError {
             Self::Git { args, stderr } => write!(f, "git {args} failed: {stderr}"),
             Self::Io { path, source } => write!(f, "io error at {path}: {source}"),
             Self::NotFound { id } => write!(f, "workspace {id} not found"),
+            Self::AmbiguousCard { card_id } => {
+                write!(f, "card {card_id} is recorded for more than one repo")
+            }
             Self::Invalid { message } | Self::Unavailable { message } => write!(f, "{message}"),
         }
     }

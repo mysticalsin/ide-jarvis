@@ -16,7 +16,7 @@ use axum::Json;
 use axum::Router;
 use jarvis_events::{AgentHandoff, Envelope, EventKind, HunkAction};
 use jarvis_pty::SessionId;
-use jarvis_workspace::{Workspace, WorkspaceProvider, WorktreeProvider};
+use jarvis_workspace::{Workspace, WorkspaceError, WorktreeProvider};
 use serde::Deserialize;
 use serde::Serialize;
 
@@ -63,7 +63,7 @@ async fn inspector(
     };
     let workspace = match workspace_for(&card_id) {
         Ok(workspace) => workspace,
-        Err(err) => return error(StatusCode::INTERNAL_SERVER_ERROR, err),
+        Err(fail) => return lookup_error(fail),
     };
     let terminal_id = sessions::terminal(&card_id);
     json(
@@ -82,6 +82,7 @@ async fn diff(UrlPath(card_id): UrlPath<String>, Query(_query): Query<ProjectQue
     match diff_payload(&card_id) {
         Ok(body) => json(StatusCode::OK, &body),
         Err(DiffError::Missing) => error(StatusCode::NOT_FOUND, "no workspace yet"),
+        Err(DiffError::Ambiguous(err)) => error(StatusCode::CONFLICT, err),
         Err(DiffError::Message(err)) => error(StatusCode::INTERNAL_SERVER_ERROR, err),
     }
 }
@@ -121,6 +122,7 @@ async fn decide_hunk(UrlPath(card_id): UrlPath<String>, Json(body): Json<HunkBod
     let payload = match diff_payload(&card_id) {
         Ok(payload) => payload,
         Err(DiffError::Missing) => return error(StatusCode::NOT_FOUND, "no workspace yet"),
+        Err(DiffError::Ambiguous(err)) => return error(StatusCode::CONFLICT, err),
         Err(DiffError::Message(err)) => return error(StatusCode::INTERNAL_SERVER_ERROR, err),
     };
     let Some(hunk_path) = payload.files.iter().find_map(|file| {
@@ -226,11 +228,16 @@ fn lane_name(lane: jarvis_board::Lane) -> String {
 
 enum DiffError {
     Missing,
+    Ambiguous(String),
     Message(String),
 }
 
 fn diff_payload(card_id: &str) -> Result<DiffBody, DiffError> {
-    let workspace = workspace_for(card_id).map_err(DiffError::Message)?;
+    let workspace = match workspace_for(card_id) {
+        Ok(workspace) => workspace,
+        Err(LookupFail::Ambiguous(message)) => return Err(DiffError::Ambiguous(message)),
+        Err(LookupFail::Unavailable(message)) => return Err(DiffError::Message(message)),
+    };
     let Some(workspace) = workspace else {
         return Err(DiffError::Missing);
     };
@@ -323,13 +330,28 @@ fn latest_decision(hunk_id: &str, events: &[Envelope]) -> Option<DecisionBody> {
     })
 }
 
-fn workspace_for(card_id: &str) -> Result<Option<Workspace>, String> {
-    let data = board_route::data_dir()?;
+enum LookupFail {
+    Unavailable(String),
+    Ambiguous(String),
+}
+
+fn workspace_for(card_id: &str) -> Result<Option<Workspace>, LookupFail> {
+    let data = board_route::data_dir().map_err(LookupFail::Unavailable)?;
     let provider = WorktreeProvider::new(data);
-    let listed = provider.list().map_err(|err| err.to_string())?;
-    Ok(listed
-        .into_iter()
-        .find(|workspace| workspace.card_id == card_id))
+    match provider.unique_for_card(card_id) {
+        Ok(workspace) => Ok(workspace),
+        Err(WorkspaceError::AmbiguousCard { card_id }) => Err(LookupFail::Ambiguous(format!(
+            "card {card_id} is recorded for more than one repo"
+        ))),
+        Err(err) => Err(LookupFail::Unavailable(err.to_string())),
+    }
+}
+
+fn lookup_error(fail: LookupFail) -> Response {
+    match fail {
+        LookupFail::Ambiguous(message) => error(StatusCode::CONFLICT, message),
+        LookupFail::Unavailable(message) => error(StatusCode::INTERNAL_SERVER_ERROR, message),
+    }
 }
 
 fn workspace_body(workspace: &Workspace) -> WorkspaceBody {

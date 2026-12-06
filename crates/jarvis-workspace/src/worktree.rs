@@ -84,6 +84,25 @@ impl WorktreeProvider {
             .find(|workspace| workspace.id == id)
             .ok_or_else(|| WorkspaceError::NotFound { id: id.to_string() })
     }
+
+    /// The workspace for `card_id` when exactly one repo has recorded it.
+    ///
+    /// The same card id may exist under two repo ids. Returning either tree
+    /// would let a diff or inspector read the other card's files.
+    pub fn unique_for_card(&self, card_id: &str) -> Result<Option<Workspace>, WorkspaceError> {
+        let matches: Vec<Workspace> = self
+            .list()?
+            .into_iter()
+            .filter(|workspace| workspace.card_id == card_id)
+            .collect();
+        match matches.as_slice() {
+            [] => Ok(None),
+            [only] => Ok(Some(only.clone())),
+            _ => Err(WorkspaceError::AmbiguousCard {
+                card_id: card_id.to_string(),
+            }),
+        }
+    }
 }
 
 impl WorkspaceProvider for WorktreeProvider {
