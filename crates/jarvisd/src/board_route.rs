@@ -691,6 +691,17 @@ pub(crate) fn append_assigned_kind(
     card_id: &str,
     kind: jarvis_events::EventKind,
 ) -> Result<Envelope, String> {
+    append_kind("factory", org_id, project_id, card_id, kind)
+}
+
+/// Append one event with `id_prefix` in its id. The board must accept it.
+pub(crate) fn append_kind(
+    id_prefix: &str,
+    org_id: &str,
+    project_id: &str,
+    card_id: &str,
+    kind: jarvis_events::EventKind,
+) -> Result<Envelope, String> {
     let app = APP
         .get()
         .ok_or_else(|| "data directory was not initialized".to_owned())?;
@@ -701,7 +712,7 @@ pub(crate) fn append_assigned_kind(
         .map(|event| event.seq.saturating_add(1))
         .unwrap_or(1);
     let event = Envelope {
-        id: format!("factory-{card_id}-{seq}"),
+        id: format!("{id_prefix}-{card_id}-{seq}"),
         seq,
         ts_ms: now_ms(),
         corr: jarvis_events::Correlation {

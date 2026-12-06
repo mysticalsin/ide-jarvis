@@ -11,6 +11,7 @@ mod enterprise;
 mod events;
 mod factory;
 mod gates;
+mod hunks;
 mod inspector;
 mod memory;
 mod merge_pr;
