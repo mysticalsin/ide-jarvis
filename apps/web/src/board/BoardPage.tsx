@@ -203,7 +203,6 @@ function BoardCard({
           {eta}
         </span>
       </div>
-      <SignalRow cardId={card.id} intel={intelOf(card)} />
       {card.gates_note ? <p data-gates-note={card.gates_note}>{card.gates_note}</p> : null}
       {card.factory_machine && card.factory_state ? (
         <p
@@ -235,6 +234,7 @@ function BoardCard({
         </ul>
       ) : null}
       {children}
+      <SignalRow cardId={card.id} intel={intelOf(card)} />
     </article>
   );
 }
@@ -562,6 +562,7 @@ export function BoardPage({ search }: BoardPageProps) {
                     </em>
                   ) : null}
                 </h2>
+                <div className="lane-cards">
                 {column.cards.map((card) => (
                     <BoardCard
                       key={card.id}
@@ -698,6 +699,7 @@ export function BoardPage({ search }: BoardPageProps) {
                       </div>
                     </BoardCard>
                 ))}
+                </div>
               </section>
               );
             })}

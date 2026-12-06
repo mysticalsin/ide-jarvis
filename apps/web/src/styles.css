@@ -440,10 +440,17 @@ button:disabled {
   flex-direction: column;
   min-height: 0;
   max-height: 100%;
-  overflow: auto;
+  overflow: hidden;
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--pane-radius);
+}
+
+.lane-cards {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: 12px;
   scrollbar-color: rgb(255 255 255 / 36%) transparent;
   scrollbar-width: thin;
 }
@@ -473,9 +480,8 @@ button:disabled {
 }
 
 .lane h2 {
-  position: sticky;
-  top: 0;
-  z-index: 1;
+  position: static;
+  flex: none;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -586,6 +592,7 @@ button:disabled {
 .lane .card input,
 .lane .card select {
   scroll-margin-top: 2.75rem;
+  scroll-margin-bottom: 1rem;
 }
 
 .card-actions p {
@@ -985,8 +992,12 @@ button:disabled {
 }
 
 .merge-intel {
-  margin: 12px 0;
-  padding: 10px;
+  flex: 0 1 auto;
+  max-height: 6.5rem;
+  min-height: 0;
+  margin: 0 8px;
+  padding: 8px 10px;
+  overflow: auto;
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -1394,6 +1405,10 @@ button:disabled {
 .lane[data-collapsed="yes"] {
   flex-basis: 36px;
   overflow: hidden;
+}
+
+.lane[data-collapsed="yes"] .lane-cards {
+  display: none;
 }
 
 .lane[data-collapsed="yes"] h2 {
