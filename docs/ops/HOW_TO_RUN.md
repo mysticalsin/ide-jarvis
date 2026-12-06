@@ -120,3 +120,31 @@ scripts/check-release-checksums.sh dist/release
 `--write` rewrites `SHA256SUMS` from the regular files in that directory (SHA-256, two spaces, relative path). The check exits 0 only when every listed file matches and every regular file is listed. Exit 1 means the directory is not intact. Exit 2 means the path is missing or is not a directory. Symlinks, paths that leave the directory, and an empty manifest are rejected. The acceptance script is `scripts/check-release-checksums.test.sh`.
 
 This exit is the checksum check. It is not a Stage 1 gate pass.
+
+## Linux desktop package
+
+`scripts/package-linux.sh` builds the web client, the Tauri desktop shell, and `jarvisd`, then writes:
+
+- `dist/linux/jarvis_0.1.0_<arch>.deb` — installable Debian package
+- `dist/linux/Jarvis.AppDir` — portable AppDir (`AppRun` starts the shell and points `JARVISD_BIN` at `jarvisd`)
+
+The package installs:
+
+| Path | Role |
+|---|---|
+| `/usr/bin/jarvis` | Menu and shell entry. Symlink to the desktop binary. |
+| `/usr/lib/jarvis/jarvis-desktop` | Desktop shell. |
+| `/usr/lib/jarvis/jarvisd` | Local daemon, beside the shell so the shell starts it when nothing is already listening. |
+| `/usr/share/applications/jarvis.desktop` | Application menu entry. Name is Jarvis. |
+| `/usr/share/icons/hicolor/{32x32,128x128}/apps/jarvis.png` | Icons. |
+
+Compile-time packages on Debian or Ubuntu: `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `pkg-config`, and a C toolchain. The `.deb` depends on `libwebkit2gtk-4.1-0` and `libgtk-3-0`. `dpkg --print-architecture` must be `amd64` or `arm64`.
+
+The desktop crate's default `custom-protocol` feature embeds `apps/web/dist` into `jarvis-desktop`. The script refuses to pack a shell that did not emit that embedded client.
+
+```sh
+scripts/package-linux.sh
+sudo dpkg -i dist/linux/jarvis_0.1.0_$(dpkg --print-architecture).deb
+```
+
+`JARVIS_PACKAGE_PROFILE=debug` packages the debug binaries instead of `--release`. The script refuses to package a file that `file` does not describe as ELF. It does not build an AppImage; the AppDir is the portable layout.

@@ -2,7 +2,11 @@
 //!
 //! A packaged Mac app keeps `jarvisd` beside this executable
 //! (`Jarvis.app/Contents/MacOS/jarvisd`). `scripts/package-mac.sh` is what
-//! produces that layout. `JARVISD_BIN` overrides the path.
+//! produces that layout. `JARVISD_BIN` overrides the path. A `/usr/bin`
+//! entry point also checks `../lib/jarvis/jarvisd`.
+
+#[cfg(not(feature = "custom-protocol"))]
+compile_error!("jarvis-desktop embeds the web client only with the custom-protocol feature");
 
 mod tray;
 
@@ -112,19 +116,9 @@ fn jarvisd_bin() -> PathBuf {
 
 /// `JARVISD_BIN` wins. Otherwise use a `jarvisd` file in the same directory as
 /// the shell (the Mac bundle's `Contents/MacOS` folder, or `target/debug`).
+/// A Debian entry point under `bin/` also checks `../lib/jarvis/jarvisd`.
 fn resolve_jarvisd_bin(env_override: Option<&OsStr>, exe: Option<&Path>) -> PathBuf {
-    if let Some(path) = env_override {
-        return PathBuf::from(path);
-    }
-    if let Some(exe) = exe {
-        if let Some(dir) = exe.parent() {
-            let sibling = dir.join("jarvisd");
-            if sibling.is_file() {
-                return sibling;
-            }
-        }
-    }
-    PathBuf::from("jarvisd")
+    jarvisd::resolve_daemon_bin(exe, env_override)
 }
 
 #[cfg(test)]

@@ -40,7 +40,7 @@ use axum::response::Response;
 use axum::routing::get;
 use axum::{extract::Request, Router};
 
-pub use ensure::{default_port, ensure_daemon, DaemonSession};
+pub use ensure::{default_port, ensure_daemon, resolve_daemon_bin, DaemonSession};
 pub use qa::{events_from_qa_observations, map_qa_signal};
 pub use sidecar::spawn_t4;
 

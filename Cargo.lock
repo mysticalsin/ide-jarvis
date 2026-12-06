@@ -1864,6 +1864,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "jarvis-package"
+version = "0.1.0"
+dependencies = [
+ "jarvisd",
+]
+
+[[package]]
 name = "jarvis-plugins"
 version = "0.1.0"
 dependencies = [

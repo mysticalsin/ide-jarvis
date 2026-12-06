@@ -119,6 +119,8 @@ bash scripts/smoke-desktop.sh
 
 `bash scripts/package-desktop.sh --no-bundle` stops after the release binaries. The smoke does not start Claude Code or Codex, and it does not mark US-011, US-014, or US-023 passed.
 
+`scripts/package-linux.sh` writes `dist/linux/jarvis_<version>_<arch>.deb` and `dist/linux/Jarvis.AppDir`. The runbook section is in `docs/ops/HOW_TO_RUN.md`.
+
 ## Mac app
 
 `scripts/package-mac.sh` builds a Tauri 2 `Jarvis.app` that bundles the web client and `jarvisd`. It runs only on macOS with Xcode. On any other OS it exits 2 and does not write a binary. Toolchain, signing, and the MOCK stub are in `docs/desktop/PACKAGE_MAC.md`. CI runs `scripts/check-package-mac.sh`.

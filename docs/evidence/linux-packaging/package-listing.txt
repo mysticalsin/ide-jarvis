@@ -1,0 +1,93 @@
+command: scripts/package-linux.sh
+exit: 0
+profile: release
+date: 2026-12-06
+
+== dpkg-deb -I ==
+ new Debian package, version 2.0.
+ size 10708698 bytes: control archive=460 bytes.
+     278 bytes,    10 lines      control
+     145 bytes,     5 lines   *  postinst             #!/bin/sh
+ Package: jarvis
+ Version: 0.1.0
+ Section: devel
+ Priority: optional
+ Architecture: amd64
+ Depends: libwebkit2gtk-4.1-0, libgtk-3-0
+ Installed-Size: 30948
+ Maintainer: Jarvis Packaging <noreply@localhost>
+ Description: Jarvis agentic IDE
+  The desktop shell and the local jarvisd daemon.
+
+== dpkg-deb -c ==
+drwxr-xr-x root/root         0 2026-12-06 15:28 ./
+drwxr-xr-x root/root         0 2026-12-06 15:28 ./usr/
+drwxr-xr-x root/root         0 2026-12-06 15:28 ./usr/bin/
+drwxr-xr-x root/root         0 2026-12-06 15:28 ./usr/lib/
+drwxr-xr-x root/root         0 2026-12-06 15:28 ./usr/lib/jarvis/
+-rwxr-xr-x root/root  15780960 2026-12-06 15:28 ./usr/lib/jarvis/jarvis-desktop
+-rwxr-xr-x root/root  15908640 2026-12-06 15:28 ./usr/lib/jarvis/jarvisd
+drwxr-xr-x root/root         0 2026-12-06 15:28 ./usr/share/
+drwxr-xr-x root/root         0 2026-12-06 15:28 ./usr/share/applications/
+-rw-r--r-- root/root       216 2026-12-06 15:28 ./usr/share/applications/jarvis.desktop
+drwxr-xr-x root/root         0 2026-12-06 15:28 ./usr/share/icons/
+drwxr-xr-x root/root         0 2026-12-06 15:28 ./usr/share/icons/hicolor/
+drwxr-xr-x root/root         0 2026-12-06 15:28 ./usr/share/icons/hicolor/128x128/
+drwxr-xr-x root/root         0 2026-12-06 15:28 ./usr/share/icons/hicolor/128x128/apps/
+-rw-r--r-- root/root       299 2026-12-06 15:28 ./usr/share/icons/hicolor/128x128/apps/jarvis.png
+drwxr-xr-x root/root         0 2026-12-06 15:28 ./usr/share/icons/hicolor/32x32/
+drwxr-xr-x root/root         0 2026-12-06 15:28 ./usr/share/icons/hicolor/32x32/apps/
+-rw-r--r-- root/root       104 2026-12-06 15:28 ./usr/share/icons/hicolor/32x32/apps/jarvis.png
+lrwxrwxrwx root/root         0 2026-12-06 15:28 ./usr/bin/jarvis -> ../lib/jarvis/jarvis-desktop
+
+== file ==
+/tmp/tmp.8Gk9F2YVDF/usr/lib/jarvis/jarvis-desktop: ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, for GNU/Linux 3.2.0, BuildID[sha1]=d87813fec6c15e8e23bcb54e00fb296c7990b391, not stripped
+/tmp/tmp.8Gk9F2YVDF/usr/lib/jarvis/jarvisd: ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, for GNU/Linux 3.2.0, BuildID[sha1]=02aa61c5c656ede7ba43f91967f5a5d3cc2165af, not stripped
+
+== ldd (webkit and gtk) ==
+	libwebkit2gtk-4.1.so.0 => /lib/x86_64-linux-gnu/libwebkit2gtk-4.1.so.0 (0x00007f11f3c00000)
+	libgtk-3.so.0 => /lib/x86_64-linux-gnu/libgtk-3.so.0 (0x00007f11f3400000)
+	libjavascriptcoregtk-4.1.so.0 => /lib/x86_64-linux-gnu/libjavascriptcoregtk-4.1.so.0 (0x00007f11f1200000)
+
+== menu entry ==
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Jarvis
+GenericName=Agentic IDE
+Comment=Fleet board, terminals, and local daemon
+Exec=jarvis
+Icon=jarvis
+Terminal=false
+Categories=Development;IDE;
+StartupNotify=true
+
+== usr/bin/jarvis ==
+../lib/jarvis/jarvis-desktop
+
+== embedded assets (compressed) ==
+204 08c39bbe2770d604b898d5fab0840247157235ffcdb04b3b31e6fb3ca1b2add5.html
+151837 d498380516243a7e50d69f6cd9ddc84789169e1d9820c2099201f114f2da00f6.js
+616151 117092f25d218b14a9cfe2fcb6a8da12447c5c1932690aa2434ef25db62a3b83.js
+990 0ecb13e815c422936694c9dee716462b72390504ed30818ebbe01f65d4de284b.js
+535 c0ec9411cf57c30e65f8b31767606dcf6cd344cd83abbadb7fe399b8f4e8c370.js
+5716 90d4145669c7d84590f762c742d26d36faf48e63aed69ba89b9c5cd4b87ac3a3.css
+113977 65e5e6e1dbaa0c2abdaa4379abe9d0b62b7adf2ef93408177832ee72f603b974.js
+87019 8778249ccbe5ebe0985f461cff148ec22b8a2f772ee38ad751d92242b4d15bd0.js
+13563 4c8fec42ca88f0937c73e265c7cfcb1f00697d31bb6ab2c1e361990fd659939b.css
+
+== packaged jarvisd /v1/health ==
+{"status":"ok","version":"0.1.0"}
+health_ok=1
+
+== packaged jarvis-desktop page load ==
+DISPLAY=:1
+JARVIS_DESKTOP_MEASURE=1 on the packaged jarvis-desktop (byte-identical to target/release/jarvis-desktop)
+exit: 0
+stdout: interactive_ms 905
+stderr: libEGL warning: DRI3 error: Could not get DRI3 device
+stderr: libEGL warning: Ensure your X server supports DRI3 to get accelerated rendering
+One sample. The shell started jarvisd, loaded the embedded page, and exited.
+
+appimagetool was not run. dist/linux/Jarvis.AppDir is the portable layout.
+US-011, US-014, and US-023 were not changed. prd.json passes was not set.
