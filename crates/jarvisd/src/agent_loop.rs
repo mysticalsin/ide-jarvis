@@ -99,6 +99,10 @@ pub fn router() -> Router {
             post(post_agent_decision),
         )
         .route(
+            "/v1/code/threads/{id}/agent-run/{run_id}/cancel",
+            post(post_agent_cancel),
+        )
+        .route(
             "/v1/code/threads/{id}/permissions",
             get(list_thread_permissions),
         )
@@ -114,6 +118,7 @@ struct AgentRunBody {
     project: String,
     #[serde(default)]
     root: Option<String>,
+    #[serde(default)]
     prompt: String,
     #[serde(default)]
     attached_files: Vec<String>,
@@ -135,6 +140,10 @@ struct AgentRunBody {
     allow_tools: Vec<String>,
     #[serde(default)]
     max_steps: Option<usize>,
+    #[serde(default)]
+    retry_from_turn_id: Option<String>,
+    #[serde(default)]
+    retry_from_step: Option<usize>,
 }
 
 fn default_true() -> bool {
@@ -288,6 +297,44 @@ async fn list_thread_permissions(
         )
             .into_response(),
     }
+}
+
+async fn post_agent_cancel(AxumPath((thread_id, run_id)): AxumPath<(String, String)>) -> Response {
+    let run = {
+        let Ok(map) = active_runs().lock() else {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "error": "active runs lock poisoned" })),
+            )
+                .into_response();
+        };
+        map.get(&run_id)
+            .filter(|r| r.thread_id == thread_id)
+            .cloned()
+    };
+    let Some(run) = run else {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(json!({ "error": format!("active run not found: {run_id}") })),
+        )
+            .into_response();
+    };
+
+    run.cancelled.store(true, Ordering::SeqCst);
+    if let Ok(mut pending) = run.pending.lock() {
+        pending.clear();
+    }
+    run.cancel_notify.notify_waiters();
+
+    (
+        StatusCode::OK,
+        Json(json!({
+            "ok": true,
+            "run_id": run_id,
+            "cancelled": true,
+        })),
+    )
+        .into_response()
 }
 
 #[derive(Debug, Clone)]
@@ -462,13 +509,57 @@ async fn execute_agent_loop(
     body: AgentRunBody,
     tx: &mpsc::Sender<Result<Event, Infallible>>,
 ) -> Result<(), String> {
-    let prompt = body.prompt.trim().to_string();
-    if prompt.is_empty() {
-        return Err("prompt cannot be empty".to_string());
-    }
     let data_dir = board_route::data_dir()?;
     let project = body.project.trim().to_string();
     let existing = workspace_code::load_thread_for_agent(&data_dir, &project, &thread_id)?;
+    let root_str = body.root.as_deref().or(existing.workspace_root.as_deref());
+    let ws_root = resolve_agent_root(&project, root_str);
+
+    let (prompt, retry_cutoff_idx, restored_files, retry_step_used) =
+        if let Some(ref retry_turn_id) = body.retry_from_turn_id {
+            let turn_idx = existing
+                .messages
+                .iter()
+                .position(|m| &m.id == retry_turn_id)
+                .ok_or_else(|| format!("turn not found: {retry_turn_id}"))?;
+            let from_step = body.retry_from_step.unwrap_or(1).max(1);
+            let target_idx = if existing.messages[turn_idx].role == "assistant" {
+                turn_idx
+            } else if existing
+                .messages
+                .get(turn_idx + 1)
+                .is_some_and(|m| m.role == "assistant")
+            {
+                turn_idx + 1
+            } else {
+                turn_idx
+            };
+            let pair_start = existing.messages[..=target_idx]
+                .iter()
+                .rposition(|m| m.role == "user")
+                .unwrap_or(turn_idx);
+            let chosen_prompt = if body.prompt.trim().is_empty() {
+                existing.messages[pair_start].content.trim().to_string()
+            } else {
+                body.prompt.trim().to_string()
+            };
+            if chosen_prompt.is_empty() {
+                return Err("prompt cannot be empty".to_string());
+            }
+            let restored = restore_checkpoints_for_retry(
+                &ws_root,
+                &existing.messages[target_idx..],
+                from_step,
+            )?;
+            (chosen_prompt, pair_start, restored, Some(from_step))
+        } else {
+            let trimmed = body.prompt.trim().to_string();
+            if trimmed.is_empty() {
+                return Err("prompt cannot be empty".to_string());
+            }
+            (trimmed, existing.messages.len(), Vec::new(), None)
+        };
+
     let permission_mode = workspace_code::normalize_permission_mode_pub(
         body.permission_mode
             .as_deref()
@@ -495,9 +586,6 @@ async fn execute_agent_loop(
         map.insert(run_id.clone(), Arc::clone(&active_run));
     }
     let _run_guard = RunGuard(run_id.clone());
-
-    let root_str = body.root.as_deref().or(existing.workspace_root.as_deref());
-    let ws_root = resolve_agent_root(&project, root_str);
 
     // 1. Auto-select harness + determine bounded loop budget.
     let harness_pick = select_harness(
@@ -537,6 +625,20 @@ async fn execute_agent_loop(
         }),
     )
     .await;
+
+    if let Some(from_step) = retry_step_used {
+        let _ = send_sse(
+            tx,
+            "status",
+            json!({
+                "phase": "restored_checkpoint",
+                "run_id": run_id,
+                "restored_files": restored_files,
+                "retry_from_step": from_step,
+            }),
+        )
+        .await;
+    }
 
     // 2. Gather explicitly attached files + automatic @codebase relevant files.
     let mut attached_clean: Vec<String> = Vec::new();
@@ -613,9 +715,8 @@ async fn execute_agent_loop(
          When finished, reply cleanly in Markdown without `<tool_call>` blocks (you may also include ```edit:path blocks if proposing edits for review)."
     );
 
-    // Seed message history from previous turns (last 6 messages for token discipline).
-    let mut messages: Vec<llm::ChatMessage> = existing
-        .messages
+    // Seed message history from previous turns (last 6 messages prior to any retried turn).
+    let mut messages: Vec<llm::ChatMessage> = existing.messages[..retry_cutoff_idx]
         .iter()
         .rev()
         .take(6)
@@ -638,8 +739,7 @@ async fn execute_agent_loop(
         content: first_user_msg,
     });
 
-    let handoff_from_model = existing
-        .messages
+    let handoff_from_model = existing.messages[..retry_cutoff_idx]
         .iter()
         .rev()
         .find(|m| m.role == "assistant")
@@ -649,7 +749,7 @@ async fn execute_agent_loop(
     let mut tool_traces: Vec<AgentToolTrace> = Vec::new();
     let mut collected_edits: Vec<ProposedEdit> = Vec::new();
     let mut checkpoints: Vec<FileCheckpoint> = Vec::new();
-    let mut checkpointed_paths: BTreeSet<String> = BTreeSet::new();
+    let mut checkpointed_step_paths: BTreeSet<(usize, String)> = BTreeSet::new();
     let mut modified_paths: Vec<String> = Vec::new();
     let mut auto_applied = false;
     let mut final_text = String::new();
@@ -659,6 +759,9 @@ async fn execute_agent_loop(
     let mut hud = HudTotals::default();
 
     'outer: for step in 1..=max_steps {
+        if active_run.cancelled.load(Ordering::SeqCst) || tx.is_closed() {
+            break 'outer;
+        }
         let _ = send_sse(
             tx,
             "status",
@@ -677,13 +780,31 @@ async fn execute_agent_loop(
             scrub_secrets: true,
         };
 
-        let outcome = stream_llm_step(chat_req, tx, None, step)
-            .await
-            .map_err(|(_, msg)| msg)?;
+        let outcome = match stream_llm_step(
+            chat_req,
+            tx,
+            Some(Arc::clone(&active_run.cancelled)),
+            step,
+        )
+        .await
+        {
+            Ok(out) => out,
+            Err((_, msg)) => {
+                if active_run.cancelled.load(Ordering::SeqCst) || tx.is_closed() {
+                    break 'outer;
+                }
+                return Err(msg);
+            }
+        };
         hud.add(&outcome);
         final_model = outcome.model.clone();
         final_provider = outcome.provider_name.clone();
         total_scrubbed += outcome.scrubbed_secrets;
+
+        if active_run.cancelled.load(Ordering::SeqCst) || tx.is_closed() {
+            final_text = strip_tool_call_tags(&outcome.text);
+            break 'outer;
+        }
 
         let calls = parse_tool_calls(&outcome.text);
         let prose = strip_tool_call_tags(&outcome.text);
@@ -709,7 +830,7 @@ async fn execute_agent_loop(
                     preview,
                     &mut collected_edits,
                     &mut checkpoints,
-                    &mut checkpointed_paths,
+                    &mut checkpointed_step_paths,
                     &mut modified_paths,
                     &mut auto_applied,
                     tx,
@@ -734,6 +855,9 @@ async fn execute_agent_loop(
 
         let mut tool_results_block = String::new();
         for (call_idx, call) in calls.into_iter().enumerate() {
+            if active_run.cancelled.load(Ordering::SeqCst) || tx.is_closed() {
+                break 'outer;
+            }
             let call_name = call.name.clone();
             let args_summary = summarize_args(&call.arguments);
             let _ = send_sse(
@@ -821,7 +945,7 @@ async fn execute_agent_loop(
                                 "<tool_result name=\"{}\" ok=\"false\">\n{}\n</tool_result>\n",
                                 reason.tool, reason.message
                             ));
-                            if cancelled_now {
+                            if cancelled_now || tx.is_closed() {
                                 break 'outer;
                             }
                             continue;
@@ -853,7 +977,7 @@ async fn execute_agent_loop(
                     diff_preview.clone(),
                     &mut collected_edits,
                     &mut checkpoints,
-                    &mut checkpointed_paths,
+                    &mut checkpointed_step_paths,
                     &mut modified_paths,
                     &mut auto_applied,
                     tx,
@@ -882,6 +1006,10 @@ async fn execute_agent_loop(
             .await;
             tool_traces.push(trace);
 
+            if active_run.cancelled.load(Ordering::SeqCst) || tx.is_closed() {
+                break 'outer;
+            }
+
             let bounded: String = output.chars().take(MAX_TOOL_OUTPUT_CHARS).collect();
             tool_results_block.push_str(&format!(
                 "<tool_result name=\"{}\" ok=\"{}\">\n{}\n</tool_result>\n",
@@ -903,6 +1031,11 @@ async fn execute_agent_loop(
             );
             let _ = send_sse(tx, "delta", json!({ "text": final_text })).await;
         }
+    }
+
+    let stopped = active_run.cancelled.load(Ordering::SeqCst);
+    if stopped && final_text.trim().is_empty() {
+        final_text = "Stopped by user.".to_string();
     }
 
     let turn_diff = if !modified_paths.is_empty() {
@@ -982,11 +1115,52 @@ async fn execute_agent_loop(
             "thread": updated_thread,
             "vm_backend": vm_backend,
             "hud": hud.json(latency_ms),
+            "stopped": stopped,
         }),
     )
     .await;
 
     Ok(())
+}
+
+fn restore_checkpoints_for_retry(
+    ws_root: &Path,
+    turns_tail: &[ThreadTurn],
+    from_step: usize,
+) -> Result<Vec<String>, String> {
+    let mut restored_files = Vec::new();
+    let mut seen = BTreeSet::new();
+    for (idx, turn) in turns_tail.iter().enumerate().rev() {
+        for cp in turn.checkpoint_files.iter().rev() {
+            if idx == 0 && cp.step != 0 && cp.step < from_step {
+                continue;
+            }
+            let Some(full) = safe_join(ws_root, &cp.path) else {
+                continue;
+            };
+            if cp.existed {
+                if let Some(ref prev) = cp.previous_content {
+                    if let Some(parent) = full.parent() {
+                        let _ = fs::create_dir_all(parent);
+                    }
+                    fs::write(&full, prev.as_bytes())
+                        .map_err(|e| format!("failed to restore `{}`: {e}", cp.path))?;
+                    if seen.insert(cp.path.clone()) {
+                        restored_files.push(cp.path.clone());
+                    }
+                }
+            } else {
+                if full.exists() {
+                    fs::remove_file(&full)
+                        .map_err(|e| format!("failed to remove `{}`: {e}", cp.path))?;
+                }
+                if seen.insert(cp.path.clone()) {
+                    restored_files.push(cp.path.clone());
+                }
+            }
+        }
+    }
+    Ok(restored_files)
 }
 
 struct PreparedEditProposal {
@@ -1080,6 +1254,10 @@ async fn await_ask_approval(
             (None, Some(cmd), RequestKind::Command, reason, payload)
         };
 
+    let cancel_fut = active_run.cancel_notify.notified();
+    tokio::pin!(cancel_fut);
+    cancel_fut.as_mut().enable();
+
     if active_run.cancelled.load(Ordering::SeqCst) {
         return AskOutcome::Denied(DeniedReason {
             tool: tool_name,
@@ -1127,7 +1305,7 @@ async fn await_ask_approval(
 
     let decision_result = tokio::select! {
         biased;
-        _ = active_run.cancel_notify.notified() => None,
+        _ = &mut cancel_fut => None,
         res = arx => match res {
             Ok(dec) => Some(Ok(dec)),
             Err(_) => None,
@@ -1234,7 +1412,7 @@ async fn apply_or_record_edit(
     diff_preview: Option<String>,
     collected_edits: &mut Vec<ProposedEdit>,
     checkpoints: &mut Vec<FileCheckpoint>,
-    checkpointed_paths: &mut BTreeSet<String>,
+    checkpointed_step_paths: &mut BTreeSet<(usize, String)>,
     modified_paths: &mut Vec<String>,
     auto_applied: &mut bool,
     tx: &mpsc::Sender<Result<Event, Infallible>>,
@@ -1243,7 +1421,7 @@ async fn apply_or_record_edit(
     let mut applied_now = false;
     if can_write {
         if let Some(full) = safe_join(ws_root, &edit.path) {
-            if checkpointed_paths.insert(edit.path.clone()) {
+            if checkpointed_step_paths.insert((step, edit.path.clone())) {
                 let existed = full.exists();
                 let previous_content = existed.then(|| fs::read_to_string(&full).ok()).flatten();
                 checkpoints.push(FileCheckpoint {
