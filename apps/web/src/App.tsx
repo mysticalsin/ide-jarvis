@@ -3,6 +3,7 @@ import { AuditLogPage } from "./audit/AuditLogPage";
 import { BoardPage } from "./board/BoardPage";
 import { PresenceMark } from "./chrome/PresenceMark";
 import { AppShell } from "./chrome/Shell";
+import { ToastHost } from "./chrome/Toast";
 import { ControlRoom } from "./control/ControlRoom";
 import { ControlRoomStub } from "./control/ControlRoomStub";
 import { CrashBundlePage } from "./crash/CrashBundlePage";
@@ -216,6 +217,7 @@ export function App() {
       </AppShell>
       <CommandPalette project={project} search={search} />
       <WelcomeHost project={project} />
+      <ToastHost />
     </>
   );
 }

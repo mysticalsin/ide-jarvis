@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { showToast } from "../chrome/Toast";
 
 export interface VmRuntimeProbe {
   backend: string;
@@ -229,6 +230,11 @@ export function ProjectVmModal({
   const handleStop = async () => {
     setBusy(true);
     setError(null);
+    // P0-5: remember how the VM was started so Undo can boot it the same way.
+    const previous = vm
+      ? { backend: vm.backend, egress_mode: vm.egress_mode, memory_mb: vm.memory_mb, cpus: vm.cpus }
+      : null;
+    const rootAtStop = activeRoot || undefined;
     try {
       const res = await fetch(`/v1/projects/${encodeURIComponent(project)}/vm/stop`, {
         method: "POST",
@@ -236,6 +242,32 @@ export function ProjectVmModal({
       if (res.ok) {
         setNotice("Project VM stopped (workspace files & snapshots preserved)");
         await load();
+        showToast({
+          message: "Project VM stopped",
+          detail: "Workspace files and snapshots are preserved.",
+          kind: "vm-stop",
+          undo: previous
+            ? {
+                label: "Undo",
+                run: async () => {
+                  const restart = await fetch(`/v1/projects/${encodeURIComponent(project)}/vm/start`, {
+                    method: "POST",
+                    headers: { "content-type": "application/json" },
+                    body: JSON.stringify({ ...previous, root: rootAtStop }),
+                  });
+                  const body = (await restart.json().catch(() => ({}))) as {
+                    vm?: ProjectVmRecord;
+                    error?: string;
+                  };
+                  if (!restart.ok || !body.vm) throw new Error(body.error || `Restart failed (${restart.status})`);
+                  await load();
+                  return `Restarted on ${body.vm.backend_label}`;
+                },
+              }
+            : undefined,
+        });
+      } else {
+        setError(`Stop failed (${res.status})`);
       }
     } finally {
       setBusy(false);
