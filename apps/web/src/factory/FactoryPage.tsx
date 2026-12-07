@@ -140,18 +140,22 @@ function CanvasPage({ search }: FactoryPageProps) {
         ) : null}
         {canvas ? (
           <>
-            <div className="stage-row" data-row="main">
-              {MAIN_ROW.map((id, index) => {
-                const stage = byId.get(id);
-                if (!stage) return null;
-                return (
-                  <span className="stage-slot" key={id}>
-                    {index > 0 ? <span className="stage-link" aria-hidden="true" /> : null}
-                    <StageButton stage={stage} selected={selected === id} onSelect={setSelected} />
-                  </span>
-                );
-              })}
+            <p className="factory-section-label">Main pipeline</p>
+            <div className="stage-track">
+              <div className="stage-row" data-row="main">
+                {MAIN_ROW.map((id, index) => {
+                  const stage = byId.get(id);
+                  if (!stage) return null;
+                  return (
+                    <span className="stage-slot" key={id}>
+                      {index > 0 ? <span className="stage-link" aria-hidden="true" /> : null}
+                      <StageButton stage={stage} selected={selected === id} onSelect={setSelected} />
+                    </span>
+                  );
+                })}
+              </div>
             </div>
+            <p className="factory-section-label">Human gate &amp; exit</p>
             <div className="stage-row stage-row-side" data-row="side">
               {sideStages.map((stage) => (
                 <StageButton
@@ -162,6 +166,7 @@ function CanvasPage({ search }: FactoryPageProps) {
                 />
               ))}
             </div>
+            <p className="factory-section-label">Transitions</p>
             <ul className="edge-list" data-edges="">
               {canvas.edges.map((edge) => (
                 <li

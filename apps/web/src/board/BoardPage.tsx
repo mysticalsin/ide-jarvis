@@ -109,14 +109,31 @@ function focusLane(lane: string) {
   document.querySelector(`[data-lane="${lane}"]`)?.scrollIntoView({ inline: "center", block: "nearest" });
 }
 
+type BoardViewMode = "board" | "list";
+type TriageFilter = "all" | "needs_you" | "active";
+
+const ACTIVE_LANES = new Set(["ready", "working", "needs_you", "review", "qa", "ready_to_merge"]);
+
 function FleetStrip({
   board,
   agents,
   nowMs,
+  factoryLabel,
+  triage,
+  onTriage,
+  agentFilter,
+  onAgentFilter,
+  viewMode,
 }: {
   board: BoardResponse;
   agents: RegisteredAgent[];
   nowMs: number;
+  factoryLabel: string;
+  triage: TriageFilter;
+  onTriage: (next: TriageFilter) => void;
+  agentFilter: string | null;
+  onAgentFilter: (agentId: string | null) => void;
+  viewMode: BoardViewMode;
 }) {
   const needs = laneCount(board, "needs_you");
   const working = laneCount(board, "working");
@@ -134,36 +151,262 @@ function FleetStrip({
 
   return (
     <div className="fleet" data-fleet="">
-      {active.map(([lane, count, label]) => {
-        const wait = lane === "needs_you" && longest != null ? ` · ${formatMs(longest)}` : "";
-        return (
+      <div className="fleet-counts">
+        {active.map(([lane, count, label]) => {
+          const wait = lane === "needs_you" && longest != null ? ` · ${formatMs(longest)}` : "";
+          const pillClass =
+            lane === "needs_you" && count > 0
+              ? "pill pill-wait"
+              : lane === "ready_to_merge" && count > 0
+                ? "pill pill-pass"
+                : lane === "working" && count > 0
+                  ? "pill pill-accent"
+                  : "pill";
+          return (
+            <button
+              key={lane}
+              type="button"
+              className={pillClass}
+              data-fleet-lane={lane}
+              data-fleet-needs={lane === "needs_you" ? needs : undefined}
+              data-fleet-working={lane === "working" ? working : undefined}
+              data-fleet-longest={lane === "needs_you" ? (longest == null ? "" : formatMs(longest)) : undefined}
+              onClick={() => {
+                if (viewMode === "board") focusLane(lane);
+                else if (lane === "needs_you") onTriage(triage === "needs_you" ? "all" : "needs_you");
+              }}
+            >
+              <span className={`fleet-dot fleet-dot-${lane}`} aria-hidden="true" />
+              {label} {count}
+              {wait}
+            </button>
+          );
+        })}
+      </div>
+      <div className="fleet-triage" role="group" aria-label="Quick filters" data-triage-filters="">
+        {(
+          [
+            ["all", "All"],
+            ["active", "Active"],
+            ["needs_you", "Needs me"],
+          ] as const
+        ).map(([id, label]) => (
           <button
-            key={lane}
+            key={id}
             type="button"
-            className={lane === "needs_you" && count > 0 ? "pill pill-wait" : "pill"}
-            data-fleet-lane={lane}
-            data-fleet-needs={lane === "needs_you" ? needs : undefined}
-            data-fleet-working={lane === "working" ? working : undefined}
-            data-fleet-longest={lane === "needs_you" ? (longest == null ? "" : formatMs(longest)) : undefined}
-            onClick={() => focusLane(lane)}
+            className={triage === id ? "triage-btn triage-btn-on" : "triage-btn"}
+            data-triage={id}
+            aria-pressed={triage === id}
+            onClick={() => onTriage(id)}
           >
-            {label} {count}
-            {wait}
+            {label}
           </button>
-        );
-      })}
+        ))}
+        {agentFilter ? (
+          <button
+            type="button"
+            className="triage-btn triage-btn-on"
+            data-clear-agent-filter=""
+            onClick={() => onAgentFilter(null)}
+            title="Clear agent filter"
+          >
+            @{agentFilter} ×
+          </button>
+        ) : null}
+      </div>
       <p className="roster" data-fleet-agents={roster.map((agent) => agent.id).join(",")}>
         {roster.length === 0 ? "No agents" : null}
         {roster.map((agent) => (
-          <span key={agent.id} data-fleet-agent={agent.id} data-fleet-family={agent.family} data-fleet-state={agent.lane}>
+          <span
+            key={agent.id}
+            className={agentFilter === agent.id ? "roster-chip roster-chip-active" : "roster-chip"}
+            data-fleet-agent={agent.id}
+            data-fleet-family={agent.family}
+            data-fleet-state={agent.lane}
+            role="button"
+            tabIndex={0}
+            title={`Filter by ${agent.id}`}
+            onClick={() => onAgentFilter(agentFilter === agent.id ? null : agent.id)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                onAgentFilter(agentFilter === agent.id ? null : agent.id);
+              }
+            }}
+          >
             {agent.id}
             <span>{agent.family === "—" ? "" : ` ${agent.family}`}</span>
           </span>
         ))}
       </p>
+      <p className="status-pill fleet-factory-pill" data-factory-status={factoryLabel}>
+        {factoryLabel}
+      </p>
     </div>
   );
 }
+
+function BoardListView({
+  board,
+  nowMs,
+  streamed,
+  selected,
+  searchActive,
+  matchSet,
+  triage,
+  agentFilter,
+  onOpen,
+  onStartAgent,
+  onAnswerCard,
+  onMarkReady,
+  onApproveMerge,
+}: {
+  board: BoardResponse;
+  nowMs: number;
+  streamed: Record<string, string>;
+  selected: string | null;
+  searchActive: boolean;
+  matchSet: Set<string>;
+  triage: TriageFilter;
+  agentFilter: string | null;
+  onOpen: (cardId: string) => void;
+  onStartAgent: (cardId: string, agentId: "claude-code" | "codex") => void;
+  onAnswerCard: (cardId: string, action: "approve" | "deny" | "reply", text?: string) => void;
+  onMarkReady: (cardId: string) => void;
+  onApproveMerge: (cardId: string) => void;
+}) {
+  const groups = board.lanes
+    .map((column) => ({
+      lane: column.lane,
+      cards: column.cards.filter((card) => {
+        if (triage === "needs_you" && column.lane !== "needs_you") return false;
+        if (triage === "active" && !ACTIVE_LANES.has(column.lane)) return false;
+        if (agentFilter && card.agent_id !== agentFilter) return false;
+        if (searchActive && !matchSet.has(card.id)) return false;
+        return true;
+      }),
+    }))
+    .filter((group) => group.cards.length > 0);
+
+  if (groups.length === 0) {
+    return (
+      <div className="list-view-empty" data-list-view="empty">
+        <p className="muted">No cards match the current filter.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="list-view" data-list-view="open" role="region" aria-label="Card list">
+      {groups.map((group) => {
+        const longest = group.lane === "needs_you" ? longestWaitMs(group.cards, nowMs) : null;
+        return (
+          <section key={group.lane} className="list-group" data-list-lane={group.lane}>
+            <header className="list-group-head">
+              <span className={`fleet-dot fleet-dot-${group.lane}`} aria-hidden="true" />
+              <h2>{LANE_LABEL[group.lane] ?? group.lane}</h2>
+              <span className="list-group-count">{group.cards.length}</span>
+              {longest != null ? <span className="lane-wait">longest {formatMs(longest)}</span> : null}
+            </header>
+            <div className="list-rows">
+              {group.cards.map((card) => {
+                const tone = cardTone(group.lane, card);
+                const waited = formatMs(inLaneMs(card, nowMs));
+                const family = familyLabel(card.author_family);
+                const message = lastMessage(card, streamed[card.id]);
+                const intel = intelOf(card);
+                return (
+                  <div
+                    key={card.id}
+                    className={selected === card.id ? "list-row list-row-selected" : "list-row"}
+                    data-list-card={card.id}
+                    data-tone={tone}
+                    tabIndex={0}
+                    onClick={() => onOpen(card.id)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        onOpen(card.id);
+                      }
+                    }}
+                  >
+                    <span className="list-row-id mono">{card.id}</span>
+                    <div className="list-row-main">
+                      <span className="list-row-title">{card.title}</span>
+                      {message !== "—" ? <span className="list-row-msg">{message}</span> : null}
+                    </div>
+                    <span className="list-row-meta mono">
+                      {[card.agent_id, family === "—" ? null : family, card.branch].filter(Boolean).join(" · ") || "—"}
+                    </span>
+                    <span className="list-row-intel">
+                      {intel.conflict.level === "risk" ? (
+                        <span className="signal" data-state="risk">
+                          conflict risk
+                        </span>
+                      ) : null}
+                      {intel.review.gates === "failed" ? (
+                        <span className="signal" data-state="failed">
+                          gates failed
+                        </span>
+                      ) : intel.review.gates === "recorded" ? (
+                        <span className="signal" data-state="recorded">
+                          gates ok
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="wait-badge">{waited}</span>
+                    <div className="list-row-actions" onClick={(event) => event.stopPropagation()}>
+                      {group.lane === "needs_you" ? (
+                        <>
+                          <button
+                            type="button"
+                            className="btn-pass"
+                            onClick={() => onAnswerCard(card.id, "approve")}
+                          >
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-fail"
+                            onClick={() => onAnswerCard(card.id, "deny")}
+                          >
+                            Deny
+                          </button>
+                        </>
+                      ) : group.lane === "ready" ? (
+                        <>
+                          <button
+                            type="button"
+                            className="btn-accent"
+                            onClick={() => onStartAgent(card.id, "claude-code")}
+                          >
+                            Start Claude
+                          </button>
+                          <button type="button" onClick={() => onStartAgent(card.id, "codex")}>
+                            Codex
+                          </button>
+                        </>
+                      ) : group.lane === "specced" ? (
+                        <button type="button" onClick={() => onMarkReady(card.id)}>
+                          Mark ready
+                        </button>
+                      ) : group.lane === "ready_to_merge" && card.ci_passed === true ? (
+                        <button type="button" className="btn-pass" onClick={() => onApproveMerge(card.id)}>
+                          Approve merge
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
 
 function BoardCard({
   card,
@@ -231,7 +474,7 @@ function BoardCard({
       aria-label={card.title}
       onClickCapture={(event) => {
         const target = event.target;
-        if (target instanceof HTMLElement && target.closest("a, button, input, select, textarea, form, [data-drag-handle]")) {
+        if (target instanceof HTMLElement && target.closest("a, button, select, [data-drag-handle]")) {
           return;
         }
         onOpen(card.id);
@@ -341,8 +584,8 @@ function BoardCard({
           })}
         </ul>
       ) : null}
-      {children}
       <SignalRow cardId={card.id} intel={intelOf(card)} />
+      {children}
     </article>
   );
 }
@@ -404,6 +647,9 @@ export function BoardPage({ search }: BoardPageProps) {
   const [inspectorKey, setInspectorKey] = useState(0);
   const [answerError, setAnswerError] = useState<{ id: string; message: string } | null>(null);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [viewMode, setViewMode] = useState<BoardViewMode>("board");
+  const [triage, setTriage] = useState<TriageFilter>("all");
+  const [agentFilter, setAgentFilter] = useState<string | null>(null);
 
   const requestId = useRef(0);
   const dragRef = useRef<DragPayload | null>(null);
@@ -459,6 +705,34 @@ export function BoardPage({ search }: BoardPageProps) {
     window.addEventListener("popstate", sync);
     return () => window.removeEventListener("popstate", sync);
   }, []);
+
+  useEffect(() => {
+    const onSelectFromRail = (event: Event) => {
+      const detail = (event as CustomEvent<{ cardId?: string }>).detail;
+      if (detail?.cardId) writeCard(detail.cardId);
+    };
+    window.addEventListener("jarvis-select-card", onSelectFromRail);
+    return () => window.removeEventListener("jarvis-select-card", onSelectFromRail);
+  }, [writeCard]);
+
+  useEffect(() => {
+    if (!board) return;
+    const threads = board.lanes.flatMap((column) =>
+      column.cards.map((card) => ({
+        id: card.id,
+        title: card.title,
+        lane: column.lane,
+        agent: card.agent_id,
+        needsInput: Boolean(card.needs_input) || column.lane === "needs_you",
+        blocked: Boolean(card.blocked),
+      })),
+    );
+    window.dispatchEvent(
+      new CustomEvent("jarvis-board-threads", {
+        detail: { project, selected, threads },
+      }),
+    );
+  }, [board, project, selected]);
 
   useEffect(() => {
     if (!selected) return;
@@ -850,16 +1124,48 @@ export function BoardPage({ search }: BoardPageProps) {
   const offline = link.state.phase === "offline" || link.state.phase === "reconnecting";
   const permalink = selected ? cardShareHref({ search, cardId: selected, hashMode }) : "";
 
+  const filterActive = triage !== "all" || agentFilter != null;
+  const cardMatchesFilter = (lane: string, card: Card): boolean => {
+    if (triage === "needs_you" && lane !== "needs_you") return false;
+    if (triage === "active" && !ACTIVE_LANES.has(lane)) return false;
+    if (agentFilter && card.agent_id !== agentFilter) return false;
+    return true;
+  };
+  const markReady = useCallback(
+    (cardId: string) => {
+      void sendCommand({ action: "ready", card_id: cardId });
+    },
+    [sendCommand],
+  );
+
   return (
     <StickyNotesProvider project={project}>
     <main className="board-page" data-board="" data-board-keys="" data-link-phase={link.state.phase}>
       <header className="topbar" data-topbar="">
-        <h1>Board</h1>
-        <PresenceMark />
-        <p className="status-pill" data-factory-status={factoryLabel}>
-          {factoryLabel}
-        </p>
-        <LessonHook project={project} />
+        <div className="topbar-left">
+          <h1>Board</h1>
+          <PresenceMark />
+          <div className="view-switch" role="group" aria-label="View mode" data-view-toggle="">
+            <button
+              type="button"
+              className={viewMode === "board" ? "view-switch-btn view-switch-on" : "view-switch-btn"}
+              data-view-mode="board"
+              aria-pressed={viewMode === "board"}
+              onClick={() => setViewMode("board")}
+            >
+              Board
+            </button>
+            <button
+              type="button"
+              className={viewMode === "list" ? "view-switch-btn view-switch-on" : "view-switch-btn"}
+              data-view-mode="list"
+              aria-pressed={viewMode === "list"}
+              onClick={() => setViewMode("list")}
+            >
+              List
+            </button>
+          </div>
+        </div>
         <GlobalSearch
           project={project}
           onSelect={writeCard}
@@ -877,9 +1183,9 @@ export function BoardPage({ search }: BoardPageProps) {
           >
             + New idea
           </button>
-          <StickyNotesToggle />
           <button
             type="button"
+            className={queued.length > 0 ? "btn-queue-active" : undefined}
             data-review-queue-toggle=""
             data-review-queue-count={queued.length}
             aria-expanded={queueOpen}
@@ -887,6 +1193,8 @@ export function BoardPage({ search }: BoardPageProps) {
           >
             Review queue {queued.length}
           </button>
+          <StickyNotesToggle />
+          <LessonHook project={project} />
           <button
             type="button"
             data-audit-toggle=""
@@ -928,7 +1236,12 @@ export function BoardPage({ search }: BoardPageProps) {
       </p>
       {helpOpen ? (
         <div className="shortcut-help" role="dialog" aria-label="Board shortcuts" data-shortcut-help="" tabIndex={-1}>
-          <h2>Board shortcuts</h2>
+          <div className="shortcut-help-head">
+            <h2>Board shortcuts</h2>
+            <button type="button" onClick={() => setHelpOpen(false)}>
+              Close
+            </button>
+          </div>
           <ul>
             {BOARD_SHORTCUTS.map((row) => (
               <li key={row.keys}>
@@ -964,11 +1277,13 @@ export function BoardPage({ search }: BoardPageProps) {
             New idea
             <input
               data-idea-title=""
+              placeholder="Describe a task or feature to build… (Enter to capture, Esc to close)"
               value={ideaTitle}
               onChange={(event) => setIdeaTitle(event.target.value)}
             />
           </label>
           <button type="submit" className="btn-accent">Capture idea</button>
+          <span className="idea-form-hint" aria-hidden="true">Esc to close</span>
         </form>
       ) : null}
       {error && board && link.state.phase === "online" ? <p className="status banner">{error}</p> : null}
@@ -989,21 +1304,69 @@ export function BoardPage({ search }: BoardPageProps) {
         <div className="board-canvas" data-board-canvas="" aria-busy={!board && !error}>
           {board ? (
             <>
-            <FleetStrip board={board} agents={agents} nowMs={nowMs} />
+            <FleetStrip
+              board={board}
+              agents={agents}
+              nowMs={nowMs}
+              factoryLabel={factoryLabel}
+              triage={triage}
+              onTriage={setTriage}
+              agentFilter={agentFilter}
+              onAgentFilter={setAgentFilter}
+              viewMode={viewMode}
+            />
             {queueOpen ? (
               <ReviewQueue board={board} agents={agents} nowMs={nowMs} onRequest={requestReview} />
             ) : null}
-            <MergePanel cards={cards} />
-            <FactoryMergePanel
-              status={board.factory_status ?? "factory not connected"}
-              tickets={board.factory_tickets ?? []}
-              cards={cards}
-            />
             {board.lanes.every((column) => column.cards.length === 0) ? (
-              <p className="empty-banner" data-empty="board">
-                No cards yet. Press N to capture an idea.
-              </p>
+              <div className="board-onboarding">
+                <p className="empty-banner" data-empty="board">
+                  No cards yet. Press N to capture an idea.
+                </p>
+                <div className="onboarding-actions">
+                  <button type="button" className="btn-accent" onClick={() => setIdeaOpen(true)}>
+                    + Capture first idea
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => window.dispatchEvent(new CustomEvent("jarvis-open-palette"))}
+                  >
+                    Open Command Palette
+                  </button>
+                </div>
+                <ol className="onboarding-steps">
+                  <li>
+                    <strong>1. Capture</strong>
+                    <span>Press N to add a task card to Ideas.</span>
+                  </li>
+                  <li>
+                    <strong>2. Spec &amp; Ready</strong>
+                    <span>Attach a spec path, approve, and mark Ready.</span>
+                  </li>
+                  <li>
+                    <strong>3. Run Fleet</strong>
+                    <span>Launch Claude Code or Codex in an isolated worktree.</span>
+                  </li>
+                </ol>
+              </div>
             ) : null}
+            {viewMode === "list" ? (
+              <BoardListView
+                board={board}
+                nowMs={nowMs}
+                streamed={streamed}
+                selected={selected}
+                searchActive={searchActive}
+                matchSet={matchSet}
+                triage={triage}
+                agentFilter={agentFilter}
+                onOpen={writeCard}
+                onStartAgent={(cardId, agentId) => void startAgent(cardId, agentId)}
+                onAnswerCard={(cardId, action, text) => void answerCard(cardId, action, text)}
+                onMarkReady={markReady}
+                onApproveMerge={(cardId) => void approveMerge(cardId)}
+              />
+            ) : (
             <div className="lanes" role="region" aria-label="Board lanes" aria-describedby="board-keys-hint">
               <p id="board-keys-hint" className="sr-only">
                 Arrow keys move between cards. Enter opens a card. Escape closes it. Question mark lists shortcuts.
@@ -1071,7 +1434,16 @@ export function BoardPage({ search }: BoardPageProps) {
                   </p>
                 ) : null}
                 <div className="lane-cards">
-                {column.cards.map((card) => (
+                {column.cards.map((card) => {
+                  const dimmedByFilter = filterActive && !cardMatchesFilter(column.lane, card);
+                  const cardMatch: "yes" | "no" | undefined = searchActive
+                    ? matchSet.has(card.id)
+                      ? "yes"
+                      : "no"
+                    : dimmedByFilter
+                      ? "no"
+                      : undefined;
+                  return (
                     <BoardCard
                       key={card.id}
                       card={card}
@@ -1079,7 +1451,7 @@ export function BoardPage({ search }: BoardPageProps) {
                       nowMs={nowMs}
                       streamed={streamed[card.id]}
                       selected={selected === card.id}
-                      searchMatch={searchActive ? (matchSet.has(card.id) ? "yes" : "no") : undefined}
+                      searchMatch={cardMatch}
                       dragging={dragging?.cardId === card.id}
                       proposed={proposal?.cardId === card.id ? proposal.lane : null}
                       tabIndex={isTabStop(columns, kbFocus, column.lane, card.id) ? 0 : -1}
@@ -1134,59 +1506,66 @@ export function BoardPage({ search }: BoardPageProps) {
                           <ReviewButton card={card} agents={agents} onRequest={requestReview} />
                         ) : null}
                         {column.lane === "ideas" ? (
-                          <>
-                            <button
-                              type="button"
-                              data-drop={card.id}
-                              onClick={() => void sendCommand({ action: "drop", card_id: card.id, reason: "dropped" })}
-                            >
-                              Drop
-                            </button>
-                            <input data-spec-ref={card.id} placeholder="openspec/changes/…" />
+                          <div className="idea-spec-grid">
+                            <div className="idea-spec-row">
+                              <input data-spec-ref={card.id} placeholder="openspec/changes/…" />
+                              <select data-spec-size={card.id} defaultValue="M" aria-label="Task size">
+                                <option>S</option>
+                                <option>M</option>
+                                <option>L</option>
+                              </select>
+                            </div>
                             <input
                               data-touched-paths={card.id}
-                              placeholder="src/a.rs, src/b.rs"
+                              placeholder="Touched paths (src/a.rs, src/b.rs)"
                               aria-label="Touched paths"
                             />
-                            <select data-spec-size={card.id} defaultValue="M">
-                              <option>S</option>
-                              <option>M</option>
-                              <option>L</option>
-                            </select>
-                            <button
-                              type="button"
-                              data-approve-spec={card.id}
-                              onClick={() => {
-                                const spec = document.querySelector<HTMLInputElement>(
-                                  `[data-spec-ref="${card.id}"]`,
-                                )?.value;
-                                const size = document.querySelector<HTMLSelectElement>(
-                                  `[data-spec-size="${card.id}"]`,
-                                )?.value;
-                                const touched = document.querySelector<HTMLInputElement>(
-                                  `[data-touched-paths="${card.id}"]`,
-                                )?.value;
-                                const touched_paths = (touched ?? "")
-                                  .split(/[\s,]+/)
-                                  .map((path) => path.trim())
-                                  .filter((path) => path.length > 0);
-                                void sendCommand({
-                                  action: "spec",
-                                  card_id: card.id,
-                                  spec_ref: spec,
-                                  size,
-                                  repo_path: repo,
-                                  touched_paths,
-                                });
-                              }}
-                            >
-                              Approve spec
-                            </button>
-                          </>
+                            <div className="idea-spec-buttons">
+                              <button
+                                type="button"
+                                className="btn-accent"
+                                data-approve-spec={card.id}
+                                onClick={() => {
+                                  const spec = document.querySelector<HTMLInputElement>(
+                                    `[data-spec-ref="${card.id}"]`,
+                                  )?.value;
+                                  const size = document.querySelector<HTMLSelectElement>(
+                                    `[data-spec-size="${card.id}"]`,
+                                  )?.value;
+                                  const touched = document.querySelector<HTMLInputElement>(
+                                    `[data-touched-paths="${card.id}"]`,
+                                  )?.value;
+                                  const touched_paths = (touched ?? "")
+                                    .split(/[\s,]+/)
+                                    .map((path) => path.trim())
+                                    .filter((path) => path.length > 0);
+                                  void sendCommand({
+                                    action: "spec",
+                                    card_id: card.id,
+                                    spec_ref: spec,
+                                    size,
+                                    repo_path: repo,
+                                    touched_paths,
+                                  });
+                                }}
+                              >
+                                Approve spec
+                              </button>
+                              <button
+                                type="button"
+                                className="btn-ghost-danger"
+                                data-drop={card.id}
+                                onClick={() => void sendCommand({ action: "drop", card_id: card.id, reason: "dropped" })}
+                              >
+                                Drop
+                              </button>
+                            </div>
+                          </div>
                         ) : null}
                         {column.lane === "specced" ? (
                           <button
                             type="button"
+                            className="btn-accent"
                             data-mark-ready={card.id}
                             onClick={() => void sendCommand({ action: "ready", card_id: card.id })}
                           >
@@ -1322,12 +1701,14 @@ export function BoardPage({ search }: BoardPageProps) {
                         ) : null}
                       </div>
                     </BoardCard>
-                ))}
+                  );
+                })}
                 </div>
               </section>
               );
             })}
           </div>
+            )}
           {auditOpen ? (
             <aside className="panel audit" data-audit="open" data-panel="audit">
               <h2>Audit</h2>
@@ -1344,6 +1725,14 @@ export function BoardPage({ search }: BoardPageProps) {
               ))}
             </aside>
           ) : null}
+          <div className="intel-dock" data-intel-dock="">
+            <MergePanel cards={cards} />
+            <FactoryMergePanel
+              status={board.factory_status ?? "factory not connected"}
+              tickets={board.factory_tickets ?? []}
+              cards={cards}
+            />
+          </div>
           <section className="panel projection" data-panel="projection">
             <h2>Event projection</h2>
             <pre className="board-lines" data-board-lines="">
@@ -1352,19 +1741,30 @@ export function BoardPage({ search }: BoardPageProps) {
           </section>
             </>
           ) : error ? (
-            <p className="empty-banner" data-empty="board">
-              The board did not load. {error}
-            </p>
+            <div className="board-state-wrap">
+              <p className="status-pill" data-factory-status={factoryLabel}>
+                {factoryLabel}
+              </p>
+              <p className="empty-banner" data-empty="board">
+                The board did not load. {error}
+              </p>
+            </div>
           ) : (
-            <p className="muted loading" data-loading="board" role="status">
-              Loading board…
-            </p>
+            <div className="board-state-wrap">
+              <p className="status-pill" data-factory-status={factoryLabel}>
+                {factoryLabel}
+              </p>
+              <p className="muted loading" data-loading="board" role="status">
+                Loading board…
+              </p>
+            </div>
           )}
           <StickyNotesLayer />
         </div>
         {selected && selectedCard ? (
           <Inspector
             cardId={selected}
+            card={selectedCard}
             project={project}
             streamBase={streamBase}
             focusToken={inspectorKey}
@@ -1372,6 +1772,11 @@ export function BoardPage({ search }: BoardPageProps) {
               writeCard(null);
               returnFocus();
             }}
+            onSelectCard={writeCard}
+            onStartAgent={(cardId, agentId) => void startAgent(cardId, agentId)}
+            onAnswerCard={(cardId, action, text) => void answerCard(cardId, action, text)}
+            onMarkReady={markReady}
+            onApproveMerge={(cardId) => void approveMerge(cardId)}
             intel={intelOf(selectedCard)}
             permalink={permalink}
           />

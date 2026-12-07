@@ -188,7 +188,18 @@ export function ControlRoom({ search }: { search: string }) {
           ))}
         </nav>
         <section className="terminal-wall" data-terminal-wall>
-          {terminals.length === 0 ? <p data-empty="wall">no terminals</p> : null}
+          {terminals.length === 0 ? (
+            <div className="terminal-wall-empty">
+              <p className="empty-title">Terminal wall is quiet</p>
+              <p data-empty="wall">no terminals</p>
+              <p className="empty-hint">
+                Start Claude Code or Codex from any Ready card on the Board to attach live PTY sessions here.
+              </p>
+              <a className="terminal-wall-cta" href="/board">
+                Open Board →
+              </a>
+            </div>
+          ) : null}
           {terminals.map((session) => (
             <article
               key={session.id}
@@ -203,6 +214,16 @@ export function ControlRoom({ search }: { search: string }) {
             >
               <header>
                 <button type="button" data-inspect={session.id} onClick={() => setSelected(session.id)}>
+                  <span
+                    className={
+                      session.needs_input
+                        ? "thread-dot thread-dot-wait"
+                        : session.running
+                          ? "thread-dot thread-dot-pass"
+                          : "thread-dot thread-dot-muted"
+                    }
+                    aria-hidden="true"
+                  />
                   <span>{session.project_id || "no project"}</span>
                   <span>{session.card_id || "no card"}</span>
                   <span>{session.agent_id || "shell"}</span>

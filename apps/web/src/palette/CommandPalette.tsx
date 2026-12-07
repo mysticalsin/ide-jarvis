@@ -294,7 +294,12 @@ export function CommandPalette({ project, search }: { project: string; search: s
                 {result.text}
               </p>
             ) : null}
-            <p className="palette-note">MOCK means this build does not run that command.</p>
+            <div className="palette-footer">
+              <p className="palette-note">MOCK means this build does not run that command.</p>
+              <span className="palette-keys" aria-hidden="true">
+                ↑↓ navigate · ↵ run · esc close
+              </span>
+            </div>
           </div>
         </div>
       ) : null}

@@ -118,6 +118,12 @@ export function CodeMirrorPane({ lineCount }: Props) {
       <header className="topbar" data-topbar="">
         <h1>CodeMirror 6</h1>
         <PresenceMark />
+        <a className="pill" href="/board">
+          Board
+        </a>
+        <a className="pill" href="/benchmark">
+          Benchmarks
+        </a>
         <p className="status" data-loading={status === "Opening the file…" ? "editor" : undefined}>
           {status}
         </p>

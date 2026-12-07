@@ -107,13 +107,27 @@ export function GlobalSearch({ project, onSelect, onMatches }: GlobalSearchProps
   return (
     <div className="global-search" data-global-search="" data-search-scope={allProjects ? "all" : "project"}>
       <label className="global-search-label">
+        <svg
+          className="global-search-icon"
+          viewBox="0 0 16 16"
+          width="12"
+          height="12"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          aria-hidden="true"
+        >
+          <circle cx="7" cy="7" r="4.5" />
+          <path d="m10.5 10.5 3 3" />
+        </svg>
         <span className="sr-only">Search board and events</span>
         <input
           ref={inputRef}
           type="search"
           data-global-search-input=""
           value={query}
-          placeholder="Title, lane, card, event"
+          placeholder="Search cards, lanes, events…"
           aria-label="Search board and events"
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
@@ -123,17 +137,17 @@ export function GlobalSearch({ project, onSelect, onMatches }: GlobalSearchProps
             }
           }}
         />
+        <span className="global-search-hint" aria-hidden="true">/</span>
       </label>
-      <label className="global-search-all">
+      <label className={allProjects ? "global-search-all global-search-all-on" : "global-search-all"} title="Search across all projects">
         <input
           type="checkbox"
           data-search-all-projects=""
           checked={allProjects}
           onChange={(event) => setAllProjects(event.target.checked)}
         />
-        All projects
+        <span>All</span>
       </label>
-      <p className="muted global-search-hint">/</p>
       {error ? (
         <p className="search-hits banner banner-fail" data-search-error="">
           {error}
@@ -169,7 +183,7 @@ export function GlobalSearch({ project, onSelect, onMatches }: GlobalSearchProps
               }}
             >
               <span className="search-source">{hit.source === "board" ? "Board" : "Event"}</span>
-              <span>{hit.title || hit.card_id}</span>
+              <span className="search-hit-title">{hit.title || hit.card_id}</span>
               {hit.lane ? <span className="muted">{hit.lane}</span> : null}
               {hit.project_id !== project ? <span className="muted">{hit.project_id}</span> : null}
               <span className="search-snippet">{hit.snippet}</span>

@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
+import { familyLabel, LANE_LABEL } from "./format";
 import { HunkReview } from "./HunkReview";
 import { SignalRow } from "./MergeIntel";
-import type { MergeIntel } from "./types";
+import type { Card, MergeIntel } from "./types";
 import { attachTerminalTheme, readTerminalTheme } from "../theme/terminalTheme";
 
 interface InspectorEvent {
   id: string;
   ts_ms: number;
   seq: number;
-  kind: { type: string };
+  kind: Record<string, unknown> & { type: string };
 }
 
 interface InspectorBody {
@@ -24,20 +25,65 @@ type Tab = "terminal" | "diff" | "timeline";
 
 const TABS = ["terminal", "diff", "timeline"] as const;
 
+function laneTone(lane: string, card?: Card): "wait" | "fail" | "pass" | "accent" | "muted" {
+  if (card?.blocked) return "fail";
+  if (lane === "needs_you" || lane === "qa") return "wait";
+  if (lane === "working" || lane === "review") return "accent";
+  if (lane === "ready_to_merge" || lane === "merged" || lane === "shipped" || lane === "learned") return "pass";
+  if (lane === "dropped") return "fail";
+  return "muted";
+}
+
+function eventDetail(kind: Record<string, unknown>): string {
+  const parts: string[] = [];
+  if (typeof kind.title === "string" && kind.title) parts.push(kind.title);
+  if (typeof kind.spec_ref === "string" && kind.spec_ref) parts.push(kind.spec_ref);
+  if (typeof kind.branch === "string" && kind.branch) parts.push(kind.branch);
+  if (typeof kind.reason === "string" && kind.reason) parts.push(kind.reason);
+  if (typeof kind.gate === "string" && kind.gate) {
+    const passed = kind.passed === true ? "passed" : kind.passed === false ? "failed" : "";
+    parts.push(`${kind.gate}${passed ? ` (${passed})` : ""}`);
+  }
+  if (typeof kind.by === "string" && kind.by) parts.push(`by ${kind.by}`);
+  return parts.join(" · ");
+}
+
+function formatEventTime(tsMs: number): string {
+  if (!Number.isFinite(tsMs) || tsMs <= 0) return String(tsMs);
+  if (tsMs < 1_000_000_000_000) return `t=${tsMs}`;
+  try {
+    return new Date(tsMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  } catch {
+    return String(tsMs);
+  }
+}
+
 export function Inspector({
   cardId,
+  card,
   project,
   streamBase,
   focusToken,
   onClose,
+  onSelectCard,
+  onStartAgent,
+  onAnswerCard,
+  onMarkReady,
+  onApproveMerge,
   intel,
   permalink,
 }: {
   cardId: string;
+  card?: Card;
   project: string;
   streamBase: string | null;
   focusToken: number;
   onClose: () => void;
+  onSelectCard?: (cardId: string) => void;
+  onStartAgent?: (cardId: string, agentId: "claude-code" | "codex") => void;
+  onAnswerCard?: (cardId: string, action: "approve" | "deny" | "reply", text?: string) => void;
+  onMarkReady?: (cardId: string) => void;
+  onApproveMerge?: (cardId: string) => void;
   intel?: MergeIntel;
   permalink?: string;
 }) {
@@ -46,11 +92,18 @@ export function Inspector({
   const [diff, setDiff] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [copied, setCopied] = useState(false);
+  const [replyText, setReplyText] = useState("");
   const closeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (focusToken > 0) closeRef.current?.focus();
   }, [focusToken]);
+
+  useEffect(() => {
+    setCopied(false);
+    setReplyText("");
+  }, [cardId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -88,21 +141,157 @@ export function Inspector({
   }, [cardId, project]);
 
   const workspace = body?.workspace ?? null;
+  const lane = card?.lane ?? "";
+  const laneName = lane ? (LANE_LABEL[lane] ?? lane) : "";
+  const tone = lane ? laneTone(lane, card) : "muted";
+  const family = card ? familyLabel(card.author_family) : "—";
+  const overlaps = intel?.conflict.overlaps ?? [];
+  const shortLinkLabel = `/board/cards/${cardId}`;
 
   return (
     <aside className="inspector" data-inspector={cardId} data-panel="inspector">
       <header className="panel-header">
-        <h2>{cardId}</h2>
+        <div className="panel-header-title">
+          <h2 title={card?.title || cardId}>{card?.title || cardId}</h2>
+          <div className="panel-header-sub">
+            <span className="mono">{cardId}</span>
+            {laneName ? (
+              <span className={`lane-pill lane-pill-${tone}`} data-inspector-lane={lane}>
+                {laneName}
+              </span>
+            ) : null}
+          </div>
+        </div>
         <button ref={closeRef} type="button" data-inspector-close="" onClick={onClose}>
           Close
         </button>
       </header>
-      {permalink ? (
-        <a className="card-permalink" data-card-permalink="" href={permalink}>
-          {permalink}
-        </a>
-      ) : null}
-      {intel ? <SignalRow cardId={cardId} intel={intel} scope="panel" /> : null}
+
+      <div className="inspector-context">
+        {permalink ? (
+          <div className="inspector-link-row">
+            <a className="card-permalink" data-card-permalink="" href={permalink} title={permalink}>
+              {shortLinkLabel}
+            </a>
+            <button
+              type="button"
+              className="btn-ghost-xs"
+              onClick={() => {
+                const full = new URL(permalink, window.location.origin).toString();
+                void navigator.clipboard?.writeText(full).then(() => {
+                  setCopied(true);
+                  window.setTimeout(() => setCopied(false), 1600);
+                });
+              }}
+            >
+              {copied ? "Copied" : "Copy link"}
+            </button>
+          </div>
+        ) : null}
+
+        {card ? (
+          <div className="inspector-objects" data-linked-objects="">
+            {card.agent_id ? (
+              <span className="obj-chip">
+                <span className="obj-k">Agent</span>
+                <span className="obj-v">
+                  {card.agent_id}
+                  {family !== "—" ? ` · ${family}` : ""}
+                </span>
+              </span>
+            ) : null}
+            {card.branch ? (
+              <span className="obj-chip">
+                <span className="obj-k">Branch</span>
+                <span className="obj-v mono">{card.branch}</span>
+              </span>
+            ) : null}
+            {card.pr ? (
+              <span className="obj-chip">
+                <span className="obj-k">PR</span>
+                <span className="obj-v mono">{card.pr}</span>
+              </span>
+            ) : null}
+            {overlaps.map((overlap) => (
+              <button
+                key={overlap.card_id}
+                type="button"
+                className="obj-chip obj-backlink"
+                data-backlink={overlap.card_id}
+                title={`Overlaps on ${overlap.paths.join(", ")}`}
+                onClick={() => onSelectCard?.(overlap.card_id)}
+              >
+                <span className="obj-k">Overlap</span>
+                <span className="obj-v">↔ {overlap.card_id}</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
+
+        {card && lane === "needs_you" && onAnswerCard ? (
+          <div className="inspector-action-card inspector-action-wait">
+            <span className="ask-label">Waiting on you</span>
+            <p className="inspector-ask-text">{card.needs_input || "Agent requested input"}</p>
+            <div className="needs-answer-buttons">
+              <button type="button" className="btn-pass" onClick={() => onAnswerCard(card.id, "approve")}>
+                Approve
+              </button>
+              <button type="button" className="btn-fail" onClick={() => onAnswerCard(card.id, "deny")}>
+                Deny
+              </button>
+            </div>
+            <form
+              className="needs-reply-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const trimmed = replyText.trim();
+                if (!trimmed) return;
+                onAnswerCard(card.id, "reply", trimmed);
+                setReplyText("");
+              }}
+            >
+              <input
+                type="text"
+                value={replyText}
+                placeholder="Send reply to live agent…"
+                aria-label="Reply from inspector"
+                onChange={(event) => setReplyText(event.target.value)}
+              />
+              <button type="submit">Reply</button>
+            </form>
+          </div>
+        ) : null}
+
+        {card && lane === "ready" && onStartAgent ? (
+          <div className="inspector-quick-bar">
+            <button type="button" className="btn-accent" onClick={() => onStartAgent(card.id, "claude-code")}>
+              Start Claude Code
+            </button>
+            <button type="button" onClick={() => onStartAgent(card.id, "codex")}>
+              Start Codex
+            </button>
+          </div>
+        ) : null}
+
+        {card && lane === "specced" && onMarkReady ? (
+          <div className="inspector-quick-bar">
+            <button type="button" className="btn-accent" onClick={() => onMarkReady(card.id)}>
+              Mark ready
+            </button>
+          </div>
+        ) : null}
+
+        {card && lane === "ready_to_merge" && card.ci_passed === true && onApproveMerge ? (
+          <div className="inspector-quick-bar">
+            <button type="button" className="btn-pass" onClick={() => onApproveMerge(card.id)}>
+              Approve merge
+            </button>
+          </div>
+        ) : null}
+
+        {intel ? <SignalRow cardId={cardId} intel={intel} scope="panel" /> : null}
+      </div>
+
       <div
         className="tabs"
         role="tablist"
@@ -132,7 +321,11 @@ export function Inspector({
             tabIndex={tab === name ? 0 : -1}
             onClick={() => setTab(name)}
           >
-            {name === "terminal" ? "Terminal" : name === "diff" ? "Diff" : "Timeline"}
+            {name === "terminal"
+              ? "Terminal"
+              : name === "diff"
+                ? "Diff"
+                : `Timeline${body ? ` (${body.events.length})` : ""}`}
           </button>
         ))}
       </div>
@@ -153,7 +346,18 @@ export function Inspector({
             workspace && body.terminal_id ? (
               <LiveTerminal terminalId={body.terminal_id} streamBase={streamBase} onError={setError} />
             ) : (
-              <EmptyState kicker="No session" kind="terminal" detail="no workspace yet" />
+              <EmptyState
+                kicker="No live terminal"
+                kind="terminal"
+                detail="no workspace yet"
+                hint={
+                  lane === "ideas"
+                    ? "Approve a spec on this card, then mark ready to start an agent workspace."
+                    : lane === "ready"
+                      ? "Start Claude Code or Codex to launch an isolated worktree and PTY."
+                      : "A workspace PTY attaches automatically when an agent starts."
+                }
+              />
             )
           ) : tab === "diff" ? (
             workspace ? (
@@ -162,17 +366,39 @@ export function Inspector({
                 <pre data-diff="">{diff}</pre>
               </>
             ) : (
-              <EmptyState kicker="No diff" kind="diff" detail="no workspace yet" />
+              <EmptyState
+                kicker="No diff yet"
+                kind="diff"
+                detail="no workspace yet"
+                hint="Workspace file diffs and hunk review controls appear once an agent edits files."
+              />
             )
           ) : (body.events.length ?? 0) === 0 ? (
-            <EmptyState kicker="No events" kind="timeline" detail="no events yet" />
+            <EmptyState
+              kicker="No events"
+              kind="timeline"
+              detail="no events yet"
+              hint="Every state change on this card is recorded here in append-only order."
+            />
           ) : (
-            <ol data-timeline="">
-              {(body.events ?? []).map((event) => (
-                <li key={event.id}>
-                  <span className="timeline-time">{event.ts_ms}</span> {event.kind.type}
-                </li>
-              ))}
+            <ol className="inspector-timeline" data-timeline="">
+              {(body.events ?? []).map((event) => {
+                const detail = eventDetail(event.kind);
+                return (
+                  <li key={event.id} className="timeline-item">
+                    <span className="timeline-seq">#{event.seq}</span>
+                    <div className="timeline-content">
+                      <div className="timeline-top">
+                        <span className="timeline-kind">{event.kind.type}</span>
+                        <span className="timeline-time" title={String(event.ts_ms)}>
+                          {formatEventTime(event.ts_ms)}
+                        </span>
+                      </div>
+                      {detail ? <span className="timeline-detail">{detail}</span> : null}
+                    </div>
+                  </li>
+                );
+              })}
             </ol>
           )
         ) : null}
@@ -181,11 +407,22 @@ export function Inspector({
   );
 }
 
-function EmptyState({ kicker, kind, detail }: { kicker: string; kind: string; detail: string }) {
+function EmptyState({
+  kicker,
+  kind,
+  detail,
+  hint,
+}: {
+  kicker: string;
+  kind: string;
+  detail: string;
+  hint?: string;
+}) {
   return (
     <div className="empty-state">
       <p className="empty-title">{kicker}</p>
       <p data-empty={kind}>{detail}</p>
+      {hint ? <p className="empty-hint">{hint}</p> : null}
     </div>
   );
 }

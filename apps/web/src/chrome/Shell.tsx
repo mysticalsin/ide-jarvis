@@ -1,7 +1,21 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ConnectedOfflineBanner } from "../link/OfflineBanner";
 import { formatShortcut } from "../palette/catalog";
 import { ThemeSwitch } from "../theme/ThemeSwitch";
+
+export interface RailThread {
+  id: string;
+  title: string;
+  lane: string;
+  agent: string | null;
+  needsInput: boolean;
+  blocked: boolean;
+}
+
+interface ProjectEntry {
+  id: string;
+  name: string;
+}
 
 interface NavItem {
   id: string;
@@ -68,6 +82,48 @@ const PROJECT_ROUTES = new Set([
   "settings",
   "crash-bundle",
 ]);
+
+const THREAD_PRIORITY: Record<string, number> = {
+  needs_you: 0,
+  working: 1,
+  review: 2,
+  qa: 3,
+  ready_to_merge: 4,
+  ready: 5,
+  specced: 6,
+  ideas: 7,
+};
+
+function threadsStorageKey(project: string): string {
+  return `jarvis.rail.threads.${project}`;
+}
+
+function readCachedThreads(project: string): RailThread[] {
+  try {
+    const raw = window.sessionStorage.getItem(threadsStorageKey(project));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as RailThread[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeCachedThreads(project: string, threads: RailThread[]) {
+  try {
+    window.sessionStorage.setItem(threadsStorageKey(project), JSON.stringify(threads));
+  } catch {
+    // Session storage can be unavailable in private browsing contexts.
+  }
+}
+
+function threadDotTone(thread: RailThread): "wait" | "fail" | "accent" | "pass" | "muted" {
+  if (thread.blocked) return "fail";
+  if (thread.needsInput || thread.lane === "needs_you" || thread.lane === "qa") return "wait";
+  if (thread.lane === "working" || thread.lane === "review") return "accent";
+  if (thread.lane === "ready_to_merge" || thread.lane === "merged" || thread.lane === "shipped") return "pass";
+  return "muted";
+}
 
 function modeHref(item: NavItem, project: string): string {
   if (PROJECT_ROUTES.has(item.id)) {
@@ -210,6 +266,184 @@ function ModeList({
   );
 }
 
+function ProjectSwitcher({ project, active }: { project: string; active: string }) {
+  const [open, setOpen] = useState(false);
+  const [projects, setProjects] = useState<ProjectEntry[]>([{ id: project, name: project }]);
+  const [creating, setCreating] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [createError, setCreateError] = useState<string | null>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    void fetch("/v1/projects", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const body = (await response.json()) as { projects?: ProjectEntry[] };
+        if (cancelled) return;
+        const list = body.projects ?? [];
+        const hasCurrent = list.some((entry) => entry.id === project);
+        setProjects(hasCurrent ? list : [{ id: project, name: project }, ...list]);
+      })
+      .catch(() => {
+        if (!cancelled) setProjects([{ id: project, name: project }]);
+      });
+    const onPointerDown = (event: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(event.target as Node)) {
+        setOpen(false);
+        setCreating(false);
+        setCreateError(null);
+      }
+    };
+    window.addEventListener("mousedown", onPointerDown);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("mousedown", onPointerDown);
+    };
+  }, [open, project]);
+
+  function switchProject(nextId: string) {
+    setOpen(false);
+    setCreating(false);
+    const params = new URLSearchParams(window.location.search);
+    params.set("project", nextId);
+    const basePath = active === "home" || active === "board" ? "/board" : window.location.pathname;
+    window.location.assign(`${basePath}?${params.toString()}`);
+  }
+
+  async function onCreate(event: FormEvent) {
+    event.preventDefault();
+    const trimmed = newName.trim();
+    if (!trimmed) return;
+    const slug = trimmed
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+    if (!slug) {
+      setCreateError("Use letters or numbers in the project name.");
+      return;
+    }
+    try {
+      const response = await fetch("/v1/projects", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id: slug, name: trimmed }),
+      });
+      const body = (await response.json().catch(() => ({}))) as { error?: string; id?: string };
+      if (!response.ok) {
+        setCreateError(body.error ?? `create failed (${response.status})`);
+        return;
+      }
+      setCreateError(null);
+      setNewName("");
+      switchProject(body.id ?? slug);
+    } catch (err) {
+      setCreateError(err instanceof Error ? err.message : "Could not reach daemon");
+    }
+  }
+
+  return (
+    <div className="rail-project-wrap" ref={wrapRef}>
+      <div className="rail-project-row">
+        <button
+          type="button"
+          className="rail-project-trigger"
+          data-project={project}
+          data-project-switcher=""
+          aria-expanded={open}
+          onClick={() => setOpen((current) => !current)}
+          title="Switch or create project"
+        >
+          <span className="rail-project-dot" aria-hidden="true" />
+          <span className="rail-project-name">{project}</span>
+          <svg
+            className="rail-chevron"
+            viewBox="0 0 12 12"
+            width="11"
+            height="11"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m3 4.5 3 3 3-3" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          className="rail-quick-add"
+          data-rail-new-idea=""
+          title="New idea (N)"
+          aria-label="New idea"
+          onClick={() => {
+            if (active === "board" || active === "home") {
+              window.dispatchEvent(new CustomEvent("jarvis-command", { detail: { id: "idea.new" } }));
+              return;
+            }
+            sessionStorage.setItem("jarvis-pending-command", "idea.new");
+            window.location.assign(`/board?project=${encodeURIComponent(project)}`);
+          }}
+        >
+          +
+        </button>
+      </div>
+      {open ? (
+        <div className="project-popover" data-project-menu="">
+          <ul className="project-list">
+            {projects.map((entry) => (
+              <li key={entry.id}>
+                <button
+                  type="button"
+                  className={entry.id === project ? "project-option project-option-active" : "project-option"}
+                  data-project-option={entry.id}
+                  onClick={() => switchProject(entry.id)}
+                >
+                  <span className="rail-project-dot" aria-hidden="true" />
+                  <span>{entry.name || entry.id}</span>
+                  {entry.name && entry.name !== entry.id ? <span className="mono">{entry.id}</span> : null}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {creating ? (
+            <form className="project-create-form" onSubmit={(event) => void onCreate(event)}>
+              <input
+                data-new-project-name=""
+                value={newName}
+                placeholder="Project name…"
+                aria-label="New project name"
+                autoFocus
+                onChange={(event) => setNewName(event.target.value)}
+              />
+              <div className="project-create-actions">
+                <button type="submit" className="btn-accent">
+                  Create
+                </button>
+                <button type="button" onClick={() => setCreating(false)}>
+                  Cancel
+                </button>
+              </div>
+              {createError ? <p className="project-create-error">{createError}</p> : null}
+            </form>
+          ) : (
+            <button
+              type="button"
+              className="project-new-btn"
+              data-open-new-project=""
+              onClick={() => setCreating(true)}
+            >
+              + New project
+            </button>
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function AppShell({
   active,
   project,
@@ -224,6 +458,41 @@ export function AppShell({
   children: ReactNode;
 }) {
   const intelligenceItems = universeEnabled ? [...INTELLIGENCE, ...SKY_MODES] : INTELLIGENCE;
+  const [threads, setThreads] = useState<RailThread[]>(() => readCachedThreads(project));
+  const [activeCardId, setActiveCardId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setThreads(readCachedThreads(project));
+  }, [project]);
+
+  useEffect(() => {
+    const onSync = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{ project?: string; selected?: string | null; threads?: RailThread[] }>
+      ).detail;
+      if (!detail || detail.project !== project) return;
+      if (Array.isArray(detail.threads)) {
+        setThreads(detail.threads);
+        writeCachedThreads(project, detail.threads);
+      }
+      if ("selected" in detail) {
+        setActiveCardId(detail.selected ?? null);
+      }
+    };
+    window.addEventListener("jarvis-board-threads", onSync);
+    return () => window.removeEventListener("jarvis-board-threads", onSync);
+  }, [project]);
+
+  const orderedThreads = [...threads]
+    .filter((thread) => thread.lane !== "merged" && thread.lane !== "shipped" && thread.lane !== "learned" && thread.lane !== "dropped")
+    .sort((left, right) => {
+      const lp = THREAD_PRIORITY[left.lane] ?? 99;
+      const rp = THREAD_PRIORITY[right.lane] ?? 99;
+      if (lp !== rp) return lp - rp;
+      return left.title.localeCompare(right.title);
+    });
+  const visibleThreads = orderedThreads.slice(0, 7);
+  const needsCount = orderedThreads.filter((thread) => thread.lane === "needs_you").length;
 
   return (
     <div className="app-shell" data-app-shell="">
@@ -238,22 +507,89 @@ export function AppShell({
         </div>
         <div className="rail-context">
           <p className="rail-label">Project</p>
-          <p className="rail-project" data-project={project}>
-            <span className="rail-project-dot" aria-hidden="true" />
-            <span>{project}</span>
-          </p>
+          <ProjectSwitcher project={project} active={active} />
           <button
             type="button"
             className="rail-command-btn"
             onClick={() => window.dispatchEvent(new CustomEvent("jarvis-open-palette"))}
           >
-            <span>Command palette…</span>
+            <span className="rail-command-label">
+              <svg
+                viewBox="0 0 16 16"
+                width="12"
+                height="12"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
+                <circle cx="7" cy="7" r="4.5" />
+                <path d="m10.5 10.5 3 3" />
+              </svg>
+              <span>Command palette…</span>
+            </span>
             <kbd>{formatShortcut("Mod+K")}</kbd>
           </button>
         </div>
         <div className="rail-scroll">
           <p className="rail-label">Workspace</p>
           <ModeList modes={WORKSPACE} active={active} project={project} />
+
+          <div className="rail-section-head">
+            <p className="rail-label">Threads</p>
+            {needsCount > 0 ? (
+              <span className="rail-badge rail-badge-wait" title={`${needsCount} waiting on you`}>
+                {needsCount} waiting
+              </span>
+            ) : orderedThreads.length > 0 ? (
+              <span className="rail-badge">{orderedThreads.length}</span>
+            ) : null}
+          </div>
+          {visibleThreads.length === 0 ? (
+            <p className="rail-empty-threads">Press N to capture an idea</p>
+          ) : (
+            <ul className="rail-threads" data-rail-threads="">
+              {visibleThreads.map((thread) => {
+                const href = `/board/cards/${encodeURIComponent(thread.id)}?project=${encodeURIComponent(project)}`;
+                const isSelected = (active === "board" || active === "home") && activeCardId === thread.id;
+                const tone = threadDotTone(thread);
+                return (
+                  <li key={thread.id}>
+                    <a
+                      href={href}
+                      className={isSelected ? "rail-thread rail-thread-active" : "rail-thread"}
+                      data-rail-thread={thread.id}
+                      data-thread-tone={tone}
+                      title={`${thread.title}${thread.agent ? ` · ${thread.agent}` : ""}`}
+                      onClick={(event) => {
+                        if (
+                          event.metaKey ||
+                          event.ctrlKey ||
+                          event.shiftKey ||
+                          event.altKey ||
+                          event.button !== 0
+                        ) {
+                          return;
+                        }
+                        if (active === "board" || active === "home") {
+                          event.preventDefault();
+                          window.dispatchEvent(
+                            new CustomEvent("jarvis-select-card", { detail: { cardId: thread.id } }),
+                          );
+                        }
+                      }}
+                    >
+                      <span className={`thread-dot thread-dot-${tone}`} aria-hidden="true" />
+                      <span className="rail-thread-title">{thread.title}</span>
+                      {thread.agent ? <span className="rail-thread-agent">{thread.agent}</span> : null}
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
           <p className="rail-label">Intelligence</p>
           <ModeList modes={intelligenceItems} active={active} project={project} />
           <p className="rail-label">Platform</p>

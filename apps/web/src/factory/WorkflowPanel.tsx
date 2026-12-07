@@ -276,12 +276,14 @@ export function WorkflowPanel({ project, stages }: WorkflowPanelProps) {
   return (
     <section className="workflow-panel" data-workflow-panel="" data-execution="not-run">
       <header className="workflow-head">
-        <h2>Workflow graph</h2>
+        <div className="workflow-head-row">
+          <h2>Workflow studio</h2>
+          <p className="status-pill" data-workflow-template={workflow?.template_id ?? ""}>
+            {workflow?.template || "No template loaded"}
+          </p>
+        </div>
         <p className="muted">
           Edits sit beside the stage projection. Running a graph is MOCK until a workflow runner exists.
-        </p>
-        <p className="muted" data-workflow-template={workflow?.template_id ?? ""}>
-          {workflow?.template || "No template loaded"}
         </p>
       </header>
       <div className="workflow-templates" role="list">
@@ -289,6 +291,7 @@ export function WorkflowPanel({ project, stages }: WorkflowPanelProps) {
           <button
             key={info.id}
             type="button"
+            className={workflow?.template_id === info.id ? "wf-template-btn wf-template-active" : "wf-template-btn"}
             data-template-id={info.id}
             onClick={() => void operate({ op: "from_template", template_id: info.id })}
           >
@@ -296,238 +299,261 @@ export function WorkflowPanel({ project, stages }: WorkflowPanelProps) {
           </button>
         ))}
       </div>
-      <label className="workflow-search">
-        Node library
-        <input
-          data-node-search=""
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search node types"
-        />
-      </label>
-      <ul className="library-hits">
-        {entries.map((entry) => (
-          <li key={entry.kind}>
-            <button type="button" data-library-hit={entry.kind} onClick={() => void operate({ op: "add_node", kind: entry.kind, x: 48, y: 48 })}>
-              {entry.title}
-            </button>
-            <span className="muted">{entry.summary}</span>
-          </li>
-        ))}
-      </ul>
-      <ul className="agent-palette">
-        {agents.map((agent) => (
-          <li key={agent.id}>
-            <span
-              draggable
-              data-agent-id={agent.id}
-              onDragStart={(event) => {
-                event.dataTransfer.setData("application/x-jarvis-agent", agent.id);
-                event.dataTransfer.effectAllowed = "copy";
-              }}
-            >
-              {agent.label}
-            </span>
-            <button type="button" data-place-agent={agent.id} onClick={() => void operate({ op: "place_agent", agent_id: agent.id, x: 72, y: 72 })}>
-              Place
-            </button>
-          </li>
-        ))}
-      </ul>
-      <div
-        className="workflow-drop"
-        data-drop-canvas=""
-        onDragOver={(event) => event.preventDefault()}
-        onDrop={(event) => {
-          event.preventDefault();
-          const agentId = event.dataTransfer.getData("application/x-jarvis-agent");
-          if (agentId) void operate({ op: "place_agent", agent_id: agentId, x: 96, y: 96 });
-        }}
-      >
-        <p className="muted">Drop an agent here. Placement does not start it.</p>
-        <div className="workflow-nodes" data-workflow-count={workflow?.nodes.length ?? 0}>
-          {(workflow?.nodes ?? []).map((node) => {
-            const live = liveFor(node.lane, stages);
-            return (
-              <div className="wf-node" key={node.id} data-workflow-node={node.id} data-node-kind={node.kind} data-node-lane={node.lane ?? ""} data-live-state={live.state} data-live-source={live.source} data-agent-id={node.agent_id ?? ""}>
-                <label>
-                  <input
-                    type="checkbox"
-                    data-pick={node.id}
-                    checked={picked.includes(node.id)}
-                    onChange={() => togglePick(node.id)}
-                  />
-                  pick
-                </label>
-                <button type="button" onClick={() => void selectNode(node.id)}>
-                  <span>{node.name}</span>
-                  <span className="muted">{node.kind}</span>
-                  <span className="state-pill" data-state={live.state}>
-                    {live.source === "event_log" ? live.state : "unbound"}
-                  </span>
+      <div className="workflow-studio-grid">
+        <div className="workflow-catalog">
+          <label className="workflow-search">
+            Node library
+            <input
+              data-node-search=""
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search node types…"
+            />
+          </label>
+          <ul className="library-hits">
+            {entries.map((entry) => (
+              <li key={entry.kind} className="library-card">
+                <button type="button" data-library-hit={entry.kind} onClick={() => void operate({ op: "add_node", kind: entry.kind, x: 48, y: 48 })}>
+                  {entry.title}
                 </button>
-              </div>
-            );
-          })}
-        </div>
-        <ul className="workflow-edges">
-          {(workflow?.edges ?? []).map((edge) => (
-            <li key={edge.id} data-workflow-edge={edge.id} data-edge-from={edge.from} data-edge-to={edge.to} data-edge-kind={edge.kind}>
-              {edge.from} → {edge.to} {edge.kind}
-            </li>
-          ))}
-        </ul>
-      </div>
-      <div className="workflow-edit">
-        <label>
-          Name
-          <input data-workflow-name="" value={name} onChange={(event) => setName(event.target.value)} />
-        </label>
-        <label>
-          From
-          <select data-connect-from="" value={fromId} onChange={(event) => setFromId(event.target.value)}>
-            <option value="">Select</option>
-            {(workflow?.nodes ?? []).map((node) => (
-              <option key={node.id} value={node.id}>
-                {node.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          To
-          <select data-connect-to="" value={toId} onChange={(event) => setToId(event.target.value)}>
-            <option value="">Select</option>
-            {(workflow?.nodes ?? []).map((node) => (
-              <option key={node.id} value={node.id}>
-                {node.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Edge
-          <select data-connect-kind="" value={edgeKind} onChange={(event) => setEdgeKind(event.target.value)}>
-            {FLOW_KINDS.map((kind) => (
-              <option key={kind} value={kind}>
-                {kind}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button
-          type="button"
-          data-connect=""
-          onClick={() => void operate({ op: "connect", from: fromId, to: toId, kind: edgeKind })}
-        >
-          Connect
-        </button>
-        <label>
-          Group name
-          <input data-group-name="" value={groupName} onChange={(event) => setGroupName(event.target.value)} />
-        </label>
-        <button type="button" data-group="" onClick={() => void operate({ op: "group", node_ids: picked, name: groupName })}>
-          Group
-        </button>
-        <button type="button" data-copy="" onClick={() => void operate({ op: "copy", node_ids: picked })}>
-          Copy
-        </button>
-        <button
-          type="button"
-          data-paste=""
-          disabled={!clipboard}
-          onClick={() => {
-            if (clipboard) void operate({ op: "paste", clipboard, x: 32, y: 32 });
-          }}
-        >
-          Paste
-        </button>
-        {editor ? (
-          <div data-editor={editor.id}>
-            <label>
-              Node name
-              <input data-node-name="" value={draftName} onChange={(event) => setDraftName(event.target.value)} />
-            </label>
-            <label>
-              Role prompt
-              <textarea data-role-prompt="" value={draftPrompt} onChange={(event) => setDraftPrompt(event.target.value)} />
-            </label>
-            <label>
-              Model
-              <input data-model="" value={draftModel} onChange={(event) => setDraftModel(event.target.value)} />
-            </label>
-            <label>
-              Skills
-              <input data-skills="" value={draftSkills} onChange={(event) => setDraftSkills(event.target.value)} />
-            </label>
-            <label>
-              Tools
-              <input data-tools="" value={draftTools} onChange={(event) => setDraftTools(event.target.value)} />
-            </label>
-            <button type="button" data-apply-node="" onClick={() => void applyDraft()}>
-              Apply node
-            </button>
-            {editorLive.state === "failed" ? (
-              <div data-recovery="">
-                <button type="button" data-recover="retry" onClick={() => void recover("retry")}>
-                  Retry
-                </button>
-                <button type="button" data-recover="rerun_from" onClick={() => void recover("rerun_from")}>
-                  Rerun from here
-                </button>
-                <label>
-                  Send back
-                  <select data-send-target="" value={sendTo} onChange={(event) => setSendTo(event.target.value)}>
-                    <option value="">Earlier node</option>
-                    {earlier.map((id) => (
-                      <option key={id} value={id}>
-                        {id}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button type="button" data-recover="send_back" onClick={() => void recover("send_back")}>
-                  Send back
-                </button>
-              </div>
-            ) : null}
-          </div>
-        ) : (
-          <p className="muted">Select a workflow node to edit it.</p>
-        )}
-        <button type="button" data-validate="" onClick={() => void validateGraph()}>
-          Validate
-        </button>
-        <button type="button" data-save="" onClick={() => void saveGraph()}>
-          Save
-        </button>
-        <button type="button" data-run="" onClick={() => void runGraph()}>
-          Run
-        </button>
-        <p data-validate-ok={validated ? String(validateOk) : ""}>
-          {validated ? (validateOk ? "Graph accepted" : "Graph refused") : ""}
-        </p>
-        <p data-saved-version={savedVersion ?? ""} data-saved-path={savedPath}>
-          {savedVersion ? `Saved version ${savedVersion}` : ""}
-        </p>
-        <p
-          data-run-label={runLabel}
-          data-run-executed={runExecuted === null ? "" : String(runExecuted)}
-          data-run-reason={runReason}
-          data-plan-action={planAction}
-        >
-          {runLabel ? `${runLabel} — ${runReason}` : ""}
-        </p>
-        {faults.length > 0 ? (
-          <ul>
-            {faults.map((fault) => (
-              <li key={`${fault.code}:${fault.node_id}`} data-fault={fault.node_id} data-fault-code={fault.code}>
-                {fault.message}
+                <span className="muted">{entry.summary}</span>
               </li>
             ))}
           </ul>
-        ) : null}
-        {error ? <p data-workflow-error="">{error}</p> : null}
+        </div>
+        <div className="workflow-workspace">
+          <ul className="agent-palette" aria-label="Draggable agents">
+            {agents.map((agent) => (
+              <li key={agent.id} className="agent-palette-item">
+                <span
+                  draggable
+                  data-agent-id={agent.id}
+                  onDragStart={(event) => {
+                    event.dataTransfer.setData("application/x-jarvis-agent", agent.id);
+                    event.dataTransfer.effectAllowed = "copy";
+                  }}
+                >
+                  {agent.label}
+                </span>
+                <button type="button" data-place-agent={agent.id} onClick={() => void operate({ op: "place_agent", agent_id: agent.id, x: 72, y: 72 })}>
+                  Place
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div
+            className="workflow-drop"
+            data-drop-canvas=""
+            onDragOver={(event) => event.preventDefault()}
+            onDrop={(event) => {
+              event.preventDefault();
+              const agentId = event.dataTransfer.getData("application/x-jarvis-agent");
+              if (agentId) void operate({ op: "place_agent", agent_id: agentId, x: 96, y: 96 });
+            }}
+          >
+            <p className="muted">Drop an agent here. Placement does not start it.</p>
+            <div className="workflow-nodes" data-workflow-count={workflow?.nodes.length ?? 0}>
+              {(workflow?.nodes ?? []).map((node) => {
+                const live = liveFor(node.lane, stages);
+                return (
+                  <div
+                    className={editorId === node.id ? "wf-node wf-node-selected" : "wf-node"}
+                    key={node.id}
+                    data-workflow-node={node.id}
+                    data-node-kind={node.kind}
+                    data-node-lane={node.lane ?? ""}
+                    data-live-state={live.state}
+                    data-live-source={live.source}
+                    data-agent-id={node.agent_id ?? ""}
+                  >
+                    <label className="wf-node-pick">
+                      <input
+                        type="checkbox"
+                        data-pick={node.id}
+                        checked={picked.includes(node.id)}
+                        onChange={() => togglePick(node.id)}
+                      />
+                      pick
+                    </label>
+                    <button type="button" onClick={() => void selectNode(node.id)}>
+                      <span className="wf-node-title">{node.name}</span>
+                      <span className="muted wf-node-kind">{node.kind}</span>
+                      <span className="state-pill" data-state={live.state}>
+                        {live.source === "event_log" ? live.state : "unbound"}
+                      </span>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+            <ul className="workflow-edges">
+              {(workflow?.edges ?? []).map((edge) => (
+                <li key={edge.id} data-workflow-edge={edge.id} data-edge-from={edge.from} data-edge-to={edge.to} data-edge-kind={edge.kind}>
+                  {edge.from} → {edge.to} {edge.kind}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="workflow-edit">
+            <div className="workflow-edit-group">
+              <label>
+                Name
+                <input data-workflow-name="" value={name} onChange={(event) => setName(event.target.value)} />
+              </label>
+              <label>
+                From
+                <select data-connect-from="" value={fromId} onChange={(event) => setFromId(event.target.value)}>
+                  <option value="">Select</option>
+                  {(workflow?.nodes ?? []).map((node) => (
+                    <option key={node.id} value={node.id}>
+                      {node.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                To
+                <select data-connect-to="" value={toId} onChange={(event) => setToId(event.target.value)}>
+                  <option value="">Select</option>
+                  {(workflow?.nodes ?? []).map((node) => (
+                    <option key={node.id} value={node.id}>
+                      {node.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Edge
+                <select data-connect-kind="" value={edgeKind} onChange={(event) => setEdgeKind(event.target.value)}>
+                  {FLOW_KINDS.map((kind) => (
+                    <option key={kind} value={kind}>
+                      {kind}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                data-connect=""
+                onClick={() => void operate({ op: "connect", from: fromId, to: toId, kind: edgeKind })}
+              >
+                Connect
+              </button>
+            </div>
+            <div className="workflow-edit-group">
+              <label>
+                Group name
+                <input data-group-name="" value={groupName} onChange={(event) => setGroupName(event.target.value)} />
+              </label>
+              <button type="button" data-group="" onClick={() => void operate({ op: "group", node_ids: picked, name: groupName })}>
+                Group
+              </button>
+              <button type="button" data-copy="" onClick={() => void operate({ op: "copy", node_ids: picked })}>
+                Copy
+              </button>
+              <button
+                type="button"
+                data-paste=""
+                disabled={!clipboard}
+                onClick={() => {
+                  if (clipboard) void operate({ op: "paste", clipboard, x: 32, y: 32 });
+                }}
+              >
+                Paste
+              </button>
+            </div>
+            {editor ? (
+              <div className="workflow-node-editor" data-editor={editor.id}>
+                <label>
+                  Node name
+                  <input data-node-name="" value={draftName} onChange={(event) => setDraftName(event.target.value)} />
+                </label>
+                <label>
+                  Role prompt
+                  <textarea data-role-prompt="" value={draftPrompt} onChange={(event) => setDraftPrompt(event.target.value)} />
+                </label>
+                <label>
+                  Model
+                  <input data-model="" value={draftModel} onChange={(event) => setDraftModel(event.target.value)} />
+                </label>
+                <label>
+                  Skills
+                  <input data-skills="" value={draftSkills} onChange={(event) => setDraftSkills(event.target.value)} />
+                </label>
+                <label>
+                  Tools
+                  <input data-tools="" value={draftTools} onChange={(event) => setDraftTools(event.target.value)} />
+                </label>
+                <button type="button" className="btn-accent" data-apply-node="" onClick={() => void applyDraft()}>
+                  Apply node
+                </button>
+                {editorLive.state === "failed" ? (
+                  <div className="workflow-recovery" data-recovery="">
+                    <button type="button" data-recover="retry" onClick={() => void recover("retry")}>
+                      Retry
+                    </button>
+                    <button type="button" data-recover="rerun_from" onClick={() => void recover("rerun_from")}>
+                      Rerun from here
+                    </button>
+                    <label>
+                      Send back
+                      <select data-send-target="" value={sendTo} onChange={(event) => setSendTo(event.target.value)}>
+                        <option value="">Earlier node</option>
+                        {earlier.map((id) => (
+                          <option key={id} value={id}>
+                            {id}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button type="button" data-recover="send_back" onClick={() => void recover("send_back")}>
+                      Send back
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            ) : (
+              <p className="muted">Select a workflow node to edit it.</p>
+            )}
+            <div className="workflow-edit-actions">
+              <button type="button" data-validate="" onClick={() => void validateGraph()}>
+                Validate
+              </button>
+              <button type="button" className="btn-accent" data-save="" onClick={() => void saveGraph()}>
+                Save
+              </button>
+              <button type="button" data-run="" onClick={() => void runGraph()}>
+                Run
+              </button>
+            </div>
+            <div className="workflow-status-lines">
+              <p data-validate-ok={validated ? String(validateOk) : ""}>
+                {validated ? (validateOk ? "Graph accepted" : "Graph refused") : ""}
+              </p>
+              <p data-saved-version={savedVersion ?? ""} data-saved-path={savedPath}>
+                {savedVersion ? `Saved version ${savedVersion}` : ""}
+              </p>
+              <p
+                data-run-label={runLabel}
+                data-run-executed={runExecuted === null ? "" : String(runExecuted)}
+                data-run-reason={runReason}
+                data-plan-action={planAction}
+              >
+                {runLabel ? `${runLabel} — ${runReason}` : ""}
+              </p>
+            </div>
+            {faults.length > 0 ? (
+              <ul className="workflow-faults">
+                {faults.map((fault) => (
+                  <li key={`${fault.code}:${fault.node_id}`} data-fault={fault.node_id} data-fault-code={fault.code}>
+                    {fault.message}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {error ? <p className="banner-fail" data-workflow-error="">{error}</p> : null}
+          </div>
+        </div>
       </div>
     </section>
   );
