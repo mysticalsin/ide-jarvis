@@ -19,6 +19,8 @@ cargo run -p jarvisctl -- help
 cargo run -p jarvisctl -- board examples/events.jsonl --now 63600000
 cargo run -p jarvisctl -- replay examples/events.jsonl --now 63600000
 cargo run -p jarvisctl -- board examples/events.jsonl --json
+cargo run -p jarvisctl -- canvas examples/events.jsonl --now 63600000
+cargo run -p jarvisctl -- board path/to/events.sqlite --project jarvis --now 63600000
 ```
 
 `jarvisctl` with no arguments prints help and exits 0. A command-line mistake exits 2 and names the problem on stderr (`unknown command`, `missing <events.jsonl>`, `unknown argument`, `missing value for --now`, `invalid --now`). A log that cannot be read, or a JSONL line that fails to parse, exits 1. Parse errors keep the `line N` prefix from the event contract. `replay` prints one line per event and then the same board text as `board` for that log and `--now`.

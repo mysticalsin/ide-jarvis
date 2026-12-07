@@ -1,0 +1,41 @@
+Ideas (1)
+  idea-voice     -          in lane 60m
+Specced (1)
+  spec-board     -          in lane 59m
+Ready (0)
+Working (1)
+  auth-fix       devon      in lane 59m | ETA p50 49m p80 55m (n=7)
+Needs you (1)
+  pty-pool       devon-2    in lane 50m | waiting on you: permission: run docker compose up
+In review (1)
+  merge-q        devon-3    in lane 30m | ETA p50 20m p80 20m (n=7)
+QA (0)
+Ready to merge (1)
+  qa-route       codex-1    in lane 26m
+Merged (0)
+Shipped (0)
+Learned (6)
+  done-0         devon      in lane 16.6h
+  done-1         devon      in lane 14.9h
+  done-2         devon      in lane 13.1h
+  done-3         devon      in lane 11.4h
+  done-4         devon      in lane 9.6h
+  done-5         devon      in lane 7.9h
+Dropped (0)
+
+Merge intelligence
+  auth-fix       conflict unknown | agent not recorded | gates not recorded | review not recorded | qa not recorded | ci not recorded
+  done-0         conflict unknown | agent recorded | gates not recorded | review recorded | qa recorded | ci recorded
+  done-1         conflict unknown | agent recorded | gates not recorded | review recorded | qa recorded | ci recorded
+  done-2         conflict unknown | agent recorded | gates not recorded | review recorded | qa recorded | ci recorded
+  done-3         conflict unknown | agent recorded | gates not recorded | review recorded | qa recorded | ci recorded
+  done-4         conflict unknown | agent recorded | gates not recorded | review recorded | qa recorded | ci recorded
+  done-5         conflict unknown | agent recorded | gates not recorded | review recorded | qa recorded | ci recorded
+  idea-voice     conflict unknown | agent not recorded | gates not recorded | review not recorded | qa not recorded | ci not recorded
+  merge-q        conflict unknown | agent recorded | gates not recorded | review not recorded | qa not recorded | ci not recorded
+  pty-pool       conflict unknown | agent not recorded | gates not recorded | review not recorded | qa not recorded | ci not recorded
+  qa-route       conflict unknown | agent recorded | gates not recorded | review recorded | qa recorded | ci recorded
+  spec-board     conflict unknown | agent not recorded | gates not recorded | review not recorded | qa not recorded | ci not recorded
+
+Rejected events (1):
+  e90: SameFamilyReview
