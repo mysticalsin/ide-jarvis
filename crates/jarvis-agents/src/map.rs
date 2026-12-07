@@ -9,6 +9,10 @@
 //! | `turn.completed`, `turn.complete` | `agent_finished` |
 //! | `process.exited` with `code` ≠ 0 | `blocked` (`process exit <code>`) |
 //!
+//! `session.started` may name `gates.file` (a path to `gates.json`). That path
+//! is an observation. A `passed` field on `gates` is ignored and does not
+//! become `gate_result`.
+//!
 //! `process.exited` with code 0 records nothing. A sidecar crash uses
 //! [`map_sidecar_exit`] for the same `blocked` wording on every card that
 //! started and has not finished or exited.
@@ -27,6 +31,8 @@ pub struct BridgeEvent {
     pub card_id: String,
     pub agent_id: Option<String>,
     pub kind: EventKind,
+    /// Path named by `gates.file` on `session.started`. Not a verdict.
+    pub gates_file: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -103,7 +109,19 @@ fn map_start(value: &Value, state: &mut BridgeState) -> Vec<BridgeEvent> {
     };
     state.affected.insert(card_id.clone());
     state.known.insert(card_id.clone(), session.clone());
-    vec![event(&card_id, &session, kind)]
+    let mut bridged = event(&card_id, &session, kind);
+    bridged.gates_file = gates_file(value);
+    vec![bridged]
+}
+
+/// `gates.file` is a path. Any verdict on that object is dropped.
+fn gates_file(value: &Value) -> Option<String> {
+    let file = value.get("gates")?.get("file")?.as_str()?.trim();
+    if file.is_empty() {
+        None
+    } else {
+        Some(file.to_owned())
+    }
 }
 
 fn map_approval(value: &Value, state: &mut BridgeState) -> Vec<BridgeEvent> {
@@ -179,6 +197,7 @@ fn event(card_id: &str, session: &Session, kind: EventKind) -> BridgeEvent {
         card_id: card_id.to_owned(),
         agent_id: session.agent_id.clone(),
         kind,
+        gates_file: None,
     }
 }
 
