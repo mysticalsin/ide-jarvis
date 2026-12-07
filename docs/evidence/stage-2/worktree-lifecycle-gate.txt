@@ -1,0 +1,26 @@
+Worktree lifecycle create/cleanup gate
+Date: 2026-12-06
+Branch: jarvis/stage2-worktree-lifecycle
+Base: jarvis/stage-1 at 32c0229504d391b681f95c60e76f2707c447b98d
+
+cargo fmt --check
+exit 0
+
+cargo clippy --all-targets -- -D warnings
+exit 0
+
+cargo test
+exit 0
+63 suites, 249 passed, 0 failed, 0 ignored
+
+scripts/check-no-t3-branding.sh
+exit 0
+No upstream editor branding in distributed surfaces.
+
+jarvis-workspace tests/worktree_lifecycle.rs: 6 passed
+jarvisd tests/worktree_lifecycle.rs: 1 passed
+
+apps/web was not modified. pnpm typecheck and pnpm test were not run.
+
+This file records those command exits. It is not a cross-family review verdict.
+US-011, US-014, and US-023 were not changed. docs/pack/prd.json passes was not set.

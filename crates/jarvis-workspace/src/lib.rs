@@ -31,7 +31,10 @@ pub use container::{
     MapSecretSource, Reaped, RecordedEgress, ResourceBudget, ResourceUsage, SecretSource,
     UsageOutcome, CONTAINER_PROVIDER_KIND, DEFAULT_RETENTION_MS,
 };
-pub use worktree::WorktreeProvider;
+pub use worktree::{
+    ReapedWorktree, WorktreeCleanup, WorktreeDisposition, WorktreeLifecycleAction,
+    WorktreeLifecycleEvent, WorktreeProvider, WORKTREE_RETENTION_MS,
+};
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -63,6 +66,15 @@ pub struct Workspace {
     pub base_commit: String,
     pub repo_path: PathBuf,
     pub state: WorkspaceState,
+    /// Set when a merged or dropped worktree is waiting out its retention period.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disposition: Option<WorktreeDisposition>,
+    /// Wall-clock milliseconds when [`WorktreeProvider::reap`] may remove the worktree.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub destroy_after_ms: Option<u64>,
+    /// Archived head, status, and diffstat. Kept after the worktree directory is removed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archive_path: Option<PathBuf>,
     /// Provider id when this workspace is not a git worktree. Absent on worktree records.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider: Option<String>,
@@ -83,6 +95,8 @@ fn is_false(value: &bool) -> bool {
 pub enum WorkspaceState {
     Running,
     Stopped,
+    /// Head, status, and diffstat are archived. The worktree stays until retention elapses.
+    AwaitingDestroy,
 }
 
 /// Supervisor for card workspaces.
