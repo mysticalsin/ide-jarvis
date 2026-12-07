@@ -9,6 +9,7 @@ import { FactoryPage } from "./factory/FactoryPage";
 import { LessonStudio } from "./lessons/LessonStudio";
 import { CommandPalette } from "./palette/CommandPalette";
 import { RegistryPage } from "./registry/RegistryPage";
+import { RosterPage } from "./roster/RosterPage";
 import { SettingsPage } from "./settings/SettingsPage";
 import { HarnessStudio } from "./studio/HarnessStudio";
 import { universePrepHref } from "./universe/flags";
@@ -35,6 +36,7 @@ type EditorRoute =
   | "control-room"
   | "control"
   | "audit"
+  | "roster"
   | "home";
 
 function editorFromLocation(pathname: string, hash: string): EditorRoute {
@@ -54,6 +56,7 @@ function editorFromLocation(pathname: string, hash: string): EditorRoute {
   if (path.endsWith("/monaco")) return "monaco";
   if (path.endsWith("/universe")) return "universe";
   if (path.endsWith("/brain")) return "brain";
+  if (path.endsWith("/roster")) return "roster";
   return "home";
 }
 
@@ -89,6 +92,9 @@ function Home({ prepHref }: { prepHref: string | null }) {
           </li>
           <li>
             <a href="/settings">Project settings</a>
+          </li>
+          <li>
+            <a href="/roster">Agent roster</a>
           </li>
           <li>
             <a href="/codemirror">CodeMirror 6</a>
@@ -163,6 +169,10 @@ export function App() {
         )}
       </AppShell>
     );
+  }
+
+  if (route === "roster") {
+    return <RosterPage search={search} />;
   }
 
   return (

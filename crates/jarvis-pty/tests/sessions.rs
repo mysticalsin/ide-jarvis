@@ -192,6 +192,35 @@ async fn given_the_client_disconnects_and_reconnects_when_reattached_then_the_la
     assert!(!lines.iter().any(|line| line == "2000"));
 }
 
+/// `PtyManager::list` returns each spawned session with its owner and running flag.
+#[test]
+fn list_returns_each_spawned_session_with_its_owner_and_running_flag() {
+    let cwd = scratch("list");
+    let manager = PtyManager::new();
+    assert!(
+        manager.list().is_empty(),
+        "a new manager has no sessions to invent"
+    );
+    let id = manager
+        .spawn(SpawnRequest {
+            cwd: cwd.path.clone(),
+            env: Vec::new(),
+            program: OsString::from("sh"),
+            args: vec![OsString::from("-c"), OsString::from("sleep 30")],
+            size: Size { cols: 80, rows: 24 },
+            owner: SessionOwner::Agent,
+            label: SessionLabel::blank(),
+        })
+        .expect("spawn");
+    let rows = manager.list();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].id, id.as_str());
+    assert_eq!(rows[0].owner, SessionOwner::Agent);
+    assert_eq!(rows[0].owner.as_str(), "agent");
+    assert!(rows[0].running);
+    assert!(!rows[0].needs_input);
+}
+
 fn request(cwd: PathBuf, marker: &str, size: Size) -> SpawnRequest {
     SpawnRequest {
         cwd,
