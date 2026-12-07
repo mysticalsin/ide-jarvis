@@ -92,6 +92,7 @@ export interface FileCheckpoint {
   path: string;
   existed: boolean;
   previous_content: string | null;
+  step?: number;
 }
 
 export interface AgentToolTrace {
@@ -104,6 +105,7 @@ export interface AgentToolTrace {
   duration_ms: number;
   vm_isolated?: boolean;
   vm_backend?: string | null;
+  diff_preview?: string | null;
 }
 
 export interface SearchHit {

@@ -150,6 +150,44 @@ const mockLlm = http.createServer((req, res) => {
         }
       }
 
+      if (parsed.stream === true) {
+        res.writeHead(200, {
+          "content-type": "text/event-stream",
+          "cache-control": "no-cache",
+          connection: "close",
+        });
+        const id = `chatcmpl-steroids-${Date.now()}`;
+        const mid = Math.ceil(reply.length / 2);
+        const p1 = reply.slice(0, mid);
+        const p2 = reply.slice(mid);
+        res.write(
+          `data: ${JSON.stringify({
+            id,
+            object: "chat.completion.chunk",
+            choices: [{ index: 0, delta: { role: "assistant", content: p1 } }],
+          })}\n\n`,
+        );
+        if (p2) {
+          res.write(
+            `data: ${JSON.stringify({
+              id,
+              object: "chat.completion.chunk",
+              choices: [{ index: 0, delta: { content: p2 } }],
+            })}\n\n`,
+          );
+        }
+        res.write(
+          `data: ${JSON.stringify({
+            id,
+            object: "chat.completion.chunk",
+            choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+            usage: { prompt_tokens: 42, completion_tokens: 24, total_tokens: 66 },
+          })}\n\ndata: [DONE]\n\n`,
+        );
+        res.end();
+        return;
+      }
+
       status = 200;
       payload = {
         id: `chatcmpl-steroids-${Date.now()}`,
@@ -467,6 +505,14 @@ try {
     () => (document.querySelector("[data-thread-messages]")?.textContent || "").includes("AGENT_VM_VERIFIED"),
     { timeout: 15_000 },
   );
+  await page.waitForSelector('[data-agent-timeline] [data-stage="run"][data-stage-state="done"]', {
+    timeout: 15_000,
+  });
+  const hudTtft = await page.locator("[data-stream-hud]").last().getAttribute("data-hud-ttft");
+  if (!hudTtft || !/^\d+$/.test(hudTtft)) {
+    fail(`expected numeric data-hud-ttft on [data-stream-hud], got ${JSON.stringify(hudTtft)}`);
+  }
+  pass(`Streaming HUD reported real TTFT (${hudTtft} ms) & AgentTimeline reached run=done`);
 
   // Verify the autonomous agent actually wrote the fixed file to disk
   const agentUpdatedDisk = readFileSync(path.join(mainRepo, "src/math.rs"), "utf8");

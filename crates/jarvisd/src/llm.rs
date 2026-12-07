@@ -15,11 +15,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
 use axum::extract::Path as UrlPath;
@@ -32,6 +32,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::board_route;
+use crate::llm_stream::{DeltaRestorer, StreamParser};
 
 const PROVIDERS_FILE: &str = "llm-providers.json";
 const MAX_PROVIDERS: usize = 64;
@@ -613,11 +614,65 @@ pub(crate) struct CompletionOutcome {
     pub(crate) tokens_in: Option<u64>,
     pub(crate) tokens_out: Option<u64>,
     pub(crate) scrubbed_secrets: usize,
+    /// Milliseconds from request dispatch to the first upstream text delta.
+    /// Only set when the reply was really streamed.
+    pub(crate) ttft_ms: Option<u64>,
+    /// True when text deltas were delivered to the caller as they arrived.
+    pub(crate) streamed: bool,
+    /// Cost exactly as reported by the provider (for example OpenRouter `usage.cost`).
+    pub(crate) cost_usd: Option<f64>,
+    /// Why a streaming request fell back to a non-streaming one, if it did.
+    pub(crate) stream_fallback: Option<String>,
 }
 
-pub(crate) async fn run_completion(
-    body: ChatBody,
-) -> Result<CompletionOutcome, (StatusCode, String)> {
+impl CompletionOutcome {
+    /// Output tokens per second over the generation window (first token → last byte).
+    ///
+    /// Only computed from measured timings and provider-reported `tokens_out`; `None`
+    /// means "n/a", never an estimate.
+    pub(crate) fn tokens_per_second(&self) -> Option<f64> {
+        let ttft = self.ttft_ms?;
+        let out = self.tokens_out?;
+        let gen_ms = self.latency_ms.checked_sub(ttft)?;
+        if gen_ms == 0 || out == 0 {
+            return None;
+        }
+        let tps = (out as f64) * 1000.0 / (gen_ms as f64);
+        Some((tps * 10.0).round() / 10.0)
+    }
+
+    /// HUD payload for SSE `status` / `done` events. Missing values are `null`.
+    pub(crate) fn hud_json(&self) -> Value {
+        json!({
+            "ttft_ms": self.ttft_ms,
+            "tps": self.tokens_per_second(),
+            "total_ms": self.latency_ms,
+            "tokens_in": self.tokens_in,
+            "tokens_out": self.tokens_out,
+            "cost_usd": self.cost_usd,
+            "streamed": self.streamed,
+            "stream_fallback": self.stream_fallback,
+            "model": self.model,
+            "provider": self.provider_name,
+        })
+    }
+}
+
+/// Provider, model and scrubbed outbound messages resolved for one completion.
+struct PreparedCompletion {
+    data_dir: PathBuf,
+    provider: StoredProvider,
+    model: String,
+    secret: Option<Secret>,
+    system: Option<String>,
+    messages: Vec<ChatMessage>,
+    redactions: Vec<jarvis_gateway::Redaction>,
+    scrubbed_count: usize,
+    temperature: Option<f32>,
+    max_tokens: Option<u32>,
+}
+
+fn prepare_completion(body: ChatBody) -> Result<PreparedCompletion, (StatusCode, String)> {
     let data_dir = board_route::data_dir().map_err(|m| (StatusCode::INTERNAL_SERVER_ERROR, m))?;
     let providers = with_lock(|| load_providers(&data_dir))
         .map_err(|m| (StatusCode::INTERNAL_SERVER_ERROR, m))?;
@@ -686,8 +741,7 @@ pub(crate) async fn run_completion(
         ));
     }
 
-    let resolved_secret =
-        resolve_secret(&provider).map_err(|m| (StatusCode::FAILED_DEPENDENCY, m))?;
+    let secret = resolve_secret(&provider).map_err(|m| (StatusCode::FAILED_DEPENDENCY, m))?;
 
     let mut redactions = Vec::new();
     let mut scrubbed_count = 0usize;
@@ -717,17 +771,72 @@ pub(crate) async fn run_completion(
         })
         .collect();
 
-    let temperature = body.temperature;
-    let max_tokens = body.max_tokens;
+    Ok(PreparedCompletion {
+        data_dir,
+        provider,
+        model,
+        secret,
+        system,
+        messages: outbound_messages,
+        redactions,
+        scrubbed_count,
+        temperature: body.temperature,
+        max_tokens: body.max_tokens,
+    })
+}
+
+fn finish_outcome(
+    data_dir: &Path,
+    provider: StoredProvider,
+    model: String,
+    scrubbed_count: usize,
+    reply: ChatReply,
+) -> CompletionOutcome {
+    let outcome = CompletionOutcome {
+        provider_id: provider.id,
+        provider_name: provider.name,
+        protocol: provider.protocol,
+        family: provider.family,
+        model,
+        text: reply.text,
+        latency_ms: reply.latency_ms,
+        tokens_in: reply.tokens_in,
+        tokens_out: reply.tokens_out,
+        scrubbed_secrets: scrubbed_count,
+        ttft_ms: reply.ttft_ms,
+        streamed: reply.streamed,
+        cost_usd: reply.cost_usd,
+        stream_fallback: reply.stream_fallback,
+    };
+    record_usage(data_dir, &outcome);
+    outcome
+}
+
+pub(crate) async fn run_completion(
+    body: ChatBody,
+) -> Result<CompletionOutcome, (StatusCode, String)> {
+    let prepared = prepare_completion(body)?;
+    let PreparedCompletion {
+        data_dir,
+        provider,
+        model,
+        secret,
+        system,
+        messages,
+        redactions,
+        scrubbed_count,
+        temperature,
+        max_tokens,
+    } = prepared;
     let provider_clone = provider.clone();
     let model_clone = model.clone();
     let call = tokio::task::spawn_blocking(move || {
         execute_chat(
             &provider_clone,
-            resolved_secret.as_ref(),
+            secret.as_ref(),
             &model_clone,
             system.as_deref(),
-            &outbound_messages,
+            &messages,
             temperature,
             max_tokens,
         )
@@ -735,26 +844,86 @@ pub(crate) async fn run_completion(
     .await;
 
     match call {
-        Ok(Ok(reply)) => {
+        Ok(Ok(mut reply)) => {
             let mut restored = reply.text;
             for r in &redactions {
                 restored = r.restore(&restored);
             }
-            let outcome = CompletionOutcome {
-                provider_id: provider.id,
-                provider_name: provider.name,
-                protocol: provider.protocol,
-                family: provider.family,
+            reply.text = restored;
+            Ok(finish_outcome(
+                &data_dir,
+                provider,
                 model,
-                text: restored,
-                latency_ms: reply.latency_ms,
-                tokens_in: reply.tokens_in,
-                tokens_out: reply.tokens_out,
-                scrubbed_secrets: scrubbed_count,
-            };
-            record_usage(&data_dir, &outcome);
-            Ok(outcome)
+                scrubbed_count,
+                reply,
+            ))
         }
+        Ok(Err(message)) => Err((StatusCode::BAD_GATEWAY, message)),
+        Err(err) => Err((StatusCode::INTERNAL_SERVER_ERROR, err.to_string())),
+    }
+}
+
+/// Streaming twin of [`run_completion`].
+///
+/// Sends the request with the provider's native streaming switch and calls
+/// `on_delta(text, ttft_ms)` for every restored text delta as it arrives
+/// (`ttft_ms` is `Some` only on the first one). If the provider rejects streaming,
+/// answers with a plain JSON body, or the stream fails before any text arrived, it
+/// falls back to the non-streaming request; `CompletionOutcome::streamed` is then
+/// `false` and no delta was delivered, so the caller renders the full text itself.
+///
+/// Secrets stay as protected as on the non-streaming path: the same `redact` scrub
+/// runs on the outbound messages, the API key only travels through `curl -K -` stdin,
+/// the JSON payload goes through the same `0600` ephemeral file, and provider errors
+/// pass through `scrub_secret`.
+pub(crate) async fn run_completion_stream<F>(
+    body: ChatBody,
+    on_delta: F,
+    cancel: Option<Arc<AtomicBool>>,
+) -> Result<CompletionOutcome, (StatusCode, String)>
+where
+    F: FnMut(&str, Option<u64>) + Send + 'static,
+{
+    let prepared = prepare_completion(body)?;
+    let PreparedCompletion {
+        data_dir,
+        provider,
+        model,
+        secret,
+        system,
+        messages,
+        redactions,
+        scrubbed_count,
+        temperature,
+        max_tokens,
+    } = prepared;
+    let provider_clone = provider.clone();
+    let model_clone = model.clone();
+    let mut on_delta = on_delta;
+    let call = tokio::task::spawn_blocking(move || {
+        execute_chat_stream(
+            &provider_clone,
+            secret.as_ref(),
+            &model_clone,
+            system.as_deref(),
+            &messages,
+            temperature,
+            max_tokens,
+            redactions,
+            &mut on_delta,
+            cancel.as_deref(),
+        )
+    })
+    .await;
+
+    match call {
+        Ok(Ok(reply)) => Ok(finish_outcome(
+            &data_dir,
+            provider,
+            model,
+            scrubbed_count,
+            reply,
+        )),
         Ok(Err(message)) => Err((StatusCode::BAD_GATEWAY, message)),
         Err(err) => Err((StatusCode::INTERNAL_SERVER_ERROR, err.to_string())),
     }
@@ -790,9 +959,17 @@ struct ChatReply {
     tokens_in: Option<u64>,
     tokens_out: Option<u64>,
     latency_ms: u64,
+    ttft_ms: Option<u64>,
+    streamed: bool,
+    cost_usd: Option<f64>,
+    stream_fallback: Option<String>,
 }
 
-fn execute_chat(
+/// URL, headers and JSON body for one chat request. `stream` flips each protocol's
+/// native streaming switch; with `stream == false` the request is byte-identical to
+/// the one `execute_chat` always sent.
+#[allow(clippy::too_many_arguments)]
+fn build_chat_request(
     provider: &StoredProvider,
     secret: Option<&Secret>,
     model: &str,
@@ -800,7 +977,8 @@ fn execute_chat(
     messages: &[ChatMessage],
     temperature: Option<f32>,
     max_tokens: Option<u32>,
-) -> Result<ChatReply, String> {
+    stream: bool,
+) -> (String, BTreeMap<String, String>, Value) {
     let base = provider.base_url.trim_end_matches('/');
     let mut headers = provider.headers.clone();
     let (url, payload) = match provider.protocol {
@@ -832,6 +1010,10 @@ fn execute_chat(
             }
             if let Some(max) = max_tokens {
                 body["max_tokens"] = json!(max);
+            }
+            if stream {
+                body["stream"] = json!(true);
+                body["stream_options"] = json!({ "include_usage": true });
             }
             (url, body)
         }
@@ -874,13 +1056,21 @@ fn execute_chat(
             if let Some(temp) = temperature {
                 body["temperature"] = json!(temp);
             }
+            if stream {
+                body["stream"] = json!(true);
+            }
             (url, body)
         }
         LlmProtocol::GoogleGemini => {
-            let url = if base.ends_with("/v1beta") {
-                format!("{base}/models/{model}:generateContent")
+            let method = if stream {
+                "streamGenerateContent?alt=sse"
             } else {
-                format!("{base}/v1beta/models/{model}:generateContent")
+                "generateContent"
+            };
+            let url = if base.ends_with("/v1beta") {
+                format!("{base}/models/{model}:{method}")
+            } else {
+                format!("{base}/v1beta/models/{model}:{method}")
             };
             if let Some(secret) = secret {
                 headers.insert(
@@ -939,13 +1129,34 @@ fn execute_chat(
             }
             let body = json!({
                 "model": model,
-                "stream": false,
+                "stream": stream,
                 "messages": wire_messages,
             });
             (url, body)
         }
     };
+    (url, headers, payload)
+}
 
+fn execute_chat(
+    provider: &StoredProvider,
+    secret: Option<&Secret>,
+    model: &str,
+    system: Option<&str>,
+    messages: &[ChatMessage],
+    temperature: Option<f32>,
+    max_tokens: Option<u32>,
+) -> Result<ChatReply, String> {
+    let (url, headers, payload) = build_chat_request(
+        provider,
+        secret,
+        model,
+        system,
+        messages,
+        temperature,
+        max_tokens,
+        false,
+    );
     let response = curl_json("POST", &url, &headers, Some(&payload), secret)?;
     if !(200..300).contains(&response.status) {
         return Err(format!(
@@ -957,12 +1168,194 @@ fn execute_chat(
     let parsed: Value = serde_json::from_str(&response.body)
         .map_err(|err| format!("provider returned invalid JSON: {err}"))?;
     let (text, tokens_in, tokens_out) = parse_chat_reply(provider.protocol, &parsed)?;
+    let cost_usd = parsed.pointer("/usage/cost").and_then(Value::as_f64);
     Ok(ChatReply {
         text,
         tokens_in,
         tokens_out,
         latency_ms: response.latency_ms,
+        ttft_ms: None,
+        streamed: false,
+        cost_usd,
+        stream_fallback: None,
     })
+}
+
+/// Streams one chat completion, falling back to [`execute_chat`] when streaming is
+/// unsupported or fails before any text was delivered. Returned text is restored.
+#[allow(clippy::too_many_arguments)]
+fn execute_chat_stream(
+    provider: &StoredProvider,
+    secret: Option<&Secret>,
+    model: &str,
+    system: Option<&str>,
+    messages: &[ChatMessage],
+    temperature: Option<f32>,
+    max_tokens: Option<u32>,
+    redactions: Vec<jarvis_gateway::Redaction>,
+    on_delta: &mut dyn FnMut(&str, Option<u64>),
+    cancel: Option<&AtomicBool>,
+) -> Result<ChatReply, String> {
+    let (url, headers, payload) = build_chat_request(
+        provider,
+        secret,
+        model,
+        system,
+        messages,
+        temperature,
+        max_tokens,
+        true,
+    );
+    let accept = if provider.protocol == LlmProtocol::Ollama {
+        "application/x-ndjson"
+    } else {
+        "text/event-stream"
+    };
+    let mut parser = StreamParser::new(provider.protocol);
+    let mut restorer = DeltaRestorer::new(redactions);
+    let mut restored_text = String::new();
+    let mut ttft_ms: Option<u64> = None;
+    let mut first_sent = false;
+    let started = Instant::now();
+
+    let mut deliver = |text: String, ttft: Option<u64>| {
+        if text.is_empty() {
+            return;
+        }
+        restored_text.push_str(&text);
+        on_delta(&text, ttft);
+    };
+
+    let stream_result = curl_stream(
+        &url,
+        &headers,
+        &payload,
+        secret,
+        accept,
+        cancel,
+        &mut |line| {
+            if let Some(delta) = parser.feed_line(line) {
+                if ttft_ms.is_none() {
+                    ttft_ms =
+                        Some(u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX));
+                }
+                let out = restorer.push(&delta);
+                if !out.is_empty() {
+                    let ttft = if first_sent { None } else { ttft_ms };
+                    first_sent = true;
+                    deliver(out, ttft);
+                }
+            }
+        },
+    );
+    if let Some(delta) = parser.finish() {
+        if ttft_ms.is_none() {
+            ttft_ms = Some(u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX));
+        }
+        let out = restorer.push(&delta);
+        let ttft = if first_sent { None } else { ttft_ms };
+        if !out.is_empty() {
+            first_sent = true;
+        }
+        deliver(out, ttft);
+    }
+    let tail = restorer.finish();
+    let ttft_tail = if first_sent { None } else { ttft_ms };
+    if !tail.is_empty() {
+        first_sent = true;
+    }
+    deliver(tail, ttft_tail);
+    let latency_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+
+    if cancel.is_some_and(|c| c.load(Ordering::SeqCst)) {
+        return Err("cancelled by owner".to_owned());
+    }
+
+    let fallback_reason: String = match stream_result {
+        Ok(status) if (200..300).contains(&status) => {
+            if let Some(err) = parser.error() {
+                if first_sent {
+                    return Err(format!(
+                        "provider stream error: {}",
+                        scrub_secret(err, secret)
+                    ));
+                }
+                format!(
+                    "stream error before first token: {}",
+                    scrub_secret(err, secret)
+                )
+            } else if parser.events() > 0 {
+                let usage = parser.usage().clone();
+                return Ok(ChatReply {
+                    text: restored_text,
+                    tokens_in: usage.tokens_in,
+                    tokens_out: usage.tokens_out,
+                    latency_ms,
+                    ttft_ms: if first_sent { ttft_ms } else { None },
+                    streamed: first_sent,
+                    cost_usd: usage.cost_usd,
+                    stream_fallback: None,
+                });
+            } else if let Some(reply) = plain_json_reply(provider.protocol, parser.raw_body()) {
+                // The endpoint ignored the stream switch and answered with one JSON body.
+                let (text, tokens_in, tokens_out, cost_usd) = reply;
+                return Ok(ChatReply {
+                    text: restorer.restore_all(&text),
+                    tokens_in,
+                    tokens_out,
+                    latency_ms,
+                    ttft_ms: None,
+                    streamed: false,
+                    cost_usd,
+                    stream_fallback: Some("provider answered without a stream".to_owned()),
+                });
+            } else {
+                "provider returned no stream events".to_owned()
+            }
+        }
+        Ok(status) => {
+            let detail = parser
+                .error()
+                .map(|e| scrub_secret(e, secret))
+                .unwrap_or_else(|| extract_provider_error(parser.raw_body(), secret));
+            if first_sent {
+                return Err(format!("provider returned HTTP {status}: {detail}"));
+            }
+            format!("stream request returned HTTP {status}: {detail}")
+        }
+        Err(message) => {
+            if first_sent {
+                return Err(message);
+            }
+            format!("stream transport failed: {message}")
+        }
+    };
+
+    let mut reply = execute_chat(
+        provider,
+        secret,
+        model,
+        system,
+        messages,
+        temperature,
+        max_tokens,
+    )?;
+    reply.text = restorer.restore_all(&reply.text);
+    reply.stream_fallback = Some(fallback_reason);
+    Ok(reply)
+}
+
+type PlainReply = (String, Option<u64>, Option<u64>, Option<f64>);
+
+fn plain_json_reply(protocol: LlmProtocol, body: &str) -> Option<PlainReply> {
+    let trimmed = body.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let parsed: Value = serde_json::from_str(trimmed).ok()?;
+    let (text, tokens_in, tokens_out) = parse_chat_reply(protocol, &parsed).ok()?;
+    let cost = parsed.pointer("/usage/cost").and_then(Value::as_f64);
+    Some((text, tokens_in, tokens_out, cost))
 }
 
 fn parse_chat_reply(
@@ -1271,6 +1664,146 @@ fn curl_json(
         body: resp_body.to_owned(),
         latency_ms,
     })
+}
+
+/// Marker written by curl's `--write-out` to stderr after the body, so stdout stays
+/// a pure byte stream that can be parsed line by line while it arrives.
+const STATUS_MARKER: &str = "__JARVIS_HTTP_STATUS__";
+
+/// POST `body` and hand each response line to `on_line` as soon as curl receives it
+/// (`curl -N`, no output buffering). Returns the HTTP status code.
+///
+/// Same transport hardening as [`curl_json`]: request config (including the API key
+/// header) goes through stdin `-K -`, never argv; the payload goes through a `0600`
+/// ephemeral file removed on drop; curl errors are passed through `scrub_secret`.
+/// When `cancel` flips to true the curl child is killed.
+fn curl_stream(
+    url: &str,
+    headers: &BTreeMap<String, String>,
+    body: &Value,
+    secret: Option<&Secret>,
+    accept: &str,
+    cancel: Option<&AtomicBool>,
+    on_line: &mut dyn FnMut(&str),
+) -> Result<u16, String> {
+    let mut config = String::new();
+    config.push_str("silent\nshow-error\nno-buffer\n");
+    config.push_str("connect-timeout = 10\n");
+    config.push_str("max-time = 300\n");
+    config.push_str("request = \"POST\"\n");
+    config.push_str(&format!("header = \"Accept: {}\"\n", escape_curl(accept)));
+    config.push_str("header = \"User-Agent: jarvisd\"\n");
+    config.push_str("header = \"Content-Type: application/json\"\n");
+    for (key, value) in headers {
+        if key.chars().any(char::is_control) || value.chars().any(char::is_control) {
+            return Err("request header contains control characters".to_owned());
+        }
+        config.push_str(&format!(
+            "header = \"{}: {}\"\n",
+            escape_curl(key),
+            escape_curl(value)
+        ));
+    }
+    config.push_str(&format!("url = \"{}\"\n", escape_curl(url)));
+    config.push_str(&format!(
+        "write-out = \"%{{stderr}}\\n{STATUS_MARKER}%{{http_code}}\\n\"\n"
+    ));
+    let bytes = serde_json::to_vec(body).map_err(|err| err.to_string())?;
+    let path = write_ephemeral_payload(&bytes)?;
+    config.push_str(&format!(
+        "data-binary = \"@{}\"\n",
+        escape_curl(&path.to_string_lossy())
+    ));
+    let _temp_guard = TempFileGuard(path);
+
+    let mut child = Command::new("curl")
+        .args(["-K", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|err| format!("failed to run curl: {err}"))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin
+            .write_all(config.as_bytes())
+            .map_err(|err| format!("failed writing request config: {err}"))?;
+    }
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| "curl stdout unavailable".to_owned())?;
+    let mut stderr = child
+        .stderr
+        .take()
+        .ok_or_else(|| "curl stderr unavailable".to_owned())?;
+    let child = Mutex::new(child);
+    let finished = AtomicBool::new(false);
+    let cancelled = AtomicBool::new(false);
+
+    let read_result: Result<(), String> = std::thread::scope(|scope| {
+        if let Some(flag) = cancel {
+            let child = &child;
+            let finished = &finished;
+            let cancelled = &cancelled;
+            scope.spawn(move || {
+                while !finished.load(Ordering::SeqCst) {
+                    if flag.load(Ordering::SeqCst) {
+                        cancelled.store(true, Ordering::SeqCst);
+                        if let Ok(mut c) = child.lock() {
+                            let _ = c.kill();
+                        }
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(40));
+                }
+            });
+        }
+        let mut reader = BufReader::new(stdout);
+        let mut buf: Vec<u8> = Vec::with_capacity(4096);
+        let outcome = loop {
+            buf.clear();
+            match reader.read_until(b'\n', &mut buf) {
+                Ok(0) => break Ok(()),
+                Ok(_) => {
+                    let line = String::from_utf8_lossy(&buf);
+                    on_line(&line);
+                }
+                Err(err) => break Err(format!("reading provider stream failed: {err}")),
+            }
+        };
+        finished.store(true, Ordering::SeqCst);
+        outcome
+    });
+
+    let mut err_text = String::new();
+    let _ = stderr.read_to_string(&mut err_text);
+    let status = child
+        .into_inner()
+        .map_err(|_| "curl child lock poisoned".to_owned())?
+        .wait()
+        .map_err(|err| format!("LLM stream failed: {err}"))?;
+    if cancelled.load(Ordering::SeqCst) {
+        return Err("cancelled by owner".to_owned());
+    }
+    read_result?;
+    let code = err_text
+        .lines()
+        .rev()
+        .find_map(|line| line.strip_prefix(STATUS_MARKER))
+        .and_then(|c| c.trim().parse::<u16>().ok())
+        .unwrap_or(0);
+    if !status.success() {
+        let diag: String = err_text
+            .lines()
+            .filter(|line| !line.starts_with(STATUS_MARKER))
+            .collect::<Vec<_>>()
+            .join(" ");
+        return Err(format!(
+            "connection failed: {}",
+            scrub_secret(diag.trim(), secret)
+        ));
+    }
+    Ok(code)
 }
 
 fn write_ephemeral_payload(bytes: &[u8]) -> Result<PathBuf, String> {

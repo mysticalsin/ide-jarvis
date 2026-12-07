@@ -35,7 +35,7 @@ pub use container::{
 pub use project_vm::{
     evaluate_egress, EgressCheckResult, EgressMode, ProjectVmRecord, ProjectVmStartSpec,
     ProjectVmState, ProjectVmSupervisor, VmBackendKind, VmExecOutput, VmRuntimeProbe,
-    VmShellCommand, VmSnapshot,
+    VmShellCommand, VmSnapshot, VmStream,
 };
 pub use worktree::{
     ReapedWorktree, WorktreeCleanup, WorktreeDisposition, WorktreeLifecycleAction,

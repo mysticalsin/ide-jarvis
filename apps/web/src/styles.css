@@ -12826,6 +12826,66 @@ html[data-theme="light"] .cm-tok-attr {
   font-size: var(--text-sm);
 }
 
+/* P1 stream HUD — every value is measured by jarvisd; missing values read n/a */
+.stream-hud {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 3px 9px;
+  border-radius: var(--control-radius);
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  font-family: var(--mono);
+  font-size: var(--text-2xs);
+  align-self: flex-start;
+}
+.stream-hud.is-compact {
+  padding: 1px 7px;
+  gap: 2px 8px;
+}
+.stream-hud-item {
+  white-space: nowrap;
+}
+.stream-hud-mode {
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.stream-hud-mode.is-streamed,
+.stream-hud-mode.is-streaming {
+  color: var(--pass);
+  border-color: color-mix(in srgb, var(--pass) 35%, transparent);
+}
+.stream-hud-mode.is-fallback {
+  color: var(--wait);
+  border-color: color-mix(in srgb, var(--wait) 35%, transparent);
+}
+.thr-live-reply {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: var(--surface-radius);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line));
+  background: var(--panel);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.thr-live-reply .thr-assistant-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.thr-last-hud {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: var(--text-2xs);
+}
+
 /* Airy topbar & composer controls shrink discipline alongside VM pill */
 .thr-topbar-left .thr-branch-inline {
   flex-shrink: 0;
@@ -13652,4 +13712,259 @@ html[data-theme="light"] .cm-tok-attr {
   .toast {
     animation: none;
   }
+}
+
+/* P1-3..P1-6: AgentTimeline, inline Ask approval card, live stdout stream, diff peek, retry */
+.agent-tools-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.agent-timeline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 6px 8px;
+  border-radius: var(--control-radius);
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  min-width: 0;
+}
+
+.agent-timeline-list {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.agent-timeline-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: var(--text-2xs);
+  line-height: 1.3;
+}
+
+.agent-stage-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--line);
+  flex: 0 0 auto;
+}
+
+.agent-timeline-step.is-active {
+  color: var(--ink);
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel));
+}
+
+.agent-timeline-step.is-active .agent-stage-dot {
+  background: var(--accent-hot);
+  animation: agent-stage-pulse 900ms ease-in-out infinite;
+}
+
+.agent-timeline-step.is-done {
+  color: var(--ink);
+  border-color: color-mix(in srgb, var(--pass) 40%, var(--line));
+}
+
+.agent-timeline-step.is-done .agent-stage-dot {
+  background: var(--pass);
+}
+
+.agent-timeline-step.is-fail {
+  color: var(--fail);
+  border-color: color-mix(in srgb, var(--fail) 50%, var(--line));
+  background: color-mix(in srgb, var(--fail) 10%, var(--panel));
+}
+
+.agent-timeline-step.is-fail .agent-stage-dot {
+  background: var(--fail);
+}
+
+.agent-stage-fail {
+  font-weight: 700;
+}
+
+.agent-stage-ms,
+.agent-timeline-elapsed {
+  font-size: var(--text-2xs);
+}
+
+@keyframes agent-stage-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.agent-approval-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--surface-radius);
+  border: 1px solid color-mix(in srgb, var(--wait) 55%, var(--line));
+  background: color-mix(in srgb, var(--wait) 8%, var(--panel-2));
+  min-width: 0;
+}
+
+.agent-approval-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+
+.agent-approval-pill {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  color: var(--wait);
+  border: 1px solid color-mix(in srgb, var(--wait) 45%, transparent);
+  background: color-mix(in srgb, var(--wait) 14%, transparent);
+}
+
+.agent-approval-cmd-wrap,
+.agent-approval-edit-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.agent-approval-label {
+  font-size: var(--text-2xs);
+}
+
+.agent-approval-cmd-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border-radius: var(--control-radius);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+}
+
+.agent-approval-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.agent-approval-reject-btn {
+  color: var(--fail);
+  border-color: color-mix(in srgb, var(--fail) 38%, var(--line));
+}
+
+.agent-approval-err {
+  margin: 0;
+  color: var(--fail);
+  font-size: var(--text-xs);
+}
+
+.agent-active-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.agent-live-output {
+  margin: 0;
+  padding: 8px 10px;
+  max-height: 220px;
+  overflow: auto;
+  border-radius: var(--pane-radius);
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  font-family: var(--mono);
+  font-size: var(--text-2xs);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.agent-live-output .is-stderr {
+  color: var(--wait);
+}
+
+.agent-diff-peek {
+  border-radius: var(--pane-radius);
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  max-height: 240px;
+  overflow: auto;
+  min-width: 0;
+}
+
+.agent-diff-peek-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--text-2xs);
+}
+
+.agent-tool-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.agent-approval-mode-btn.is-on {
+  border-color: color-mix(in srgb, var(--wait) 55%, var(--line));
+  color: var(--wait);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-timeline-step.is-active .agent-stage-dot {
+    animation: none;
+  }
+}
+
+/* ── P0-4 Welcome starter Run now ───────────────────────────────────────── */
+.welcome-template-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.welcome-template-card .welcome-template {
+  flex: 1;
+}
+
+.welcome-run-now {
+  width: 100%;
+  justify-content: center;
+  border-radius: var(--control-radius);
+  font-size: var(--text-xs);
+  min-height: var(--row-height);
 }

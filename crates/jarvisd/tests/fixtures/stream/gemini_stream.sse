@@ -1,0 +1,6 @@
+data: {"candidates": [{"content": {"parts": [{"text": "Gem"}],"role": "model"},"index": 0}],"usageMetadata": {"promptTokenCount": 8,"totalTokenCount": 8},"modelVersion": "fixture-gemini"}
+
+data: {"candidates": [{"content": {"parts": [{"text": "ini says"}],"role": "model"},"index": 0}],"usageMetadata": {"promptTokenCount": 8,"candidatesTokenCount": 3,"totalTokenCount": 11},"modelVersion": "fixture-gemini"}
+
+data: {"candidates": [{"content": {"parts": [{"text": " hi."}],"role": "model"},"finishReason": "STOP","index": 0}],"usageMetadata": {"promptTokenCount": 8,"candidatesTokenCount": 5,"totalTokenCount": 13},"modelVersion": "fixture-gemini"}
+

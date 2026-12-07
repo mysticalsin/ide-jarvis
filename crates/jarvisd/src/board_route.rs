@@ -960,6 +960,165 @@ pub(crate) fn append_kind(
     Ok(event)
 }
 
+static PERM_LOG_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+
+fn perm_lock() -> std::sync::MutexGuard<'static, ()> {
+    PERM_LOG_LOCK
+        .get_or_init(|| Mutex::new(()))
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Record an agent Ask-mode permission event (`permission.requested` or
+/// `permission.answered`) in the project's permission JSONL log, and — when a linked
+/// board card exists in an eligible lane — append `AgentNeedsInput` / `AgentResumed`
+/// through the canonical board + event store pipeline. Never fails the caller.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn record_agent_permission_event(
+    project_id: &str,
+    card_id: Option<&str>,
+    run_id: &str,
+    approval_id: &str,
+    thread_id: &str,
+    tool: &str,
+    request_kind: jarvis_events::RequestKind,
+    decision: Option<&str>,
+    reason: &str,
+) {
+    use std::io::Write;
+
+    let clean_project = crate::workspace_code::safe_project(project_id);
+    let safe_reason: String = crate::crash_bundle::redact_text(reason)
+        .chars()
+        .take(500)
+        .collect();
+    let ts_ms = now_ms();
+    let event_type = if decision.is_none() {
+        "permission.requested"
+    } else {
+        "permission.answered"
+    };
+
+    if let Ok(data_dir) = data_dir() {
+        let log_path = data_dir
+            .join("projects")
+            .join(&clean_project)
+            .join("permission_events.jsonl");
+        let record = serde_json::json!({
+            "type": event_type,
+            "ts_ms": ts_ms,
+            "project_id": clean_project,
+            "thread_id": thread_id,
+            "card_id": card_id,
+            "run_id": run_id,
+            "approval_id": approval_id,
+            "tool": tool,
+            "request_kind": request_kind,
+            "reason": safe_reason,
+            "decision": decision,
+        });
+        let _guard = perm_lock();
+        if let Some(parent) = log_path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Ok(mut file) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&log_path)
+        {
+            if let Ok(line) = serde_json::to_string(&record) {
+                let _ = writeln!(file, "{line}");
+            }
+        }
+    }
+
+    let Some(cid) = card_id.map(str::trim).filter(|s| !s.is_empty()) else {
+        return;
+    };
+    let Some(app) = APP.get() else {
+        return;
+    };
+    let mut guard = app.lock();
+    let lane = guard
+        .boards
+        .get(&clean_project)
+        .and_then(|board| board.cards.get(cid))
+        .map(|card| card.lane);
+
+    let kind = match (decision, lane) {
+        (None, Some(Lane::Working | Lane::Review | Lane::Qa)) => EventKind::AgentNeedsInput {
+            reason: format!("permission.requested: {safe_reason}"),
+        },
+        (Some(_), Some(Lane::NeedsYou)) => EventKind::AgentResumed,
+        _ => return,
+    };
+
+    let Ok(existing) = guard.store.read(cid) else {
+        return;
+    };
+    let seq = existing
+        .last()
+        .map(|event| event.seq.saturating_add(1))
+        .unwrap_or(1);
+    let org_id = existing
+        .last()
+        .map(|event| event.corr.org_id.clone())
+        .unwrap_or_else(|| "local".to_owned());
+
+    let event = Envelope {
+        id: format!("perm-{cid}-{seq}"),
+        seq,
+        ts_ms,
+        corr: Correlation {
+            org_id,
+            project_id: clean_project.clone(),
+            card_id: cid.to_owned(),
+            run_id: Some(run_id.to_owned()),
+            request_kind: decision.is_none().then_some(request_kind),
+            ..Correlation::default()
+        },
+        kind,
+    };
+    let board = guard.boards.entry(clean_project).or_default();
+    if board.apply(&event).is_ok() && guard.store.append(&event).is_ok() {
+        if let Ok(frame) = serde_json::to_string(&event) {
+            crate::events::publish(&frame);
+        }
+    }
+}
+
+/// Returns recorded permission events (`permission.requested` / `permission.answered`)
+/// for a given thread.
+pub(crate) fn list_agent_permission_events(
+    project_id: &str,
+    thread_id: &str,
+) -> Result<Vec<serde_json::Value>, String> {
+    let clean_project = crate::workspace_code::safe_project(project_id);
+    let data_dir = data_dir()?;
+    let log_path = data_dir
+        .join("projects")
+        .join(&clean_project)
+        .join("permission_events.jsonl");
+    if !log_path.is_file() {
+        return Ok(Vec::new());
+    }
+    let _guard = perm_lock();
+    let raw = std::fs::read_to_string(&log_path).map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if let Ok(val) = serde_json::from_str::<serde_json::Value>(trimmed) {
+            if val.get("thread_id").and_then(|v| v.as_str()) == Some(thread_id) {
+                out.push(val);
+            }
+        }
+    }
+    Ok(out)
+}
+
 #[derive(Serialize)]
 struct LaneResponse {
     lane: Lane,

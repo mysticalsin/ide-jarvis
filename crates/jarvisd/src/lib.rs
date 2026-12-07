@@ -27,6 +27,7 @@ mod hunks;
 mod inspector;
 mod lessons;
 mod llm;
+mod llm_stream;
 mod memory;
 mod merge_pr;
 mod mobile;

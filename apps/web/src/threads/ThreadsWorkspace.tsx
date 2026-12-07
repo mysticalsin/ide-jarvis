@@ -12,7 +12,6 @@ import {
   type OpenFileTab,
   type PermissionMode,
   type ProposedEdit,
-  type ThreadTurn,
   type TreeEntry,
   type WorkspaceEntry,
   type WorkspaceMode,
@@ -24,7 +23,16 @@ import {
   type TaskSelectionResult,
 } from "../studio/types";
 import { AgentToolTraceList, LiveAgentRunCard, type LiveAgentState } from "./AgentToolList";
-import { runAutonomousAgentStream } from "./agentStream";
+import { liveAgentCallbacks, newLiveAgentState } from "./agentRunState";
+import {
+  cancelAgentRun,
+  runAutonomousAgentStream,
+  sendAgentApprovalDecision,
+  sendThreadMessageStream,
+  type StreamHudData,
+  type ThreadSendResult,
+} from "./agentStream";
+import { StreamHud } from "./StreamHud";
 import { ParsedDiffView, RichMessage, StudioIcon } from "./ThreadFormatting";
 import { ProjectVmModal, ProjectVmPill, type ProjectVmResponse } from "../vm/ProjectVmModal";
 import { FIRST_TASKS } from "../onboarding/WelcomeFlow";
@@ -56,12 +64,14 @@ function parseQuery(search: string): {
   project: string;
   initialThreadId: string | null;
   initialPrompt: string;
+  initialAutorun: boolean;
 } {
   const params = new URLSearchParams(search);
   return {
     project: params.get("project") || "jarvis",
     initialThreadId: params.get("thread") || null,
     initialPrompt: (params.get("prompt") ?? "").slice(0, 4000),
+    initialAutorun: params.get("autorun") === "1",
   };
 }
 
@@ -96,7 +106,7 @@ function shortTime(ts: number): string {
 }
 
 export function ThreadsWorkspace({ search }: { search: string }) {
-  const { project, initialThreadId, initialPrompt } = parseQuery(search);
+  const { project, initialThreadId, initialPrompt, initialAutorun } = parseQuery(search);
 
   // Core data
   const [ready, setReady] = useState(false);
@@ -140,10 +150,14 @@ export function ThreadsWorkspace({ search }: { search: string }) {
   const [prompt, setPrompt] = useState(initialPrompt);
   const [attachedFiles, setAttachedFiles] = useState<string[]>([]);
   const [includeDiff, setIncludeDiff] = useState(false);
-  const [agentMode, setAgentMode] = useState(false);
+  const [agentMode, setAgentMode] = useState(initialAutorun);
+  const [agentApprovalMode, setAgentApprovalMode] = useState<"auto" | "ask">("auto");
   const [autoCodebase, setAutoCodebase] = useState(true);
   const [liveAgent, setLiveAgent] = useState<LiveAgentState | null>(null);
+  const [liveReply, setLiveReply] = useState<{ text: string; hud: StreamHudData | null } | null>(null);
+  const [lastHud, setLastHud] = useState<{ threadId: string; hud: StreamHudData } | null>(null);
   const agentAbortRef = useRef<AbortController | null>(null);
+  const agentRunThreadRef = useRef<string | null>(null);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const [attachSearch, setAttachSearch] = useState("");
   const [sending, setSending] = useState(false);
@@ -426,6 +440,7 @@ export function ThreadsWorkspace({ search }: { search: string }) {
     const params = new URLSearchParams(window.location.search);
     params.set("project", project);
     params.delete("prompt");
+    params.delete("autorun");
     if (activeThreadId) params.set("thread", activeThreadId);
     else params.delete("thread");
     const nextUrl = `/threads?${params.toString()}`;
@@ -546,6 +561,194 @@ export function ThreadsWorkspace({ search }: { search: string }) {
     return body as CodeThread;
   };
 
+  const executeAutonomousRun = useCallback(
+    async ({
+      thread,
+      promptText,
+      retryFromTurnId,
+      retryFromStep,
+      modeOverride,
+    }: {
+      thread: CodeThread;
+      promptText: string;
+      retryFromTurnId?: string;
+      retryFromStep?: number;
+      modeOverride?: "auto" | "ask";
+    }) => {
+      const effectiveMode = modeOverride ?? agentApprovalMode;
+      const controller = new AbortController();
+      agentAbortRef.current = controller;
+      agentRunThreadRef.current = thread.id;
+      setLiveAgent(
+        newLiveAgentState(
+          vmState?.vm?.backend ?? vmState?.recommended_backend ?? null,
+          effectiveMode,
+        ),
+      );
+
+      let doneThread: CodeThread | null = null;
+      const baseCallbacks = liveAgentCallbacks(setLiveAgent);
+      await runAutonomousAgentStream(
+        thread.id,
+        {
+          project,
+          root: thread.workspace_root,
+          prompt: promptText,
+          attached_files: attachedFiles,
+          include_diff: includeDiff,
+          auto_codebase: autoCodebase,
+          provider_id: parsedModelChoice?.provider_id ?? null,
+          model: parsedModelChoice?.model ?? null,
+          harness_id: harnessOverride === "auto" ? null : harnessOverride,
+          permission_mode:
+            permissionMode === "plan"
+              ? "plan"
+              : effectiveMode === "ask"
+                ? "ask"
+                : "auto_edit",
+          mode: effectiveMode,
+          ...(retryFromTurnId ? { retry_from_turn_id: retryFromTurnId } : {}),
+          ...(typeof retryFromStep === "number" ? { retry_from_step: retryFromStep } : {}),
+        },
+        {
+          ...baseCallbacks,
+          onDone: (done) => {
+            doneThread = done.thread;
+            if (done.hud) setLastHud({ threadId: done.thread.id, hud: done.hud });
+            setThreads((prev) => [done.thread, ...prev.filter((t) => t.id !== done.thread.id)]);
+            setActiveThreadId(done.thread.id);
+            setLiveAgent(null);
+            if (done.stopped) {
+              showBanner("Agent run stopped");
+            }
+            const lastTurn = [...done.thread.messages]
+              .reverse()
+              .find((m) => m.role === "assistant");
+            if (lastTurn?.turn_diff) {
+              setSelectedDiffTurnId(lastTurn.id);
+              setDiffScope("turn");
+            }
+          },
+          onError: (msg) => {
+            setSendError(msg);
+            setLiveAgent(null);
+          },
+        },
+        controller.signal,
+      );
+      agentAbortRef.current = null;
+      agentRunThreadRef.current = null;
+      const rootToRefresh =
+        (doneThread as CodeThread | null)?.workspace_root || thread.workspace_root || activeRoot;
+      if (rootToRefresh) {
+        await refreshWorkspace(rootToRefresh);
+      }
+    },
+    [
+      agentApprovalMode,
+      vmState,
+      project,
+      attachedFiles,
+      includeDiff,
+      autoCodebase,
+      parsedModelChoice,
+      harnessOverride,
+      permissionMode,
+      activeRoot,
+      refreshWorkspace,
+      showBanner,
+    ],
+  );
+
+  const handleRetryAgentTurn = useCallback(
+    async (turnId: string, step?: number) => {
+      if (!activeThread || sending) return;
+      const msgs = activeThread.messages;
+      const idx = msgs.findIndex((m) => m.id === turnId);
+      let pairedPrompt = "";
+      for (let i = idx >= 0 ? idx - 1 : msgs.length - 1; i >= 0; i -= 1) {
+        if (msgs[i].role === "user") {
+          pairedPrompt = msgs[i].content;
+          break;
+        }
+      }
+      setSending(true);
+      setSendError(null);
+      try {
+        await executeAutonomousRun({
+          thread: activeThread,
+          promptText: pairedPrompt,
+          retryFromTurnId: turnId,
+          retryFromStep: step,
+        });
+      } catch (err) {
+        if ((err as Error)?.name !== "AbortError") {
+          setSendError(err instanceof Error ? err.message : "Failed to retry agent run");
+        }
+        setLiveAgent(null);
+      } finally {
+        setSending(false);
+      }
+    },
+    [activeThread, sending, executeAutonomousRun],
+  );
+
+  const autorunFiredRef = useRef(false);
+  useEffect(() => {
+    if (!ready || !initialAutorun || autorunFiredRef.current) return;
+    if (models.length === 0) {
+      autorunFiredRef.current = true;
+      showBanner("Connect an LLM in Models & LLMs to run this prompt");
+      return;
+    }
+    const text = initialPrompt.trim();
+    if (!text) {
+      autorunFiredRef.current = true;
+      return;
+    }
+    if (!selectedModelKey || sending) return;
+    autorunFiredRef.current = true;
+    void (async () => {
+      setSending(true);
+      setSendError(null);
+      try {
+        let targetThread = activeThread;
+        if (!targetThread) {
+          targetThread = await createThreadRecord({
+            title: text.slice(0, 56),
+            workspaceMode: draftWorkspaceMode,
+            branchName: draftBranchName,
+            permMode: permissionMode,
+          });
+          setThreads((prev) => [targetThread!, ...prev]);
+          setActiveThreadId(targetThread.id);
+        }
+        setPrompt("");
+        await executeAutonomousRun({ thread: targetThread, promptText: text });
+      } catch (err) {
+        if ((err as Error)?.name !== "AbortError") {
+          setSendError(err instanceof Error ? err.message : "Failed to run starter prompt");
+        }
+        setLiveAgent(null);
+      } finally {
+        setSending(false);
+      }
+    })();
+  }, [
+    ready,
+    initialAutorun,
+    initialPrompt,
+    models.length,
+    selectedModelKey,
+    sending,
+    activeThread,
+    draftWorkspaceMode,
+    draftBranchName,
+    permissionMode,
+    executeAutonomousRun,
+    showBanner,
+  ]);
+
   // Send prompt (single thread OR multi-model parallel race!)
   const handleSend = async (event?: React.FormEvent) => {
     if (event) event.preventDefault();
@@ -630,22 +833,16 @@ export function ThreadsWorkspace({ search }: { search: string }) {
       }
 
       if (agentMode) {
-        const controller = new AbortController();
-        agentAbortRef.current = controller;
-        setLiveAgent({
-          phase: "starting",
-          step: 0,
-          maxSteps: 6,
-          vmBackend: vmState?.vm?.backend ?? vmState?.recommended_backend ?? null,
-          retrievedFiles: [],
-          activeTool: null,
-          traces: [],
-          streamText: "",
-        });
         setPrompt("");
+        await executeAutonomousRun({ thread: targetThread, promptText: text });
+        return;
+      }
 
-        let doneThread: CodeThread | null = null;
-        await runAutonomousAgentStream(
+      // Real upstream token streaming: deltas render as the provider produces them.
+      setLiveReply({ text: "", hud: null });
+      let sendBody: ThreadSendResult;
+      try {
+        sendBody = await sendThreadMessageStream(
           targetThread.id,
           {
             project,
@@ -653,92 +850,27 @@ export function ThreadsWorkspace({ search }: { search: string }) {
             prompt: text,
             attached_files: attachedFiles,
             include_diff: includeDiff,
-            auto_codebase: autoCodebase,
             provider_id: parsedModelChoice?.provider_id ?? null,
             model: parsedModelChoice?.model ?? null,
             harness_id: harnessOverride === "auto" ? null : harnessOverride,
-            permission_mode: permissionMode === "ask" ? "auto_edit" : permissionMode,
+            permission_mode: permissionMode,
+            scrub_secrets: true,
           },
           {
-            onStatus: (s) => {
-              setLiveAgent((prev) =>
-                prev
-                  ? {
-                      ...prev,
-                      phase: s.phase || prev.phase,
-                      step: s.step ?? prev.step,
-                      maxSteps: s.max_steps ?? prev.maxSteps,
-                      vmBackend: s.vm_backend ?? prev.vmBackend,
-                      retrievedFiles: s.retrieved_files ?? prev.retrievedFiles,
-                    }
-                  : prev,
-              );
-            },
-            onToolStart: (t) => {
-              setLiveAgent((prev) => (prev ? { ...prev, activeTool: t } : prev));
-            },
-            onToolResult: (trace) => {
-              setLiveAgent((prev) =>
-                prev
-                  ? { ...prev, activeTool: null, traces: [...prev.traces, trace] }
-                  : prev,
-              );
-            },
-            onDelta: (delta) => {
-              setLiveAgent((prev) =>
-                prev ? { ...prev, streamText: prev.streamText + delta } : prev,
-              );
-            },
-            onDone: (done) => {
-              doneThread = done.thread;
-              setThreads((prev) => [done.thread, ...prev.filter((t) => t.id !== done.thread.id)]);
-              setActiveThreadId(done.thread.id);
-              setLiveAgent(null);
-              const lastTurn = [...done.thread.messages]
-                .reverse()
-                .find((m) => m.role === "assistant");
-              if (lastTurn?.turn_diff) {
-                setSelectedDiffTurnId(lastTurn.id);
-                setDiffScope("turn");
-              }
-            },
-            onError: (msg) => {
-              setSendError(msg);
-              setLiveAgent(null);
-            },
+            onDelta: (delta) =>
+              setLiveReply((prev) => ({ text: (prev?.text ?? "") + delta, hud: prev?.hud ?? null })),
+            onStatus: (s) =>
+              setLiveReply((prev) =>
+                prev ? { ...prev, hud: { ...(prev.hud ?? {}), ...(s.hud ?? {}), ttft_ms: s.ttft_ms ?? s.hud?.ttft_ms ?? prev.hud?.ttft_ms ?? null } } : prev,
+              ),
           },
-          controller.signal,
         );
-        agentAbortRef.current = null;
-        const rootToRefresh = (doneThread as CodeThread | null)?.workspace_root || targetThread.workspace_root || activeRoot;
-        if (rootToRefresh) {
-          await refreshWorkspace(rootToRefresh);
-        }
-        return;
+      } finally {
+        setLiveReply(null);
       }
-
-      const sendRes = await fetch(`/v1/code/threads/${encodeURIComponent(targetThread.id)}/send`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          project,
-          root: targetThread.workspace_root,
-          prompt: text,
-          attached_files: attachedFiles,
-          include_diff: includeDiff,
-          provider_id: parsedModelChoice?.provider_id ?? null,
-          model: parsedModelChoice?.model ?? null,
-          harness_id: harnessOverride === "auto" ? null : harnessOverride,
-          permission_mode: permissionMode,
-          scrub_secrets: true,
-        }),
-      });
-      const sendBody = await sendRes.json();
-      if (!sendRes.ok) {
-        throw new Error(sendBody?.error || `Request failed (${sendRes.status})`);
-      }
-      const updated = sendBody.thread as CodeThread;
-      const reply = sendBody.reply as ThreadTurn | undefined;
+      const updated = sendBody.thread;
+      const reply = sendBody.reply;
+      if (sendBody.hud) setLastHud({ threadId: updated.id, hud: sendBody.hud });
       setThreads((prev) => [updated, ...prev.filter((t) => t.id !== updated.id)]);
       setActiveThreadId(updated.id);
       setPrompt("");
@@ -1672,12 +1804,28 @@ export function ThreadsWorkspace({ search }: { search: string }) {
                             {turn.latency_ms !== null ? (
                               <span className="muted mono thr-latency">{turn.latency_ms}ms</span>
                             ) : null}
+
+                            {!sending && (turn.tool_calls?.length || turn.edits.length) ? (
+                              <button
+                                type="button"
+                                className="thr-mini-btn agent-retry-turn-btn"
+                                data-agent-retry-turn={turn.id}
+                                title="Restore pre-turn checkpoints and re-run"
+                                onClick={() => void handleRetryAgentTurn(turn.id)}
+                              >
+                                ↺ Retry
+                              </button>
+                            ) : null}
                           </div>
 
                           {turn.tool_calls && turn.tool_calls.length > 0 ? (
                             <AgentToolTraceList
                               traces={turn.tool_calls}
+                              totalDurationMs={turn.latency_ms}
                               onOpenFile={(p) => void openFileInInspector(p)}
+                              onRetryStep={
+                                sending ? undefined : (step) => void handleRetryAgentTurn(turn.id, step)
+                              }
                             />
                           ) : null}
 
@@ -1756,12 +1904,48 @@ export function ThreadsWorkspace({ search }: { search: string }) {
                   <LiveAgentRunCard
                     state={liveAgent}
                     onCancel={() => {
-                      agentAbortRef.current?.abort();
-                      setLiveAgent(null);
-                      setSending(false);
+                      const runThread = agentRunThreadRef.current ?? activeThreadId;
+                      if (runThread && liveAgent.runId) {
+                        void cancelAgentRun(runThread, liveAgent.runId).then((ok) => {
+                          if (!ok) {
+                            agentAbortRef.current?.abort();
+                            setLiveAgent(null);
+                            setSending(false);
+                          }
+                        });
+                      } else {
+                        agentAbortRef.current?.abort();
+                        setLiveAgent(null);
+                        setSending(false);
+                      }
+                    }}
+                    onApprovalDecision={async (decisionBody) => {
+                      const runThread = agentRunThreadRef.current ?? activeThreadId;
+                      if (!runThread || !liveAgent.runId) {
+                        throw new Error("No active agent run");
+                      }
+                      await sendAgentApprovalDecision(runThread, liveAgent.runId, decisionBody);
                     }}
                     onOpenFile={(p) => void openFileInInspector(p)}
                   />
+                ) : null}
+                {liveReply ? (
+                  <article className="thr-live-reply" data-thread-live-reply="">
+                    <div className="thr-assistant-meta">
+                      <span className="vm-dot is-on" aria-hidden="true" />
+                      <span className="mono muted">
+                        {liveReply.text ? "streaming…" : "waiting for first token…"}
+                      </span>
+                      <StreamHud hud={liveReply.hud} live compact />
+                    </div>
+                    {liveReply.text ? <RichMessage text={liveReply.text} /> : null}
+                  </article>
+                ) : null}
+                {!liveReply && !liveAgent && lastHud && lastHud.threadId === activeThread?.id ? (
+                  <div className="thr-last-hud" data-thread-last-hud="">
+                    <span className="muted">Last reply</span>
+                    <StreamHud hud={lastHud.hud} compact />
+                  </div>
                 ) : null}
                 <div ref={streamEndRef} />
               </div>
@@ -1799,6 +1983,20 @@ export function ThreadsWorkspace({ search }: { search: string }) {
                   onClick={() => setAutoCodebase((v) => !v)}
                 >
                   {autoCodebase ? "✓ @codebase" : "@codebase"}
+                </button>
+              ) : null}
+
+              {agentMode ? (
+                <button
+                  type="button"
+                  className={`thr-chip-btn agent-approval-mode-btn ${agentApprovalMode === "ask" ? "is-on" : ""}`}
+                  data-thr-agent-approval-mode={agentApprovalMode}
+                  title="Ask before run_command/edit_file or run automatically"
+                  onClick={() =>
+                    setAgentApprovalMode((m) => (m === "auto" ? "ask" : "auto"))
+                  }
+                >
+                  {agentApprovalMode === "ask" ? "Mode: Ask" : "Mode: Auto"}
                 </button>
               ) : null}
 
