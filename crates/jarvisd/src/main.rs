@@ -3,9 +3,11 @@
 //! Binds `127.0.0.1:7341` unless `--port` is set. `GET /v1/health` returns
 //! the crate version. `GET /healthz` is the readiness probe: 200 when the
 //! event log, enterprise directory, and memory stub are readable, otherwise
-//! 503. The event log lives under `--data-dir` (a per-process temp directory
-//! when the flag is omitted). If the port is already taken, the process exits
-//! 2 and prints `port <port> in use`.
+//! 503. The event log lives under `--data-dir` (falling back to
+//! `JARVIS_DATA_DIR`, or a per-process temp directory when unset). If the port
+//! is already taken, the process exits 2 and prints `port <port> in use`.
+//! `JARVIS_RATE_LIMIT` and `JARVIS_RATE_LIMIT_WINDOW_SECS` set the HTTP
+//! quota. A value that is not an integer greater than or equal to 1 exits 2.
 
 use std::io::ErrorKind;
 use std::path::PathBuf;
@@ -32,6 +34,8 @@ struct Failure {
 async fn run() -> Result<(), Failure> {
     let args =
         parse_args(std::env::args().skip(1)).map_err(|message| Failure { code: 2, message })?;
+    let rate_limit =
+        jarvisd::RateLimitPolicy::from_env().map_err(|message| Failure { code: 2, message })?;
     let data_dir = args.data_dir.unwrap_or_else(default_data_dir);
     jarvisd::init(data_dir.clone()).map_err(|message| Failure { code: 1, message })?;
     let addr = jarvisd::listen_addr(args.port);
@@ -53,7 +57,7 @@ async fn run() -> Result<(), Failure> {
     };
 
     jarvisd::spawn_t4(data_dir);
-    axum::serve(listener, jarvisd::router())
+    axum::serve(listener, jarvisd::router_with_rate_limit(rate_limit))
         .await
         .map_err(|err| Failure {
             code: 1,

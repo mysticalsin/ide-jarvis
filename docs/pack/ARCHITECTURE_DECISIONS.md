@@ -120,6 +120,16 @@ Adapters never write to the event log directly; `jarvisd` maps `AdapterEvent` to
 
 **Why.** It runs in the browser and in Tauri, which keeps one client. The GPU does the visual work; the CPU hot spot (layout) is isolated so it can be ported alone.
 
+## ADR-015: jarvisd answers with rate-limit headers
+
+**Decision.** Every `jarvisd` HTTP response except the CORS `OPTIONS` preflight carries a fixed-window quota: `RateLimit-Policy`, `RateLimit`, `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset`. A request past the quota is `429` with `Retry-After` and a JSON body. The window is per `Authorization` value. A missing credential shares one `anonymous` window. The default is 600 requests per 10 seconds. `JARVIS_RATE_LIMIT` and `JARVIS_RATE_LIMIT_WINDOW_SECS` override it, and each must be an integer greater than or equal to 1. A refused request does not append an event. `OPTIONS` is answered by the CORS layer and does not spend quota.
+
+**Alternatives.** (a) One window for every caller. A script that sends its own token would spend the budget the board uses. (b) A new event kind for each refusal. Transport noise would show up on the board projection.
+
+**Why.** The daemon listens on localhost and the web client polls. The headers tell that client, and any other caller, the quota and when to retry. The event log stays a record of board facts.
+
+**Revisit if** a measured poll rate in this repo exceeds the default, or one limit has to be shared across processes.
+
 ## ADR-011: Repository layout
 
 ```
