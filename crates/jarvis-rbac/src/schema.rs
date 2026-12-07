@@ -51,10 +51,21 @@ CREATE TABLE IF NOT EXISTS audit_entries (
 );
 ";
 
-/// PRD entities other than the identity tables above. `events` is omitted on
-/// purpose: `jarvis-store` owns that table.
+/// A project is created explicitly. Stage 1 only addressed projects through
+/// the board path. `name` and `created_at_ms` are part of that record.
+const PROJECTS_SQL: &str = "
+CREATE TABLE IF NOT EXISTS projects (
+    org_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    created_at_ms INTEGER NOT NULL,
+    PRIMARY KEY (org_id, id)
+);
+";
+
+/// PRD entities other than the identity tables and `projects`. `events` is
+/// omitted on purpose: `jarvis-store` owns that table.
 const STUB_TABLES: &[&str] = &[
-    "projects",
     "repositories",
     "repo_dependencies",
     "cards",
@@ -87,6 +98,7 @@ const STUB_TABLES: &[&str] = &[
 /// Full DDL for migration 1. Safe to run more than once.
 pub fn migration_sql() -> String {
     let mut sql = String::from(IDENTITY_SQL);
+    sql.push_str(PROJECTS_SQL);
     for table in STUB_TABLES {
         debug_assert!(table
             .bytes()

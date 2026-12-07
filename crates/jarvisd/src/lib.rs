@@ -23,6 +23,7 @@ mod memory;
 mod merge_pr;
 mod mobile;
 mod needs_input;
+mod projects;
 mod qa;
 mod registry;
 mod review;
@@ -69,6 +70,7 @@ pub fn router() -> Router {
         .merge(events::router())
         .merge(enterprise::router())
         .merge(secrets::router())
+        .merge(projects::router())
         .merge(board_route::router())
         .merge(mobile::router())
         .merge(start::router())
