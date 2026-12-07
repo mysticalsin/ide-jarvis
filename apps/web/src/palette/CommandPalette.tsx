@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { RAIL_DESTINATIONS } from "../chrome/Shell";
 import {
   COMMANDS,
   filterCommands,
@@ -20,6 +21,114 @@ interface Result {
 
 const PENDING_KEY = "jarvis-pending-command";
 
+/** Omnibar v2: typed result groups after the commands. */
+type OmniKind = "route" | "file" | "symbol" | "thread";
+
+interface OmniItem {
+  kind: OmniKind;
+  id: string;
+  title: string;
+  detail: string;
+  href: string;
+}
+
+type PaletteItem = { kind: "command"; command: Command } | OmniItem;
+
+interface RemoteResults {
+  query: string;
+  status: "idle" | "loading" | "done";
+  files: OmniItem[];
+  symbols: OmniItem[];
+  threads: OmniItem[];
+}
+
+const EMPTY_REMOTE: RemoteResults = { query: "", status: "idle", files: [], symbols: [], threads: [] };
+const SEARCH_DEBOUNCE_MS = 150;
+const MIN_REMOTE_QUERY = 2;
+const GROUP_LIMIT = 6;
+const OMNI_GROUPS: ReadonlyArray<{ kind: OmniKind; label: string }> = [
+  { kind: "route", label: "Routes" },
+  { kind: "file", label: "Files" },
+  { kind: "symbol", label: "Symbols" },
+  { kind: "thread", label: "Threads" },
+];
+
+/** Rail routes that no navigate command already covers. */
+const OMNI_ROUTES = RAIL_DESTINATIONS.filter(
+  (route) => !COMMANDS.some((command) => command.effect === "navigate" && command.href === route.href),
+);
+
+function matchRoutes(query: string): OmniItem[] {
+  const needle = query.trim().toLowerCase();
+  return OMNI_ROUTES.filter(
+    (route) => !needle || route.label.toLowerCase().includes(needle) || route.href.toLowerCase().includes(needle),
+  ).map((route) => ({ kind: "route", id: route.id, title: route.label, detail: route.href, href: route.href }));
+}
+
+function codeHref(project: string, path: string): string {
+  const params = new URLSearchParams();
+  params.set("project", project);
+  params.set("file", path);
+  return `/code?${params.toString()}`;
+}
+
+async function searchDaemon(query: string, project: string, signal: AbortSignal): Promise<RemoteResults> {
+  const p = encodeURIComponent(project);
+  const q = encodeURIComponent(query);
+  const getJson = async <T,>(url: string): Promise<T | null> => {
+    const response = await fetch(url, { signal, cache: "no-store" });
+    return response.ok ? ((await response.json()) as T) : null;
+  };
+  const [tree, symbols, threads] = await Promise.allSettled([
+    getJson<{ entries?: Array<{ path: string; name: string; is_dir: boolean }> }>(`/v1/code/tree?project=${p}&q=${q}`),
+    getJson<{ symbols?: Array<{ name: string; kind: string; path: string; line: number }> }>(
+      `/v1/code/symbols?project=${p}&q=${q}&limit=${GROUP_LIMIT}`,
+    ),
+    getJson<{ threads?: Array<{ id: string; title: string; status?: string }> }>(`/v1/code/threads?project=${p}`),
+  ]);
+  const needle = query.toLowerCase();
+  return {
+    query,
+    status: "done",
+    files:
+      tree.status === "fulfilled" && tree.value?.entries
+        ? tree.value.entries
+            .filter((entry) => !entry.is_dir)
+            .slice(0, GROUP_LIMIT)
+            .map((entry) => ({
+              kind: "file" as const,
+              id: entry.path,
+              title: entry.name,
+              detail: entry.path,
+              href: codeHref(project, entry.path),
+            }))
+        : [],
+    symbols:
+      symbols.status === "fulfilled" && symbols.value?.symbols
+        ? symbols.value.symbols.slice(0, GROUP_LIMIT).map((symbol) => ({
+            kind: "symbol" as const,
+            id: `${symbol.path}:${symbol.line}:${symbol.name}`,
+            title: symbol.name,
+            detail: `${symbol.kind} · ${symbol.path}:${symbol.line}`,
+            href: codeHref(project, symbol.path),
+          }))
+        : [],
+    threads:
+      threads.status === "fulfilled" && threads.value?.threads
+        ? threads.value.threads
+            .filter((thread) => thread.title.toLowerCase().includes(needle))
+            .slice(0, GROUP_LIMIT)
+            .map((thread) => ({
+              kind: "thread" as const,
+              id: thread.id,
+              title: thread.title,
+              detail: thread.status ?? "thread",
+              href: `/threads?project=${p}&thread=${encodeURIComponent(thread.id)}`,
+            }))
+        : [],
+  };
+}
+
 /** Dispatch commands handled app-wide (not only on the board). */
 const GLOBAL_DISPATCH: Record<string, string> = {
   "welcome.open": "jarvis-open-welcome",
@@ -33,9 +142,65 @@ export function CommandPalette({ project, search }: { project: string; search: s
   const [result, setResult] = useState<Result | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
+  const [remote, setRemote] = useState<RemoteResults>(EMPTY_REMOTE);
+  const searchTimer = useRef<number | null>(null);
+  const searchAbort = useRef<AbortController | null>(null);
   const filtered = useMemo(() => filterCommands(COMMANDS, query), [query]);
+  const routes = useMemo(() => matchRoutes(query), [query]);
+  const live = remote.query === query.trim() ? remote : EMPTY_REMOTE;
+  const items = useMemo<PaletteItem[]>(
+    () => [
+      ...filtered.map((command) => ({ kind: "command" as const, command })),
+      ...routes,
+      ...live.files,
+      ...live.symbols,
+      ...live.threads,
+    ],
+    [filtered, routes, live],
+  );
   const pending = COMMANDS.find((command) => command.id === pendingId) ?? null;
-  const index = filtered.length === 0 ? 0 : ((selected % filtered.length) + filtered.length) % filtered.length;
+  const index = items.length === 0 ? 0 : ((selected % items.length) + items.length) % items.length;
+
+  useEffect(() => {
+    if (surface !== "palette") return;
+    document
+      .querySelector<HTMLElement>("[data-palette-list] [aria-selected='true']")
+      ?.scrollIntoView({ block: "nearest" });
+  }, [surface, index, items]);
+
+  const cancelSearch = useCallback(() => {
+    if (searchTimer.current !== null) {
+      window.clearTimeout(searchTimer.current);
+      searchTimer.current = null;
+    }
+    searchAbort.current?.abort();
+    searchAbort.current = null;
+  }, []);
+
+  // Debounced daemon search for Files / Symbols / Threads. Runs only when the query
+  // changes, never while a one-way door confirmation is showing.
+  useEffect(() => {
+    cancelSearch();
+    const needle = query.trim();
+    if (surface !== "palette" || needle.length < MIN_REMOTE_QUERY) {
+      setRemote(EMPTY_REMOTE);
+      return;
+    }
+    setRemote({ ...EMPTY_REMOTE, query: needle, status: "loading" });
+    searchTimer.current = window.setTimeout(() => {
+      searchTimer.current = null;
+      const controller = new AbortController();
+      searchAbort.current = controller;
+      void searchDaemon(needle, project, controller.signal)
+        .then((next) => {
+          if (!controller.signal.aborted) setRemote(next);
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setRemote({ ...EMPTY_REMOTE, query: needle, status: "done" });
+        });
+    }, SEARCH_DEBOUNCE_MS);
+    return cancelSearch;
+  }, [query, surface, project, cancelSearch]);
 
   useEffect(() => {
     if (surface !== "palette") return;
@@ -93,20 +258,18 @@ export function CommandPalette({ project, search }: { project: string; search: s
         }
         if (event.key === "ArrowDown") {
           event.preventDefault();
-          setSelected((current) => (filtered.length === 0 ? 0 : (current + 1) % filtered.length));
+          setSelected(items.length === 0 ? 0 : (index + 1) % items.length);
           return;
         }
         if (event.key === "ArrowUp") {
           event.preventDefault();
-          setSelected((current) =>
-            filtered.length === 0 ? 0 : (current - 1 + filtered.length) % filtered.length,
-          );
+          setSelected(items.length === 0 ? 0 : (index - 1 + items.length) % items.length);
           return;
         }
         if (event.key === "Enter") {
           event.preventDefault();
-          const command = filtered[index];
-          if (command) void run(command, false);
+          const item = items[index];
+          if (item) runItem(item);
           return;
         }
         return;
@@ -126,9 +289,20 @@ export function CommandPalette({ project, search }: { project: string; search: s
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [surface, pending, filtered, index, project, search]);
+  }, [surface, pending, items, index, project, search]);
+
+  function runItem(item: PaletteItem) {
+    if (item.kind === "command") {
+      void run(item.command, false);
+      return;
+    }
+    cancelSearch();
+    setSurface(null);
+    window.location.assign(item.kind === "route" ? withSearch(item.href, project, search) : item.href);
+  }
 
   async function run(command: Command, confirmed: boolean) {
+    cancelSearch();
     const plan = planCommand(command, confirmed, selectedCardId());
     if (plan.type === "confirm") {
       setSurface("palette");
@@ -265,7 +439,7 @@ export function CommandPalette({ project, search }: { project: string; search: s
                   className="palette-query"
                   data-palette-query=""
                   value={query}
-                  placeholder="Search commands"
+                  placeholder="Search commands, routes, files, symbols, threads"
                   aria-label="Search commands"
                   aria-controls="command-palette-list"
                   onChange={(event) => {
@@ -275,6 +449,9 @@ export function CommandPalette({ project, search }: { project: string; search: s
                   }}
                 />
                 <ul id="command-palette-list" className="palette-list" role="listbox" data-palette-list="">
+                  <li className="palette-group" role="presentation" data-omni-group="command">
+                    Commands
+                  </li>
                   {filtered.length === 0 ? <li className="palette-empty">No commands</li> : null}
                   {filtered.map((command, row) => (
                     <li key={command.id}>
@@ -297,6 +474,48 @@ export function CommandPalette({ project, search }: { project: string; search: s
                       </div>
                     </li>
                   ))}
+                  {OMNI_GROUPS.map((group) => {
+                    const groupItems =
+                      group.kind === "route"
+                        ? routes
+                        : group.kind === "file"
+                          ? live.files
+                          : group.kind === "symbol"
+                            ? live.symbols
+                            : live.threads;
+                    const loading = group.kind === "file" && live.status === "loading";
+                    if (groupItems.length === 0 && !loading) return null;
+                    return (
+                      <li key={group.kind} className="palette-group-block" role="presentation">
+                        <div className="palette-group" data-omni-group={group.kind}>
+                          {group.label}
+                          {loading ? <span className="palette-group-status">Searching…</span> : null}
+                        </div>
+                        <ul role="group" aria-label={group.label}>
+                          {groupItems.map((item) => {
+                            const row = items.indexOf(item);
+                            return (
+                              <li key={`${item.kind}:${item.id}`}>
+                                <div
+                                  role="option"
+                                  id={`omni-${item.kind}-${row}`}
+                                  data-omni-kind={item.kind}
+                                  data-omni-id={item.id}
+                                  aria-selected={row === index}
+                                  className="palette-row"
+                                  onMouseEnter={() => setSelected(row)}
+                                  onClick={() => runItem(item)}
+                                >
+                                  <span className="palette-omni-title">{item.title}</span>
+                                  <span className="palette-meta palette-omni-detail">{item.detail}</span>
+                                </div>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </li>
+                    );
+                  })}
                 </ul>
               </>
             )}

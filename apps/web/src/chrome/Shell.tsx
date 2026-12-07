@@ -96,6 +96,14 @@ const PLATFORM: readonly NavItem[] = [
   { id: "benchmark", href: "/benchmark", label: "Benchmark", icon: "benchmark" },
 ];
 
+/** Every rail destination except the flag-gated Universe; the omnibar's Routes group reads this. */
+export const RAIL_DESTINATIONS: ReadonlyArray<{ id: string; href: string; label: string }> = [
+  ...PRIMARY,
+  ...MORE_WORKSPACE,
+  ...INTELLIGENCE,
+  ...PLATFORM,
+].map(({ id, href, label }) => ({ id, href, label }));
+
 const RAIL_MORE_KEY = "jarvis.rail.more";
 
 /** Routes that live under "More"; when one is active the disclosure auto-expands. */

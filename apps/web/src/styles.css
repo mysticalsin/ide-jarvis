@@ -13398,3 +13398,51 @@ html[data-theme="light"] .cm-tok-attr {
     transition: none;
   }
 }
+
+/* ── P0-3 Omnibar v2 result groups ──────────────────────────────────────── */
+.palette-group {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 8px 8px 2px;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.palette-list > .palette-group:first-child {
+  margin-top: 0;
+}
+
+.palette-group-block > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.palette-group-status {
+  color: var(--muted);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.palette-omni-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-omni-detail {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--text-2xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
