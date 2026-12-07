@@ -30,6 +30,7 @@ mod qa;
 mod rate_limit;
 mod registry;
 mod review;
+mod search;
 mod secrets;
 mod sessions;
 mod settings;
@@ -99,6 +100,7 @@ pub fn router_with_rate_limit(policy: RateLimitPolicy) -> Router {
         .merge(secrets::router())
         .merge(projects::router())
         .merge(board_route::router())
+        .merge(search::router())
         .merge(mobile::router())
         .merge(start::router())
         .merge(review::router())
