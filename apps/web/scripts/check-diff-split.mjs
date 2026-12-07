@@ -331,6 +331,7 @@ try {
   await page.reload();
   await page.waitForSelector('[data-surface="code-workspace"][data-ready="yes"]');
   await page.locator('[data-code-file="src/engine.rs"]').click();
+  await page.waitForSelector('[data-code-editor-host="src/engine.rs"] .cm-content');
   await page.locator('[data-code-view-mode="diff"]').click();
   await page.waitForSelector('[data-code-diff-view="src/engine.rs"][data-diff-layout="split"]');
 
