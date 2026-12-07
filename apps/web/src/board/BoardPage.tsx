@@ -8,6 +8,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from "react";
+import { PresenceMark } from "../chrome/PresenceMark";
 import { cardTone, fleetRoster, laneCount, longestWaitMs } from "./fleet";
 import {
   familyLabel,
@@ -823,6 +824,7 @@ export function BoardPage({ search }: BoardPageProps) {
     <main className="board-page" data-board="" data-board-keys="" data-link-phase={link.state.phase}>
       <header className="topbar" data-topbar="">
         <h1>Board</h1>
+        <PresenceMark />
         <a href={`/factory?project=${encodeURIComponent(project)}`}>Factory</a>
         <a href="/control-room">Control Room</a>
         <LessonHook project={project} />

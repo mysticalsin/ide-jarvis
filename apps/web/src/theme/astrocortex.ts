@@ -124,6 +124,34 @@ export const BRAIN_ALIASES = {
   "--brain-fold": "var(--motion-fold)",
 } as const;
 
+/**
+ * Title-bar presence from DESIGN_SYSTEM.md.
+ * Listening grows 8%. Attention pulses `--wait` three times.
+ * Each pulse reuses the 180ms card motion so the fold and card travel can
+ * go to 0 under reduced motion without freezing the opacity pulse.
+ * Speaking swells with the audio envelope: no scale is specified.
+ */
+export const ORB_TOKENS = {
+  "--orb-size": "22px",
+  "--orb-idle": "var(--accent)",
+  "--orb-thinking": "var(--accent-hot)",
+  "--orb-attention": "var(--wait)",
+  "--orb-listen-scale": "1.08",
+  "--orb-attention-pulses": "3",
+  "--orb-pulse": "180ms",
+  "--orb-speak": "envelope",
+} as const;
+
+/**
+ * Card colour follows chief.colour().
+ * Green border: one-key decision ready. Yellow: needs judgment. Red: blocked or failing.
+ */
+export const CARD_COLOUR_TOKENS = {
+  "--card-ready": "var(--pass)",
+  "--card-judgment": "var(--wait)",
+  "--card-blocked": "var(--fail)",
+} as const;
+
 export function astrocortexColors(appearance: AstrocortexAppearance): AstrocortexColors {
   return appearance === "light" ? ASTROCORTEX_LIGHT : ASTROCORTEX_DARK;
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { PresenceMark } from "../chrome/PresenceMark";
 import { ControlRoomPage } from "./ControlRoomPage";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
@@ -164,6 +165,7 @@ export function ControlRoom({ search }: { search: string }) {
       <header className="control-bar">
         <a href="/">Jarvis</a>
         <h1>Control Room</h1>
+        <PresenceMark />
         <a href="/board">Board</a>
         <p className="muted" data-terminal-count={terminals.length}>
           {terminals.length} terminals

@@ -65,6 +65,19 @@
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   --motion-card: 180ms;
   --motion-fold: 900ms;
+  /* Orb presence. Speaking has no fixed scale: it follows the audio envelope. */
+  --orb-size: 22px;
+  --orb-idle: var(--accent);
+  --orb-thinking: var(--accent-hot);
+  --orb-attention: var(--wait);
+  --orb-listen-scale: 1.08;
+  --orb-attention-pulses: 3;
+  --orb-pulse: 180ms;
+  --orb-speak: envelope;
+  /* chief.colour(): ready, judgment, blocked. */
+  --card-ready: var(--pass);
+  --card-judgment: var(--wait);
+  --card-blocked: var(--fail);
   --text-2xs: 0.6875rem;
   --text-xs: 0.75rem;
   --text-sm: 0.8125rem;
@@ -265,6 +278,61 @@ h1 {
 .topbar .stream,
 .topbar .status {
   margin-left: auto;
+}
+
+.presence {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  height: var(--orb-size);
+  color: var(--orb-idle);
+  white-space: nowrap;
+}
+
+.presence-orb {
+  display: block;
+  width: var(--orb-size);
+  height: var(--orb-size);
+}
+
+.presence[data-orb="listening"] .presence-orb {
+  transform: scale(var(--orb-listen-scale));
+}
+
+.presence[data-orb="thinking"] {
+  color: var(--orb-thinking);
+}
+
+.presence[data-orb="attention"] {
+  color: var(--orb-attention);
+  animation-name: orb-attention;
+  animation-duration: var(--orb-pulse);
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: var(--orb-attention-pulses);
+}
+
+.presence-mock {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--text-2xs);
+  letter-spacing: 0.06em;
+}
+
+@keyframes orb-attention {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .presence[data-orb="listening"] .presence-orb {
+    transform: none;
+  }
 }
 
 .stream,
@@ -1343,7 +1411,7 @@ tr[data-retired="yes"] {
 }
 
 .merge-id {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: 12px;
 }
 
@@ -1355,7 +1423,7 @@ tr[data-retired="yes"] {
 }
 
 .signal {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: 11px;
   line-height: 1.4;
   color: var(--muted);
@@ -1590,7 +1658,7 @@ tr[data-retired="yes"] {
 }
 
 .state-pill {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: 11px;
 }
 
@@ -1613,7 +1681,7 @@ tr[data-retired="yes"] {
 .stage-elapsed,
 .stage-card-agent,
 .edge-list {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: 11px;
   color: var(--muted);
 }
@@ -1643,7 +1711,7 @@ tr[data-retired="yes"] {
 
 .stage-card-title {
   color: var(--ink);
-  font-family: system-ui, -apple-system, sans-serif;
+  font-family: var(--sans);
   font-size: 12px;
 }
 
@@ -1926,16 +1994,16 @@ tr[data-retired="yes"] {
 }
 
 .card[data-tone="wait"] {
-  box-shadow: inset 2px 0 0 var(--wait);
-  background: color-mix(in srgb, var(--wait) 8%, transparent);
+  box-shadow: inset 2px 0 0 var(--card-judgment);
+  background: color-mix(in srgb, var(--card-judgment) 8%, transparent);
 }
 
 .card[data-tone="fail"] {
-  box-shadow: inset 2px 0 0 var(--fail);
+  box-shadow: inset 2px 0 0 var(--card-blocked);
 }
 
 .card[data-tone="pass"] {
-  box-shadow: inset 2px 0 0 var(--pass);
+  box-shadow: inset 2px 0 0 var(--card-ready);
 }
 
 .card[data-tone].card-selected {
@@ -1989,7 +2057,7 @@ tr[data-retired="yes"] {
 }
 
 .card[data-tone="wait"] .wait-badge {
-  color: var(--wait);
+  color: var(--card-judgment);
 }
 
 .ask {
@@ -2408,7 +2476,7 @@ html[data-theme="light"] .idea-form button:hover {
 .terminal-tile {
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 2px;
+  border-radius: var(--radius);
   overflow: hidden;
   min-width: 0;
 }
@@ -2432,7 +2500,7 @@ html[data-theme="light"] .idea-form button:hover {
   flex-wrap: wrap;
   gap: 8px;
   min-width: 0;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: 12px;
 }
 
@@ -2478,7 +2546,7 @@ html[data-theme="light"] .idea-form button:hover {
 
 .process-inspector dd {
   margin: 0;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   overflow-wrap: anywhere;
 }
 
@@ -2496,14 +2564,14 @@ html[data-theme="light"] .idea-form button:hover {
   color: var(--ink);
   background: var(--bg);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--control-radius);
   padding: 4px 8px;
 }
 
 .process-inspector ol {
   margin: 8px 0 0;
   padding-left: 18px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: 12px;
 }
 
@@ -2528,7 +2596,7 @@ html[data-theme="light"] .idea-form button:hover {
 .control-extensions .panel {
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 2px;
+  border-radius: var(--radius);
   padding: 10px;
 }
 
@@ -2550,9 +2618,9 @@ html[data-theme="light"] .idea-form button:hover {
 .control-extensions select {
   font: inherit;
   color: var(--ink);
-  background: #11141b;
+  background: var(--panel-2);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--control-radius);
   padding: 4px 8px;
 }
 
@@ -2560,9 +2628,9 @@ html[data-theme="light"] .idea-form button:hover {
   font: inherit;
   font-size: 13px;
   color: var(--ink);
-  background: #11141b;
+  background: var(--panel-2);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--control-radius);
   padding: 4px 8px;
 }
 
@@ -2580,9 +2648,9 @@ html[data-theme="light"] .idea-form button:hover {
   display: inline-block;
   margin-left: 8px;
   padding: 0 6px;
-  border: 1px solid #e6c07a;
-  color: #e6c07a;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  border: 1px solid var(--wait);
+  color: var(--wait);
+  font-family: var(--mono);
   font-size: 12px;
   letter-spacing: 0.04em;
 }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { familyLabel, formatMs, notRecordedIntel } from "../board/format";
+import { PresenceMark } from "../chrome/PresenceMark";
 import { SignalRow } from "../board/MergeIntel";
 import { MockBadge } from "../chrome/MockBadge";
 import { DaemonLinkBanner } from "../link/OfflineBanner";
@@ -134,6 +135,7 @@ function CanvasPage({ search }: FactoryPageProps) {
       </aside>
       <header className="factory-topbar">
         <h1>Factory</h1>
+        <PresenceMark />
         <p
           data-template={canvas?.template ?? ""}
           data-loading={canvas || error ? undefined : "factory"}
