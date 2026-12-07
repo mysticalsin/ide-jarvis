@@ -69,13 +69,23 @@ pnpm dev
 curl -fsS -D - http://127.0.0.1:7341/v1/health
 ```
 
-Expect HTTP 200 and `{"status":"ok","version":"0.1.0"}`. `version` is the `jarvisd` crate version from the workspace (`0.1.0`).
+Expect HTTP 200 and `{"status":"ok","version":"0.1.0"}`. `version` is the `jarvisd` crate version from the workspace (`0.1.0`). This is the liveness and version check. It can return 200 while the process is not ready to serve the board.
 
 The same check through the web proxy, once `pnpm dev` is up:
 
 ```sh
 curl -fsS http://127.0.0.1:4173/v1/health
 ```
+
+## Readiness probe
+
+`GET /healthz` is the readiness probe on the daemon port. It returns 200 when the event log, the enterprise directory, and the memory stub are readable. It returns 503 when any of those checks fail. The probe does not create those files. The web client proxies `/v1` only, so this route stays on `127.0.0.1:7341`.
+
+```sh
+curl -fsS -D - http://127.0.0.1:7341/healthz
+```
+
+A ready body is `{"status":"ok","ready":true,"checks":[{"name":"event_log","status":"ok"},{"name":"enterprise","status":"ok"},{"name":"memory","status":"ok"}]}`. `curl -fsS` exits non-zero on 503.
 
 ## Open the board
 

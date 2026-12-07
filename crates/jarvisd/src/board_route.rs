@@ -26,6 +26,8 @@ use serde::{Deserialize, Serialize};
 
 static APP: OnceLock<Arc<App>> = OnceLock::new();
 
+const EVENT_LOG_FILE: &str = "events.sqlite";
+
 struct App {
     inner: Mutex<Inner>,
 }
@@ -73,7 +75,7 @@ impl App {
         // MOCK vault file only when JARVIS_SECRETS_VAULT=1. The flag stays off
         // for this release, so startup does not create a secrets store.
         crate::secrets::install(&data_dir)?;
-        let db_path = data_dir.join("events.sqlite");
+        let db_path = data_dir.join(EVENT_LOG_FILE);
         let store = EventStore::open(&db_path)
             .map_err(|err| format!("cannot open event log {}: {err}", db_path.display()))?;
         let boards = load_boards(&store).map_err(|err| format!("cannot rebuild board: {err}"))?;
@@ -269,6 +271,23 @@ pub(crate) fn append_registry(mut event: Envelope) -> Result<Envelope, String> {
         crate::events::publish(&frame);
     }
     Ok(event)
+}
+
+/// Read the open event log. Missing files stay missing: this does not create one.
+pub(crate) fn probe_event_log() -> Result<(), String> {
+    let app = APP
+        .get()
+        .ok_or_else(|| "data directory was not initialized".to_owned())?;
+    let guard = app.lock();
+    let path = guard.data_dir.join(EVENT_LOG_FILE);
+    if !path.is_file() {
+        return Err(format!("event log is missing: {}", path.display()));
+    }
+    guard
+        .store
+        .card_ids()
+        .map(|_| ())
+        .map_err(|err| err.to_string())
 }
 
 /// Directory passed to [`init`]. Worktrees live under it.

@@ -18,7 +18,7 @@ use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::Response;
 use axum::routing::get;
 use axum::Router;
-use jarvis_rbac::{AuditEntry, Directory, EnterpriseFlags, RbacError, DEFAULT_ORG_ID};
+use jarvis_rbac::{AuditEntry, Directory, EnterpriseFlags, RbacError, DEFAULT_ORG_ID, MIGRATION_ID};
 use serde::Deserialize;
 use serde::Serialize;
 
@@ -41,6 +41,35 @@ pub fn install(data_dir: &Path) -> Result<(), String> {
     // A second caller may have installed the directory while this one opened.
     // Dropping the extra connection leaves the first one in place.
     let _ = DIRECTORY.set(Mutex::new(directory));
+    Ok(())
+}
+
+/// The installed directory is readable and its migration is current.
+///
+/// A missing database file stays missing. This does not open or create one.
+pub(crate) fn probe() -> Result<(), String> {
+    let directory = DIRECTORY
+        .get()
+        .ok_or_else(|| "enterprise directory was not initialized".to_owned())?;
+    let data_dir = crate::board_route::data_dir()?;
+    let path = data_dir.join(Directory::file_name());
+    if !path.is_file() {
+        return Err(format!(
+            "enterprise directory is missing: {}",
+            path.display()
+        ));
+    }
+    let guard = directory.lock().unwrap_or_else(|err| err.into_inner());
+    let version = guard.user_version().map_err(|err| err.to_string())?;
+    require_migration(version)
+}
+
+pub(crate) fn require_migration(version: i64) -> Result<(), String> {
+    if version < MIGRATION_ID {
+        return Err(format!(
+            "enterprise migration {version} is below {MIGRATION_ID}"
+        ));
+    }
     Ok(())
 }
 

@@ -16,6 +16,7 @@ mod factory;
 mod gates;
 mod gateway;
 mod harness;
+mod healthz;
 mod hunks;
 mod inspector;
 mod lessons;
@@ -43,6 +44,7 @@ use axum::routing::get;
 use axum::{extract::Request, Router};
 
 pub use ensure::{default_port, ensure_daemon, DaemonSession};
+pub use healthz::{readiness, Readiness, ReadinessCheck};
 pub use qa::{events_from_qa_observations, map_qa_signal};
 pub use sidecar::spawn_t4;
 
@@ -63,10 +65,11 @@ pub fn listen_addr(port: Option<u16>) -> SocketAddr {
     SocketAddr::from((Ipv4Addr::LOCALHOST, port.unwrap_or(DEFAULT_PORT)))
 }
 
-/// Routes served by the daemon: health, events, the enterprise audit read, the board, card start, terminals, lessons, mobile pairing, the plugin registry, the hired-agent registry, the model gateway, the secrets-vault flag, project settings, and worktree create and cleanup.
+/// Routes served by the daemon: health, readiness, events, the enterprise audit read, the board, card start, terminals, lessons, mobile pairing, the plugin registry, the hired-agent registry, the model gateway, the secrets-vault flag, project settings, and worktree create and cleanup.
 pub fn router() -> Router {
     Router::new()
         .route("/v1/health", get(health))
+        .route("/healthz", get(healthz::handle))
         .merge(events::router())
         .merge(enterprise::router())
         .merge(secrets::router())
