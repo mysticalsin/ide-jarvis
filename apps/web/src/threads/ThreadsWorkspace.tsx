@@ -48,11 +48,16 @@ const STARTER_PROMPTS = [
   "Explain architecture and highlight hotspots",
 ];
 
-function parseQuery(search: string): { project: string; initialThreadId: string | null } {
+function parseQuery(search: string): {
+  project: string;
+  initialThreadId: string | null;
+  initialPrompt: string;
+} {
   const params = new URLSearchParams(search);
   return {
     project: params.get("project") || "jarvis",
     initialThreadId: params.get("thread") || null,
+    initialPrompt: (params.get("prompt") ?? "").slice(0, 4000),
   };
 }
 
@@ -87,7 +92,7 @@ function shortTime(ts: number): string {
 }
 
 export function ThreadsWorkspace({ search }: { search: string }) {
-  const { project, initialThreadId } = parseQuery(search);
+  const { project, initialThreadId, initialPrompt } = parseQuery(search);
 
   // Core data
   const [ready, setReady] = useState(false);
@@ -128,7 +133,7 @@ export function ThreadsWorkspace({ search }: { search: string }) {
   const [parallelKeys, setParallelKeys] = useState<string[]>([]);
 
   // Composer input, autonomous VM agent & context attachments
-  const [prompt, setPrompt] = useState("");
+  const [prompt, setPrompt] = useState(initialPrompt);
   const [attachedFiles, setAttachedFiles] = useState<string[]>([]);
   const [includeDiff, setIncludeDiff] = useState(false);
   const [agentMode, setAgentMode] = useState(false);
@@ -416,6 +421,7 @@ export function ThreadsWorkspace({ search }: { search: string }) {
     if (typeof window === "undefined" || window.location.hash.startsWith("#/")) return;
     const params = new URLSearchParams(window.location.search);
     params.set("project", project);
+    params.delete("prompt");
     if (activeThreadId) params.set("thread", activeThreadId);
     else params.delete("thread");
     const nextUrl = `/threads?${params.toString()}`;

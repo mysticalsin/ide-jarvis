@@ -20,6 +20,11 @@ interface Result {
 
 const PENDING_KEY = "jarvis-pending-command";
 
+/** Dispatch commands handled app-wide (not only on the board). */
+const GLOBAL_DISPATCH: Record<string, string> = {
+  "welcome.open": "jarvis-open-welcome",
+};
+
 export function CommandPalette({ project, search }: { project: string; search: string }) {
   const [surface, setSurface] = useState<Surface>(null);
   const [query, setQuery] = useState("");
@@ -160,6 +165,12 @@ export function CommandPalette({ project, search }: { project: string; search: s
       return;
     }
     if (plan.type === "dispatch") {
+      const globalEvent = GLOBAL_DISPATCH[command.id];
+      if (globalEvent) {
+        setSurface(null);
+        window.dispatchEvent(new CustomEvent(globalEvent));
+        return;
+      }
       const path = locationPath(window.location.pathname, window.location.hash);
       if (path.endsWith("/board")) {
         window.dispatchEvent(new CustomEvent("jarvis-command", { detail: { id: command.id } }));

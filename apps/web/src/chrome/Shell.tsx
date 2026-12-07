@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ConnectedOfflineBanner } from "../link/OfflineBanner";
+import { WelcomeNudge } from "../onboarding/WelcomeFlow";
 import { formatShortcut } from "../palette/catalog";
 import { ThemeSwitch } from "../theme/ThemeSwitch";
 
@@ -635,6 +636,7 @@ export function AppShell({
             </span>
             <kbd>{formatShortcut("Mod+K")}</kbd>
           </button>
+          <WelcomeNudge />
         </div>
         <div className="rail-scroll">
           <p className="rail-label">Workspace</p>
