@@ -1025,7 +1025,7 @@ async fn send_thread_message(
 // Workspace Discovery, Safe Path Confinement, Git & Harness Helpers
 // ============================================================================
 
-fn primary_workspace_root() -> PathBuf {
+pub(crate) fn primary_workspace_root() -> PathBuf {
     for var in ["JARVIS_WORKSPACE_ROOT", "JARVIS_REPO_ROOT"] {
         if let Ok(raw) = std::env::var(var) {
             let trimmed = raw.trim();

@@ -561,6 +561,37 @@ impl PtyManager {
         self.archived_session(id)
     }
 
+    /// Terminate a running PTY session and remove it from active live sessions.
+    pub fn kill(&self, id: &SessionId) -> Result<(), PtyError> {
+        let removed = self
+            .inner
+            .sessions
+            .lock()
+            .expect("sessions")
+            .remove(id.as_str())
+            .ok_or_else(|| PtyError::NotFound(id.clone()))?;
+        removed.inner.stop_watch();
+        // Dropping `removed` closes `_stop`, signaling `supervise()` to kill & reap the child.
+        drop(removed);
+        Ok(())
+    }
+
+    /// Return the most recent `limit` ANSI-stripped plain-text lines from a live PTY's scrollback.
+    pub fn recent_lines(&self, id: &SessionId, limit: usize) -> Result<Vec<String>, PtyError> {
+        let session = self.session(id)?;
+        let snapshot = session.live.lock().expect("live").scrollback.snapshot();
+        let raw = String::from_utf8_lossy(&snapshot);
+        let cleaned = strip_ansi_sequences(&raw);
+        let mut lines: Vec<String> = cleaned
+            .split('\n')
+            .map(|line| line.trim_end_matches('\r').to_owned())
+            .collect();
+        if limit > 0 && lines.len() > limit {
+            lines = lines.split_off(lines.len() - limit);
+        }
+        Ok(lines)
+    }
+
     /// Case-insensitive search of the in-memory window for `query`.
     ///
     /// Lines the window has dropped are absent here. They stay on
@@ -959,4 +990,42 @@ fn spawn_err(err: impl ToString) -> PtyError {
 
 fn io_err(err: impl ToString) -> PtyError {
     PtyError::Io(err.to_string())
+}
+
+fn strip_ansi_sequences(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut chars = input.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '\x1b' {
+            match chars.peek().copied() {
+                Some('[') => {
+                    chars.next();
+                    for c in chars.by_ref() {
+                        if ('@'..='~').contains(&c) {
+                            break;
+                        }
+                    }
+                }
+                Some(']') => {
+                    chars.next();
+                    while let Some(c) = chars.next() {
+                        if c == '\x07' {
+                            break;
+                        }
+                        if c == '\x1b' && chars.peek() == Some(&'\\') {
+                            chars.next();
+                            break;
+                        }
+                    }
+                }
+                Some(_) => {
+                    chars.next();
+                }
+                None => {}
+            }
+        } else if ch == '\r' || ch == '\n' || ch == '\t' || !ch.is_control() {
+            out.push(ch);
+        }
+    }
+    out
 }

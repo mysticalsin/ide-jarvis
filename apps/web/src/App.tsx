@@ -8,6 +8,7 @@ import { ControlRoomStub } from "./control/ControlRoomStub";
 import { CrashBundlePage } from "./crash/CrashBundlePage";
 import { lineCountFromLocation } from "./document";
 import { FactoryPage } from "./factory/FactoryPage";
+import { FleetPage } from "./fleet/FleetPage";
 import { LessonStudio } from "./lessons/LessonStudio";
 import { ModelsPage } from "./models/ModelsPage";
 import { CommandPalette } from "./palette/CommandPalette";
@@ -45,6 +46,10 @@ function BenchmarkHome({ prepHref }: { prepHref: string | null }) {
             <strong>Code IDE</strong>
             <span>Unified workspace editor, worktrees, inline AI edit, Composer &amp; terminal</span>
           </a>
+          <a className="benchmark-card" href="/fleet">
+            <strong>Fleet &amp; Autopilot</strong>
+            <span>Global multi-project dashboard, approval queue, blast-radius &amp; mission dispatch</span>
+          </a>
           <a className="benchmark-card" href="/codemirror">
             <strong>CodeMirror 6</strong>
             <span>Default lightweight code editor (ADR-013)</span>
@@ -63,7 +68,7 @@ function BenchmarkHome({ prepHref }: { prepHref: string | null }) {
           </a>
           <a className="benchmark-card" href="/control-room">
             <strong>Control Room</strong>
-            <span>Live multi-agent PTY terminal wall</span>
+            <span>Live multi-agent PTY terminal wall, recipes, room bus &amp; telemetry</span>
           </a>
           <a className="benchmark-card" href="/models">
             <strong>Models &amp; LLMs</strong>
@@ -101,7 +106,7 @@ function readBrowserLocation(): AppLocation {
   };
 }
 
-const SELF_LINKED_ROUTES = new Set<EditorRoute>(["home", "board", "code", "factory", "registry", "control-room"]);
+const SELF_LINKED_ROUTES = new Set<EditorRoute>(["home", "board", "code", "fleet", "factory", "registry", "control-room"]);
 
 export function App() {
   const [browserLoc, setBrowserLoc] = useState<AppLocation>(readBrowserLocation);
@@ -136,6 +141,8 @@ export function App() {
         <CodeWorkspace search={search} />
       </Suspense>
     );
+  } else if (route === "fleet") {
+    content = <FleetPage search={search} />;
   } else if (route === "benchmark") {
     content = <BenchmarkHome prepHref={prepHref} />;
   } else if (route === "universe" || route === "brain") {

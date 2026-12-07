@@ -740,7 +740,7 @@ pub(crate) async fn run_completion(
             for r in &redactions {
                 restored = r.restore(&restored);
             }
-            Ok(CompletionOutcome {
+            let outcome = CompletionOutcome {
                 provider_id: provider.id,
                 provider_name: provider.name,
                 protocol: provider.protocol,
@@ -751,7 +751,9 @@ pub(crate) async fn run_completion(
                 tokens_in: reply.tokens_in,
                 tokens_out: reply.tokens_out,
                 scrubbed_secrets: scrubbed_count,
-            })
+            };
+            record_usage(&data_dir, &outcome);
+            Ok(outcome)
         }
         Ok(Err(message)) => Err((StatusCode::BAD_GATEWAY, message)),
         Err(err) => Err((StatusCode::INTERNAL_SERVER_ERROR, err.to_string())),
@@ -1609,4 +1611,197 @@ fn safe_id(value: &str) -> bool {
 
 fn error(status: StatusCode, message: impl Into<String>) -> Response {
     (status, Json(json!({ "error": message.into() }))).into_response()
+}
+
+const USAGE_LOG_FILE: &str = "llm-usage.jsonl";
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct UsageRecord {
+    ts_ms: i64,
+    provider_id: String,
+    provider_name: String,
+    family: String,
+    model: String,
+    tokens_in: u64,
+    tokens_out: u64,
+    latency_ms: u64,
+    scrubbed_secrets: usize,
+}
+
+fn now_usage_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+fn record_usage(data_dir: &Path, outcome: &CompletionOutcome) {
+    let record = UsageRecord {
+        ts_ms: now_usage_ms(),
+        provider_id: outcome.provider_id.clone(),
+        provider_name: outcome.provider_name.clone(),
+        family: outcome.family.clone(),
+        model: outcome.model.clone(),
+        tokens_in: outcome.tokens_in.unwrap_or(0),
+        tokens_out: outcome.tokens_out.unwrap_or(0),
+        latency_ms: outcome.latency_ms,
+        scrubbed_secrets: outcome.scrubbed_secrets,
+    };
+    let _ = with_lock(|| -> Result<(), String> {
+        let _ = fs::create_dir_all(data_dir);
+        let path = data_dir.join(USAGE_LOG_FILE);
+        let mut line = serde_json::to_string(&record).map_err(|e| e.to_string())?;
+        line.push('\n');
+        let mut file = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+            .map_err(|e| e.to_string())?;
+        file.write_all(line.as_bytes()).map_err(|e| e.to_string())
+    });
+}
+
+pub(crate) fn providers_snapshot() -> Vec<Value> {
+    let Ok(data_dir) = board_route::data_dir() else {
+        return Vec::new();
+    };
+    let Ok(list) = with_lock(|| load_providers(&data_dir)) else {
+        return Vec::new();
+    };
+    list.into_iter()
+        .map(|p| {
+            json!({
+                "id": p.id,
+                "name": p.name,
+                "protocol": p.protocol,
+                "family": p.family,
+                "default_model": p.default_model,
+                "models_count": p.models.len().max(1),
+                "is_default": p.is_default,
+            })
+        })
+        .collect()
+}
+
+pub(crate) fn token_meter_summary() -> Value {
+    let Ok(data_dir) = board_route::data_dir() else {
+        return json!({
+            "measured": true,
+            "total_calls": 0,
+            "total_tokens_in": 0,
+            "total_tokens_out": 0,
+            "total_tokens": 0,
+            "total_scrubbed_secrets": 0,
+            "window_5h_tokens": 0,
+            "window_24h_tokens": 0,
+            "window_7d_tokens": 0,
+            "providers": [],
+        });
+    };
+    let records: Vec<UsageRecord> = with_lock(|| -> Result<Vec<UsageRecord>, String> {
+        let path = data_dir.join(USAGE_LOG_FILE);
+        let Ok(raw) = fs::read_to_string(&path) else {
+            return Ok(Vec::new());
+        };
+        Ok(raw
+            .lines()
+            .filter_map(|line| serde_json::from_str::<UsageRecord>(line).ok())
+            .collect())
+    })
+    .unwrap_or_default();
+
+    let now = now_usage_ms();
+    let cutoff_5h = now.saturating_sub(5 * 3600 * 1000);
+    let cutoff_24h = now.saturating_sub(24 * 3600 * 1000);
+    let cutoff_7d = now.saturating_sub(7 * 24 * 3600 * 1000);
+
+    let mut total_calls = 0u64;
+    let mut total_in = 0u64;
+    let mut total_out = 0u64;
+    let mut total_scrubbed = 0usize;
+    let mut w5h = 0u64;
+    let mut w24h = 0u64;
+    let mut w7d = 0u64;
+
+    #[derive(Default)]
+    struct ProvAgg {
+        name: String,
+        family: String,
+        calls: u64,
+        tokens_in: u64,
+        tokens_out: u64,
+        window_5h_tokens: u64,
+        window_7d_tokens: u64,
+        latency_sum_ms: u64,
+        last_model: String,
+    }
+    let mut by_provider: BTreeMap<String, ProvAgg> = BTreeMap::new();
+
+    for rec in &records {
+        let sum = rec.tokens_in.saturating_add(rec.tokens_out);
+        total_calls += 1;
+        total_in = total_in.saturating_add(rec.tokens_in);
+        total_out = total_out.saturating_add(rec.tokens_out);
+        total_scrubbed = total_scrubbed.saturating_add(rec.scrubbed_secrets);
+        if rec.ts_ms >= cutoff_5h {
+            w5h = w5h.saturating_add(sum);
+        }
+        if rec.ts_ms >= cutoff_24h {
+            w24h = w24h.saturating_add(sum);
+        }
+        if rec.ts_ms >= cutoff_7d {
+            w7d = w7d.saturating_add(sum);
+        }
+        let agg = by_provider
+            .entry(rec.provider_id.clone())
+            .or_insert_with(|| ProvAgg {
+                name: rec.provider_name.clone(),
+                family: rec.family.clone(),
+                ..ProvAgg::default()
+            });
+        agg.calls += 1;
+        agg.tokens_in = agg.tokens_in.saturating_add(rec.tokens_in);
+        agg.tokens_out = agg.tokens_out.saturating_add(rec.tokens_out);
+        if rec.ts_ms >= cutoff_5h {
+            agg.window_5h_tokens = agg.window_5h_tokens.saturating_add(sum);
+        }
+        if rec.ts_ms >= cutoff_7d {
+            agg.window_7d_tokens = agg.window_7d_tokens.saturating_add(sum);
+        }
+        agg.latency_sum_ms = agg.latency_sum_ms.saturating_add(rec.latency_ms);
+        agg.last_model = rec.model.clone();
+    }
+
+    let providers: Vec<Value> = by_provider
+        .into_iter()
+        .map(|(id, agg)| {
+            let avg_latency_ms = agg.latency_sum_ms.checked_div(agg.calls).unwrap_or(0);
+            json!({
+                "provider_id": id,
+                "provider_name": agg.name,
+                "family": agg.family,
+                "last_model": agg.last_model,
+                "calls": agg.calls,
+                "tokens_in": agg.tokens_in,
+                "tokens_out": agg.tokens_out,
+                "total_tokens": agg.tokens_in.saturating_add(agg.tokens_out),
+                "window_5h_tokens": agg.window_5h_tokens,
+                "window_7d_tokens": agg.window_7d_tokens,
+                "avg_latency_ms": avg_latency_ms,
+            })
+        })
+        .collect();
+
+    json!({
+        "measured": true,
+        "total_calls": total_calls,
+        "total_tokens_in": total_in,
+        "total_tokens_out": total_out,
+        "total_tokens": total_in.saturating_add(total_out),
+        "total_scrubbed_secrets": total_scrubbed,
+        "window_5h_tokens": w5h,
+        "window_24h_tokens": w24h,
+        "window_7d_tokens": w7d,
+        "providers": providers,
+    })
 }

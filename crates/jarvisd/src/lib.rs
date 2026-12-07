@@ -10,11 +10,13 @@ mod agent_registry;
 mod board_route;
 mod commands;
 mod control;
+mod control_mx;
 mod crash_bundle;
 mod ensure;
 mod enterprise;
 mod events;
 mod factory;
+mod fleet;
 mod gates;
 mod gateway;
 mod harness;
@@ -118,6 +120,8 @@ pub fn router_with_rate_limit(policy: RateLimitPolicy) -> Router {
         .merge(memory::router())
         .merge(registry::router())
         .merge(control::router())
+        .merge(control_mx::router())
+        .merge(fleet::router())
         .merge(workflow::router())
         .merge(workflow_http::router())
         .merge(agent_registry::router())

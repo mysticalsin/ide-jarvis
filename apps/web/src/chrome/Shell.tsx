@@ -55,6 +55,7 @@ const WORKSPACE: readonly NavItem[] = [
     icon: "terminal",
     controlEntry: true,
   },
+  { id: "fleet", href: "/fleet", label: "Fleet & Autopilot", icon: "universe" },
   { id: "roster", href: "/roster", label: "Agent roster", icon: "roster" },
 ];
 
@@ -79,6 +80,7 @@ const PLATFORM: readonly NavItem[] = [
 const PROJECT_ROUTES = new Set([
   "code",
   "board",
+  "fleet",
   "factory",
   "roster",
   "models",
