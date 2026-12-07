@@ -1,4 +1,6 @@
 import type { AgentToolTrace } from "../code/types";
+import type { StreamHudData } from "./agentStream";
+import { StreamHud } from "./StreamHud";
 import { RichMessage } from "./ThreadFormatting";
 
 export interface LiveAgentState {
@@ -10,6 +12,8 @@ export interface LiveAgentState {
   activeTool: { step: number; tool: string; args_summary: string } | null;
   traces: AgentToolTrace[];
   streamText: string;
+  /** Measured by jarvisd (ttft on first token, full HUD after each LLM call). */
+  hud?: StreamHudData | null;
 }
 
 export function AgentToolTraceList({
@@ -98,6 +102,7 @@ export function LiveAgentRunCard({
           </button>
         ) : null}
       </div>
+      <StreamHud hud={state.hud} live />
       {state.retrievedFiles.length > 0 ? (
         <div className="agent-retrieved-row">
           <span className="muted">@codebase:</span>

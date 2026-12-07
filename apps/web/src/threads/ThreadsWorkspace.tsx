@@ -12,7 +12,6 @@ import {
   type OpenFileTab,
   type PermissionMode,
   type ProposedEdit,
-  type ThreadTurn,
   type TreeEntry,
   type WorkspaceEntry,
   type WorkspaceMode,
@@ -24,7 +23,13 @@ import {
   type TaskSelectionResult,
 } from "../studio/types";
 import { AgentToolTraceList, LiveAgentRunCard, type LiveAgentState } from "./AgentToolList";
-import { runAutonomousAgentStream } from "./agentStream";
+import {
+  runAutonomousAgentStream,
+  sendThreadMessageStream,
+  type StreamHudData,
+  type ThreadSendResult,
+} from "./agentStream";
+import { StreamHud } from "./StreamHud";
 import { ParsedDiffView, RichMessage, StudioIcon } from "./ThreadFormatting";
 import { ProjectVmModal, ProjectVmPill, type ProjectVmResponse } from "../vm/ProjectVmModal";
 import { FIRST_TASKS } from "../onboarding/WelcomeFlow";
@@ -143,6 +148,8 @@ export function ThreadsWorkspace({ search }: { search: string }) {
   const [agentMode, setAgentMode] = useState(false);
   const [autoCodebase, setAutoCodebase] = useState(true);
   const [liveAgent, setLiveAgent] = useState<LiveAgentState | null>(null);
+  const [liveReply, setLiveReply] = useState<{ text: string; hud: StreamHudData | null } | null>(null);
+  const [lastHud, setLastHud] = useState<{ threadId: string; hud: StreamHudData } | null>(null);
   const agentAbortRef = useRef<AbortController | null>(null);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const [attachSearch, setAttachSearch] = useState("");
@@ -670,6 +677,10 @@ export function ThreadsWorkspace({ search }: { search: string }) {
                       maxSteps: s.max_steps ?? prev.maxSteps,
                       vmBackend: s.vm_backend ?? prev.vmBackend,
                       retrievedFiles: s.retrieved_files ?? prev.retrievedFiles,
+                      hud:
+                        s.hud || typeof s.ttft_ms === "number"
+                          ? { ...(prev.hud ?? {}), ...(s.hud ?? {}), ...(typeof s.ttft_ms === "number" ? { ttft_ms: s.ttft_ms } : {}) }
+                          : prev.hud,
                     }
                   : prev,
               );
@@ -691,6 +702,7 @@ export function ThreadsWorkspace({ search }: { search: string }) {
             },
             onDone: (done) => {
               doneThread = done.thread;
+              if (done.hud) setLastHud({ threadId: done.thread.id, hud: done.hud });
               setThreads((prev) => [done.thread, ...prev.filter((t) => t.id !== done.thread.id)]);
               setActiveThreadId(done.thread.id);
               setLiveAgent(null);
@@ -717,28 +729,39 @@ export function ThreadsWorkspace({ search }: { search: string }) {
         return;
       }
 
-      const sendRes = await fetch(`/v1/code/threads/${encodeURIComponent(targetThread.id)}/send`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          project,
-          root: targetThread.workspace_root,
-          prompt: text,
-          attached_files: attachedFiles,
-          include_diff: includeDiff,
-          provider_id: parsedModelChoice?.provider_id ?? null,
-          model: parsedModelChoice?.model ?? null,
-          harness_id: harnessOverride === "auto" ? null : harnessOverride,
-          permission_mode: permissionMode,
-          scrub_secrets: true,
-        }),
-      });
-      const sendBody = await sendRes.json();
-      if (!sendRes.ok) {
-        throw new Error(sendBody?.error || `Request failed (${sendRes.status})`);
+      // Real upstream token streaming: deltas render as the provider produces them.
+      setLiveReply({ text: "", hud: null });
+      let sendBody: ThreadSendResult;
+      try {
+        sendBody = await sendThreadMessageStream(
+          targetThread.id,
+          {
+            project,
+            root: targetThread.workspace_root,
+            prompt: text,
+            attached_files: attachedFiles,
+            include_diff: includeDiff,
+            provider_id: parsedModelChoice?.provider_id ?? null,
+            model: parsedModelChoice?.model ?? null,
+            harness_id: harnessOverride === "auto" ? null : harnessOverride,
+            permission_mode: permissionMode,
+            scrub_secrets: true,
+          },
+          {
+            onDelta: (delta) =>
+              setLiveReply((prev) => ({ text: (prev?.text ?? "") + delta, hud: prev?.hud ?? null })),
+            onStatus: (s) =>
+              setLiveReply((prev) =>
+                prev ? { ...prev, hud: { ...(prev.hud ?? {}), ...(s.hud ?? {}), ttft_ms: s.ttft_ms ?? s.hud?.ttft_ms ?? prev.hud?.ttft_ms ?? null } } : prev,
+              ),
+          },
+        );
+      } finally {
+        setLiveReply(null);
       }
-      const updated = sendBody.thread as CodeThread;
-      const reply = sendBody.reply as ThreadTurn | undefined;
+      const updated = sendBody.thread;
+      const reply = sendBody.reply;
+      if (sendBody.hud) setLastHud({ threadId: updated.id, hud: sendBody.hud });
       setThreads((prev) => [updated, ...prev.filter((t) => t.id !== updated.id)]);
       setActiveThreadId(updated.id);
       setPrompt("");
@@ -1762,6 +1785,24 @@ export function ThreadsWorkspace({ search }: { search: string }) {
                     }}
                     onOpenFile={(p) => void openFileInInspector(p)}
                   />
+                ) : null}
+                {liveReply ? (
+                  <article className="thr-live-reply" data-thread-live-reply="">
+                    <div className="thr-assistant-meta">
+                      <span className="vm-dot is-on" aria-hidden="true" />
+                      <span className="mono muted">
+                        {liveReply.text ? "streaming…" : "waiting for first token…"}
+                      </span>
+                      <StreamHud hud={liveReply.hud} live compact />
+                    </div>
+                    {liveReply.text ? <RichMessage text={liveReply.text} /> : null}
+                  </article>
+                ) : null}
+                {!liveReply && !liveAgent && lastHud && lastHud.threadId === activeThread?.id ? (
+                  <div className="thr-last-hud" data-thread-last-hud="">
+                    <span className="muted">Last reply</span>
+                    <StreamHud hud={lastHud.hud} compact />
+                  </div>
                 ) : null}
                 <div ref={streamEndRef} />
               </div>
