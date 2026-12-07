@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/media/hero-banner.svg" alt="IDE Jarvis — Agentic IDE for Coding Agent Fleets" width="100%" />
+<img src="docs/media/hero-banner.svg" alt="IDE Jarvis — Agentic IDE & Factory OS for Coding Agent Fleets" width="100%" />
 
 <br />
 
@@ -9,16 +9,17 @@
 [![Rust 1.100.1](https://img.shields.io/badge/Rust-1.100.1-f97316?style=flat-square&logo=rust&logoColor=white)](rust-toolchain.toml)
 [![React 19 + Vite 8](https://img.shields.io/badge/React_19-Vite_8-38bdf8?style=flat-square&logo=react&logoColor=white)](apps/web/package.json)
 [![Tauri 2](https://img.shields.io/badge/Desktop-Tauri_2-8b5cf6?style=flat-square&logo=tauri&logoColor=white)](apps/desktop)
-[![Web E2E](https://img.shields.io/badge/Playwright_E2E-42_Suites-10b981?style=flat-square&logo=playwright&logoColor=white)](apps/web/package.json)
+[![Web E2E](https://img.shields.io/badge/Playwright_E2E-45_Suites-10b981?style=flat-square&logo=playwright&logoColor=white)](apps/web/package.json)
 [![Any LLM](https://img.shields.io/badge/LLMs-OpenAI%20%7C%20Claude%20%7C%20Gemini%20%7C%20Ollama-06b6d4?style=flat-square)](crates/jarvisd/src/llm.rs)
 
 <p>
   <strong>One person commanding a fleet of coding agents from idea to merged PR.</strong><br />
-  Event-sourced Rust daemon (<code>jarvisd</code>) · React web IDE · Tauri 2 desktop shell · Dark &amp; Light AstroCortex UI
+  Event-sourced Rust daemon (<code>jarvisd</code>) · Calm Thread Control Plane · 3-Pane Code IDE · Multi-Pane PTY Wall · Factory OS Fleet · Tauri 2 Desktop
 </p>
 
 <p>
   <a href="#-live-walkthrough"><strong>Live Demos</strong></a> ·
+  <a href="#-interactive-feature-demos"><strong>Feature GIFs</strong></a> ·
   <a href="#-snapshot-gallery"><strong>Snapshot Gallery</strong></a> ·
   <a href="#-why-ide-jarvis"><strong>Capabilities</strong></a> ·
   <a href="#-architecture"><strong>Architecture</strong></a> ·
@@ -32,13 +33,13 @@
 
 ## 🎬 Live Walkthrough
 
-> All GIFs and snapshots below are captured directly from a live `jarvisd` daemon and the React web client in Chromium — no mockups.
+> Every GIF and snapshot below is captured directly from a live `jarvisd` daemon, real Git worktrees, real PTYs, and the React web IDE in headless Chromium — zero mockups.
 
 <div align="center">
-  <img src="docs/media/demo-tour.gif" alt="IDE Jarvis full interactive walkthrough: 12-lane board, Card Inspector, Dark/Light theme, 2D Factory Canvas, Visual Harness Studio, and Models & LLMs Hub" width="100%" />
+  <img src="docs/media/demo-tour.gif" alt="IDE Jarvis full interactive tour across Threads Control Plane, 3-Pane Code IDE, 12-Lane Board Dark & Light, Multi-Pane PTY Control Room, Factory OS Fleet & Blast Radius, 2D Workflow Canvas, Harness Studio, and Models Hub" width="100%" />
   <br />
   <sub>
-    <strong>Full IDE Tour</strong> — 12-Lane Event Board · Card Inspector with Auto-Selected Harness · Instant Dark ↔ Light Theme · 2D Workflow Canvas · Visual Harness Studio · Models &amp; LLMs Hub
+    <strong>Full IDE Jarvis Tour</strong> — Thread Control Plane (Dark &amp; Light) · 3-Pane Code IDE · 12-Lane Event Board · Multi-Pane PTY Control Room · Factory OS Fleet &amp; Blast Radius · 2D Workflow Canvas · Harness Studio · Universal Multi-LLM Hub
   </sub>
 </div>
 
@@ -49,32 +50,42 @@
 <table>
   <tr>
     <td width="50%" valign="top">
-      <h3>🧭 12-Lane Event-Sourced Board</h3>
-      Every view is a projection of an append-only event log. Track tasks from <strong>Ideas → Specced → Ready → Working → Needs you → In review → QA → Ready to merge → Shipped</strong> with live overlap/conflict intelligence, left-rail thread priority, and keyboard-first navigation.
+      <h3>💬 Calm Thread-First Control Plane (<code>/threads</code>)</h3>
+      Spin up focused coding-agent threads on your local checkout or an <strong>isolated Git worktree per thread</strong>. Pin or settle threads with a 5-second <strong>Undo toast (<code>Mod+Z</code>)</strong>, run <strong>multi-model parallel races</strong>, switch models mid-thread with automatic handoff context, time-travel <strong>revert with on-disk file restoration</strong>, and ship via 1-click <strong>Commit / Push / Open PR</strong>.
     </td>
     <td width="50%" valign="top">
-      <h3>🧬 Visual Harness Studio &amp; Auto-Routing</h3>
-      Visualize any agent harness as an interactive <strong>5-stage execution blueprint</strong>, build new harnesses with clickable palettes (zero JSON), and let IDE Jarvis <strong>automatically select the right harness</strong> for every task by type, keywords, file paths, and board lane — with persistent manual overrides.
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>🔀 2D Drag-and-Drop Workflow Canvas</h3>
-      Compose multi-agent graphs visually on a zoomable 2D canvas with live Bezier wires, node inspection, custom hired agents in the dock, reusable templates (<code>Seven-agent chain</code>, <code>Bug fix loop</code>, <code>Software factory 12-stage</code>), and persistent graph storage.
-    </td>
-    <td width="50%" valign="top">
-      <h3>🔌 Connect Any Cloud or Local LLM</h3>
-      Native wire support for <strong>OpenAI-compatible</strong>, <strong>Anthropic</strong>, <strong>Google Gemini</strong>, and <strong>Ollama</strong> across 12 one-click presets (OpenRouter, DeepSeek, Groq, xAI Grok, LM Studio, vLLM, LiteLLM, etc.). Keys stay in OS keychain / env / session memory with outbound secret redaction and a Live Playground.
+      <h3>🧑‍💻 Unified 3-Pane Code IDE (<code>/code</code>)</h3>
+      Switch seamlessly between <code>/threads</code> and a full split IDE with <strong>Git worktree switching</strong>, live <strong>agent-shimmer badges</strong> on files active agents are editing, <code>Ctrl+P</code> fuzzy quick-open, <strong>CodeMirror 6</strong> with <code>Alt+K</code> Inline AI Edit diff previews, a persistent AI Composer, and an integrated bottom <strong>PTY terminal</strong>.
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>🛡️ Cross-Family Review &amp; Merge Gates</h3>
-      The board engine (<code>crates/jarvis-board</code>) enforces structural engineering discipline: reviews from the author's own model family are rejected, and merges require green CI plus explicit owner approval.
+      <h3>🖥️ Multi-Pane PTY Control Room (<code>/control-room</code>)</h3>
+      Command multiple live interactive agent and shell PTYs side by side with automatic <code>$PATH</code> CLI detection, <code>Shift+Ctrl+A</code> structured Chat View, <code>Ctrl+J</code> searchable <strong>Command Recipes</strong>, an <code>@mention</code> <strong>Agent Room Bus</strong>, a measured <strong>Token Meter</strong>, live Linux <strong>Host Telemetry HUD</strong>, and LAN/Tailscale remote pairing codes.
     </td>
     <td width="50%" valign="top">
-      <h3>🦀 Rust Speed + Tauri 2 Desktop</h3>
-      Built around a localhost Rust + Tokio + Axum daemon (<code>jarvisd</code>), isolated Git worktrees per card, real PTY Control Room sessions, FR-11 versioned harness replay, and native Linux <code>.deb</code> / macOS Tauri 2 packaging.
+      <h3>🌐 Factory OS Global Fleet &amp; Autopilot (<code>/fleet</code>)</h3>
+      Monitor every project, active card, live terminal, and measured token burn from one screen. Clear cross-project <strong>Needs-You approvals in 1 click</strong>, decompose goals into harness-matched <strong>Autopilot missions</strong> dispatched directly onto the Board, and inspect real Cargo/NPM <strong>transitive blast-radius impact maps</strong>.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🧭 12-Lane Event-Sourced Board (<code>/board</code>)</h3>
+      Every view is a projection of an append-only event log. Track tasks from <strong>Ideas → Specced → Ready → Working → Needs you → In review → QA → Ready to merge → Shipped</strong> with cross-family review enforcement, CI + owner merge gates, overlap conflict detection, and keyboard-first navigation.
+    </td>
+    <td width="50%" valign="top">
+      <h3>🧬 Visual Harness Studio &amp; Auto-Routing (<code>/studio</code>)</h3>
+      Visualize any harness as an interactive <strong>5-stage execution blueprint</strong>, compose custom harnesses with zero JSON, and let IDE Jarvis <strong>automatically route the right harness</strong> per task by keywords, file paths, and lane — with persistent manual overrides.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🔀 2D Drag-and-Drop Workflow Canvas (<code>/factory</code>)</h3>
+      Build multi-agent execution graphs visually on a zoomable 2D canvas with live Bezier wires, node inspection, custom hired agents in the dock, reusable templates (<code>Seven-agent chain</code>, <code>Bug fix loop</code>, <code>Software factory 12-stage</code>), and persistent graph storage.
+    </td>
+    <td width="50%" valign="top">
+      <h3>🔌 Connect Any Cloud or Local LLM (<code>/models</code>)</h3>
+      Native wire support for <strong>OpenAI-compatible</strong>, <strong>Anthropic</strong>, <strong>Google Gemini</strong>, and <strong>Ollama</strong> across 12 one-click presets (OpenRouter, DeepSeek, Groq, xAI Grok, LM Studio, vLLM, LiteLLM, etc.) with OS keychain storage, outbound secret redaction, model discovery, and a Live Playground.
     </td>
   </tr>
 </table>
@@ -83,15 +94,39 @@
 
 ## 🎥 Interactive Feature Demos
 
-### 1. Visual Harness Designer & Automatic Task Selection
+### 1. Calm Thread-First Control Plane — Worktrees, Mid-Thread Handoff, Checkpoints & 1-Click Ship
 
-Visualize harnesses as a live 5-stage loop (**Task Triggers → Brain & Policy → Skills & Tools → Guardrails & Budget → Stop Gates**), build custom harnesses with toggle pills and sliders, and test automatic task matching live with full match-reason explanations and a candidate scoreboard.
+Launch an isolated Git worktree thread in `Auto-Edit` mode, inspect the live `This Turn` diff, pin & rename the thread, hand off mid-conversation from `gpt-5.4` to `claude-sonnet-4-6` in `Plan` mode, inspect files in CodeMirror 6 and live PTYs, and toggle AstroCortex Light mode in one click.
+
+<div align="center">
+  <img src="docs/media/demo-threads.gif" alt="IDE Jarvis Thread-First Control Plane creating an isolated Git worktree, auto-applying edits with live diff, handing off models mid-thread, and toggling Dark and Light mode" width="100%" />
+</div>
+
+### 2. Unified 3-Pane Code IDE — Agent Shimmer, `Alt+K` Inline AI Edit & Live Integrated PTY
+
+Open files with live board-agent shimmer indicators, invoke `Alt+K` Inline AI Edit with auto-selected harness routing and red/green diff preview, accept edits atomically to disk, review live Git diffs, and run commands directly inside the integrated workspace PTY.
+
+<div align="center">
+  <img src="docs/media/demo-code-ide.gif" alt="IDE Jarvis 3-Pane Code IDE with live agent shimmer, Alt+K Inline AI Edit diff preview, live Git diff, and integrated PTY terminal" width="100%" />
+</div>
+
+### 3. Multi-Pane PTY Control Room & Factory OS Fleet + Blast-Radius Map
+
+Spawn multiple live PTY panes with CLI detection, execute `Ctrl+J` Command Recipes, coordinate via the Agent Room Bus with measured token tracking, then jump to `/fleet` to dispatch Autopilot missions and inspect live Cargo/NPM transitive blast radius.
+
+<div align="center">
+  <img src="docs/media/demo-control-fleet.gif" alt="IDE Jarvis Multi-Pane PTY Control Room with recipes, room bus, token meter, and Factory OS Fleet with Autopilot mission dispatch and Architecture Blast-Radius Map" width="100%" />
+</div>
+
+### 4. Visual Harness Designer & Automatic Task Selection
+
+Visualize harnesses as a live 5-stage loop (**Task Triggers → Brain & Policy → Skills & Tools → Guardrails & Budget → Stop Gates**), build custom harnesses with toggle pills and sliders, and test automatic task matching live with match-reason explanations.
 
 <div align="center">
   <img src="docs/media/demo-harness-auto.gif" alt="Visual Harness Studio live auto-selector routing Bugfix, Security, UI, QA, and custom Postgres migration tasks" width="100%" />
 </div>
 
-### 2. Interactive 2D Drag-and-Drop Factory Workflow Canvas
+### 5. Interactive 2D Drag-and-Drop Factory Workflow Canvas
 
 Arrange multi-agent execution graphs directly on the 2D canvas, drag nodes smoothly with real-time Bezier wire routing, drop custom hired agents from the dock, inspect node settings, and zoom/fit large pipelines.
 
@@ -99,7 +134,7 @@ Arrange multi-agent execution graphs directly on the 2D canvas, drag nodes smoot
   <img src="docs/media/demo-workflow-canvas.gif" alt="Interactive 2D Factory Workflow Canvas with smooth node dragging, live Bezier edges, inspector, and zoom controls" width="100%" />
 </div>
 
-### 3. Universal Multi-LLM Connector & Live Playground
+### 6. Universal Multi-LLM Connector & Live Playground
 
 Connect OpenAI, Anthropic Claude, Google Gemini, OpenRouter, Ollama, LM Studio, DeepSeek, Groq, xAI Grok, Mistral, Together AI, or any custom gateway in seconds — probe live endpoints for model discovery and test completions with automatic secret scrubbing.
 
@@ -111,17 +146,54 @@ Connect OpenAI, Anthropic Claude, Google Gemini, OpenRouter, Ollama, LM Studio, 
 
 ## 📸 Snapshot Gallery
 
-### Dark & Light Mode — 12-Lane Command Board + Auto-Harness Inspector
+### Thread-First Control Plane — AstroCortex Dark & Light
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/media/shot-threads-dark.png" alt="IDE Jarvis Threads Control Plane in AstroCortex Dark Mode with isolated worktree, mid-thread model handoff, per-turn diff, and 1-click Git ship bar" width="100%" />
+      <p align="center"><sub><strong>Threads · Dark</strong> — Isolated worktree, Auto-Edit checkpoint, mid-thread handoff &amp; 1-click Commit/Push/PR</sub></p>
+    </td>
+    <td width="50%">
+      <img src="docs/media/shot-threads-light.png" alt="IDE Jarvis Threads Control Plane in AstroCortex Light Mode" width="100%" />
+      <p align="center"><sub><strong>Threads · Light</strong> — Full AstroCortex Light parity with identical contrast and hairline clarity</sub></p>
+    </td>
+  </tr>
+</table>
+
+### Unified 3-Pane Code IDE & Multi-Pane PTY Control Room
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/media/shot-code-ide.png" alt="IDE Jarvis 3-Pane Code IDE with file tree agent shimmer, CodeMirror 6 Inline AI Edit diff preview, and persistent AI Composer" width="100%" />
+      <p align="center"><sub><strong>Code IDE (<code>/code</code>)</strong> — Worktrees, live agent shimmer, <code>Alt+K</code> Inline AI Edit &amp; synced Composer</sub></p>
+    </td>
+    <td width="50%">
+      <img src="docs/media/shot-control-room.png" alt="IDE Jarvis Multi-Pane PTY Control Room with live terminal tiles, Agent Room Bus, Process Inspector, and Host Telemetry HUD" width="100%" />
+      <p align="center"><sub><strong>Control Room (<code>/control-room</code>)</strong> — Side-by-side live PTYs, Room Bus, Token Meter &amp; Host Telemetry HUD</sub></p>
+    </td>
+  </tr>
+</table>
+
+### Factory OS Global Fleet, Autopilot & Transitive Blast-Radius Map
+
+<div align="center">
+  <img src="docs/media/shot-fleet-autopilot.png" alt="Factory OS Global Fleet Dashboard showing cross-project telemetry, dispatched Autopilot cards, and real Cargo/NPM Change-Impact Blast Radius map" width="100%" />
+  <sub><strong>Fleet &amp; Autopilot (<code>/fleet</code>)</strong> — Live cross-project telemetry, 1-click approvals, Autopilot dispatch &amp; exact transitive blast-radius regression commands</sub>
+</div>
+
+### 12-Lane Event-Sourced Command Board — Dark & Light
 
 <table>
   <tr>
     <td width="50%">
       <img src="docs/media/shot-board-dark.png" alt="IDE Jarvis Board Command Center in AstroCortex Dark Mode" width="100%" />
-      <p align="center"><sub><strong>AstroCortex Dark</strong> — Fleet strip, live overlap risk, Needs-You approval &amp; Auto-Selected Harness</sub></p>
+      <p align="center"><sub><strong>Board · Dark</strong> — 12-lane event projection, fleet strip, Open in Code &amp; Auto-Selected Harness</sub></p>
     </td>
     <td width="50%">
       <img src="docs/media/shot-board-light.png" alt="IDE Jarvis Board Command Center in AstroCortex Light Mode" width="100%" />
-      <p align="center"><sub><strong>AstroCortex Light</strong> — Same unified token system, one-click theme toggle</sub></p>
+      <p align="center"><sub><strong>Board · Light</strong> — Same unified token system, one-click theme toggle</sub></p>
     </td>
   </tr>
 </table>
@@ -160,16 +232,18 @@ Every screen in IDE Jarvis is a deterministic projection of append-only JSONL lo
 ```mermaid
 flowchart LR
     subgraph Clients["IDE Surfaces (TypeScript / React 19)"]
-        WEB["Web IDE<br/>12-Lane Board · Workflow Canvas<br/>Harness Studio · Models Hub · Roster"]
+        WEB["Web IDE<br/>Threads · Code IDE · 12-Lane Board<br/>PTY Control Room · Fleet &amp; Autopilot<br/>Workflow Canvas · Harness Studio · Models"]
         TAURI["Tauri 2 Desktop<br/>apps/desktop"]
     end
 
     subgraph Daemon["jarvisd (Rust · Tokio · Axum · 127.0.0.1:7341)"]
-        LOG[("Append-Only Logs<br/>events.jsonl · harness.jsonl<br/>profiles.jsonl")]
-        BOARD["Board & Merge Engine<br/>Cross-Family Review + CI Gates"]
-        HARNESS["Harness Studio &<br/>Auto Task Router"]
+        LOG[("Append-Only Logs<br/>events.jsonl · code-threads.jsonl<br/>harness.jsonl · llm-usage.jsonl")]
+        THREADS["Threads &amp; Code Engine<br/>Worktrees · Checkpoints · Revert · Git Ship"]
+        BOARD["Board &amp; Merge Engine<br/>Cross-Family Review + CI Gates"]
+        FLEET["Factory OS Fleet &amp; Autopilot<br/>Blast-Radius Graph · Mission Dispatch"]
+        HARNESS["Harness Studio &amp;<br/>Auto Task Router"]
         LLM["Multi-Protocol LLM Connector<br/>Keychain + Privacy Redaction"]
-        PTY["PTY Control Room &<br/>Git Worktrees"]
+        PTY["PTY Control Room<br/>Recipes · Room Bus · Telemetry · Pairing"]
         SIDECAR["Python Factory Sidecar<br/>Roadmap Tickets"]
     end
 
@@ -182,7 +256,9 @@ flowchart LR
 
     WEB --> Daemon
     TAURI --> Daemon
+    THREADS <--> LOG
     BOARD <--> LOG
+    FLEET <--> LOG
     HARNESS <--> LOG
     PTY --> LOG
     SIDECAR --> BOARD
@@ -208,7 +284,7 @@ bash scripts/linux-desktop-deps.sh
 bash scripts/dev.sh
 ```
 
-Open **[http://127.0.0.1:4173/](http://127.0.0.1:4173/)** (or `/board`, `/factory`, `/studio`, `/models`, `/roster`, `/control-room`).
+Open **[http://127.0.0.1:4173/threads](http://127.0.0.1:4173/threads)** — or jump directly to `/code`, `/board`, `/control-room`, `/fleet`, `/factory`, `/studio`, `/models`, or `/roster`.
 
 ### Load the sample event log
 
@@ -255,7 +331,7 @@ cargo fmt --check
 cargo clippy --all-targets --locked -- -D warnings
 cargo test --locked
 
-# Web TypeScript + 42 Playwright / browser suites
+# Web TypeScript + 45 Playwright / browser suites
 cd apps/web
 pnpm install --frozen-lockfile
 pnpm exec playwright install chromium
@@ -270,15 +346,16 @@ pnpm test
 
 | Path | Description |
 | :--- | :--- |
-| [`crates/jarvisd`](crates/jarvisd) | Localhost Tokio + Axum daemon (`127.0.0.1:7341`) owning all event writes, LLM relay, harness routes, and PTY sessions |
+| [`crates/jarvisd`](crates/jarvisd) | Localhost Tokio + Axum daemon (`127.0.0.1:7341`) owning event logs, Threads & Code IDE APIs, Fleet & Autopilot, Control Room extras, LLM relay, and PTYs |
 | [`crates/jarvis-harness`](crates/jarvis-harness) | FR-11 semantic harness versioning, diff/replay/rollout engine, plus multi-harness catalog & automatic task selector |
 | [`crates/jarvis-board`](crates/jarvis-board) | 12-lane projection engine enforcing cross-family review and CI + owner merge gates |
 | [`crates/jarvis-gateway`](crates/jarvis-gateway) | OS keychain credential storage and outbound secret/PII redaction hooks |
 | [`crates/jarvis-agents`](crates/jarvis-agents) | Agent registry, custom hired agent persistence, and run lifecycle tracking |
 | [`crates/jarvis-control`](crates/jarvis-control) | Real PTY sessions, scrollback search, and workspace process inspection |
-| [`apps/web`](apps/web) | React 19 + Vite 8 web IDE (Board, 2D Workflow Canvas, Harness Studio, Models Hub, Roster, Control Room, Brain/Universe) |
+| [`apps/web`](apps/web) | React 19 + Vite 8 web IDE (`/threads`, `/code`, `/board`, `/control-room`, `/fleet`, `/factory`, `/studio`, `/models`, `/roster`, `/universe`) |
 | [`apps/desktop`](apps/desktop) | Tauri 2 desktop shell bundling `apps/web/dist` and attaching to `jarvisd` |
 | [`factory/machines.json`](factory/machines.json) | Factory state names only (the Python sidecar clones the private factory at runtime with the user's own token) |
+| [`docs/factory-os/`](docs/factory-os/) | Phase Zero repository audit, competitive capability matrix, and Factory OS architecture decisions |
 | [`docs/pack/`](docs/pack/) | PRD, ADRs, event contract, design system, and Stage 1 story list ([`prd.json`](docs/pack/prd.json)) |
 | [`docs/media/`](docs/media/) | Live-captured GIFs, snapshots, and vector hero banner for this README |
 

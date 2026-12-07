@@ -78,11 +78,11 @@
   </g>
 
   <!-- Mini Floating Telemetry Card (top-right aesthetic accent) -->
-  <g transform="translate(970, 206)">
-    <rect width="268" height="46" rx="9" fill="#0f172a" fill-opacity="0.72" stroke="#334155" stroke-width="1" />
-    <circle cx="18" cy="23" r="4.5" fill="#10b981" />
-    <text x="32" y="20" fill="#e2e8f0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="600">jarvisd · event-sourced</text>
-    <text x="32" y="35" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">12 lanes · auto-harness · any LLM</text>
+  <g transform="translate(956, 204)">
+    <rect width="282" height="48" rx="9" fill="#0f172a" fill-opacity="0.78" stroke="#334155" stroke-width="1" />
+    <circle cx="18" cy="24" r="4.5" fill="#10b981" />
+    <text x="32" y="21" fill="#e2e8f0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="600">jarvisd · event-sourced</text>
+    <text x="32" y="36" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">threads · code · PTY wall · 45 E2E</text>
   </g>
 
   <!-- Left Orbital Jarvis Core Emblem -->
@@ -101,9 +101,9 @@
 
   <!-- Hero Title & Tagline -->
   <g transform="translate(284, 96)">
-    <rect x="0" y="-32" width="194" height="24" rx="12" fill="#0ea5e9" fill-opacity="0.14" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="1" />
+    <rect x="0" y="-32" width="224" height="24" rx="12" fill="#0ea5e9" fill-opacity="0.14" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="1" />
     <circle cx="15" cy="-20" r="3.5" fill="#38bdf8" />
-    <text x="27" y="-16" fill="#7dd3fc" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" letter-spacing="1.2">ASTROCORTEX ENGINE</text>
+    <text x="27" y="-16" fill="#7dd3fc" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" letter-spacing="1.2">ASTROCORTEX FACTORY OS</text>
 
     <text x="0" y="34" fill="url(#title-grad)" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="56" font-weight="800" letter-spacing="-1.6">IDE Jarvis</text>
 
@@ -111,7 +111,7 @@
       Command a fleet of coding agents from idea to merged PR.
     </text>
     <text x="2" y="94" fill="#94a3b8" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="14.5">
-      Event-sourced Rust daemon · Interactive 2D workflows · Visual auto-harnesses · Any LLM
+      Thread control plane · 3-pane Code IDE · Multi-pane PTY wall · Autopilot fleet · Any LLM
     </text>
   </g>
 
@@ -119,36 +119,36 @@
   <rect x="44" y="266" width="1192" height="1.5" fill="url(#accent-line)" />
 
   <!-- Bottom Feature Pills -->
-  <g transform="translate(46, 286)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="600">
+  <g transform="translate(44, 286)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="600">
     <g transform="translate(0, 0)">
-      <rect width="186" height="30" rx="15" fill="#0f172a" stroke="#38bdf8" stroke-opacity="0.45" />
+      <rect width="188" height="30" rx="15" fill="#0f172a" stroke="#38bdf8" stroke-opacity="0.48" />
       <circle cx="16" cy="15" r="4" fill="#38bdf8" />
-      <text x="29" y="19" fill="#e2e8f0">12-Lane Event Board</text>
+      <text x="28" y="19" fill="#e2e8f0">Thread Control Plane</text>
     </g>
     <g transform="translate(198, 0)">
-      <rect width="188" height="30" rx="15" fill="#0f172a" stroke="#8b5cf6" stroke-opacity="0.45" />
+      <rect width="164" height="30" rx="15" fill="#0f172a" stroke="#8b5cf6" stroke-opacity="0.48" />
       <circle cx="16" cy="15" r="4" fill="#8b5cf6" />
-      <text x="29" y="19" fill="#e2e8f0">2D Workflow Canvas</text>
+      <text x="28" y="19" fill="#e2e8f0">3-Pane Code IDE</text>
     </g>
-    <g transform="translate(398, 0)">
-      <rect width="204" height="30" rx="15" fill="#0f172a" stroke="#f43f5e" stroke-opacity="0.45" />
-      <circle cx="16" cy="15" r="4" fill="#f43f5e" />
-      <text x="29" y="19" fill="#e2e8f0">Auto-Routing Harnesses</text>
-    </g>
-    <g transform="translate(614, 0)">
-      <rect width="194" height="30" rx="15" fill="#0f172a" stroke="#10b981" stroke-opacity="0.45" />
-      <circle cx="16" cy="15" r="4" fill="#10b981" />
-      <text x="29" y="19" fill="#e2e8f0">Any Cloud / Local LLM</text>
-    </g>
-    <g transform="translate(820, 0)">
-      <rect width="196" height="30" rx="15" fill="#0f172a" stroke="#f59e0b" stroke-opacity="0.45" />
-      <circle cx="16" cy="15" r="4" fill="#f59e0b" />
-      <text x="29" y="19" fill="#e2e8f0">Cross-Family Review</text>
-    </g>
-    <g transform="translate(1028, 0)">
-      <rect width="160" height="30" rx="15" fill="#0f172a" stroke="#06b6d4" stroke-opacity="0.45" />
+    <g transform="translate(372, 0)">
+      <rect width="174" height="30" rx="15" fill="#0f172a" stroke="#06b6d4" stroke-opacity="0.48" />
       <circle cx="16" cy="15" r="4" fill="#06b6d4" />
-      <text x="29" y="19" fill="#e2e8f0">Rust + Tauri 2</text>
+      <text x="28" y="19" fill="#e2e8f0">PTY Control Room</text>
+    </g>
+    <g transform="translate(556, 0)">
+      <rect width="182" height="30" rx="15" fill="#0f172a" stroke="#f59e0b" stroke-opacity="0.48" />
+      <circle cx="16" cy="15" r="4" fill="#f59e0b" />
+      <text x="28" y="19" fill="#e2e8f0">Fleet &amp; Autopilot</text>
+    </g>
+    <g transform="translate(748, 0)">
+      <rect width="198" height="30" rx="15" fill="#0f172a" stroke="#f43f5e" stroke-opacity="0.48" />
+      <circle cx="16" cy="15" r="4" fill="#f43f5e" />
+      <text x="28" y="19" fill="#e2e8f0">Auto-Routing Harnesses</text>
+    </g>
+    <g transform="translate(956, 0)">
+      <rect width="236" height="30" rx="15" fill="#0f172a" stroke="#10b981" stroke-opacity="0.48" />
+      <circle cx="16" cy="15" r="4" fill="#10b981" />
+      <text x="28" y="19" fill="#e2e8f0">Any Cloud / Local LLM</text>
     </g>
   </g>
 </svg>
