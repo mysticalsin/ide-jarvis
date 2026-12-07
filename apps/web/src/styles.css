@@ -1116,8 +1116,61 @@ button:disabled {
 }
 
 .sky-center tr[data-star-id],
-.sky-center tr[data-lesson] {
+.sky-center tr[data-lesson],
+.sky-center tr[data-neuron] {
   cursor: pointer;
+}
+
+.brain-fold-layer[data-folding="yes"] {
+  animation-name: brain-fold;
+  animation-duration: var(--motion-fold);
+  animation-timing-function: linear;
+  animation-iteration-count: 1;
+}
+
+@keyframes brain-fold {
+  from {
+    opacity: 0.4;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+tr[data-neuron-kind="memory"] {
+  color: var(--brain-neuron);
+}
+
+tr[data-neuron-kind="lesson"] {
+  color: var(--brain-lesson);
+}
+
+tr[data-neuron-kind="lesson"][data-dim="yes"],
+tr[data-retired="yes"] {
+  color: var(--brain-lesson-dim);
+}
+
+.brightness-meter {
+  display: inline-block;
+  width: 4rem;
+  height: 4px;
+  margin-right: 6px;
+  vertical-align: middle;
+  background: var(--line);
+}
+
+.brightness-meter > span {
+  display: block;
+  height: 100%;
+  background: var(--brain-lesson);
+}
+
+[data-sparks] [data-spark] {
+  color: var(--brain-spark);
+}
+
+[data-synapses] [data-synapse-kind] {
+  color: var(--brain-synapse);
 }
 
 .sky-center tr[data-selected="yes"] {
@@ -1352,7 +1405,8 @@ button:disabled {
 
 @media (prefers-reduced-motion: reduce) {
   .sky-shell,
-  .sky-shell * {
+  .sky-shell *,
+  .sky-shell .brain-fold-layer[data-folding="yes"] {
     animation: none;
     transition: none;
   }

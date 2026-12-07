@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { MockBadge } from "../chrome/MockBadge";
 import type { KeyboardEvent } from "react";
 import { ThemeSwitch } from "../theme/ThemeSwitch";
-import { stage2BrainFold } from "./brain.ts";
+import { BrainFoldBanner, BrainFoldInspector, BrainFoldLists, BrainLobeList, useDaemonFold } from "./BrainLive.tsx";
+import { foldDurationMs, stage2BrainFold } from "./brain.ts";
+import { liveFoldTarget, type LiveFoldTarget } from "./daemonFold.ts";
 import { stubFoldRequest, stubLayoutRequest } from "./fixture.ts";
 import { universeBrainEnabled } from "./flags.ts";
 import {
@@ -40,16 +42,18 @@ export function UniversePage({ search, envFlag, initialMode }: UniversePageProps
       </main>
     );
   }
-  return <SkyShell initialMode={initialMode} />;
+  return <SkyShell initialMode={initialMode} live={liveFoldTarget(search)} />;
 }
 
-function SkyShell({ initialMode }: { initialMode: SkyMode }) {
+function SkyShell({ initialMode, live }: { initialMode: SkyMode; live: LiveFoldTarget | null }) {
   const [mode, setMode] = useState<SkyMode>(initialMode);
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [reducedMotion, setReducedMotion] = useState(readReducedMotion);
   const [layout, setLayout] = useState<LayoutResult | null>(null);
   const [layoutSource, setLayoutSource] = useState<"waiting" | "worker" | "error">("waiting");
+  const [folding, setFolding] = useState(false);
+  const brainLoad = useDaemonFold(live?.org ?? "", live?.project ?? "", live !== null);
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -82,6 +86,17 @@ function SkyShell({ initialMode }: { initialMode: SkyMode }) {
     () => (layout ? stage2BrainFold.fold(stubFoldRequest(layout.stars, reducedMotion)) : null),
     [layout, reducedMotion],
   );
+  const liveBrain = live !== null && mode === "brain";
+
+  useEffect(() => {
+    if (!liveBrain || brainLoad.status !== "ready" || reducedMotion) {
+      setFolding(false);
+      return;
+    }
+    setFolding(true);
+    const timer = window.setTimeout(() => setFolding(false), foldDurationMs(false));
+    return () => window.clearTimeout(timer);
+  }, [liveBrain, brainLoad.status, reducedMotion, live?.org, live?.project]);
 
   const needle = query.trim().toLowerCase();
   const stars = (layout?.stars ?? []).filter((star) => !needle || star.path.toLowerCase().includes(needle));
@@ -104,13 +119,13 @@ function SkyShell({ initialMode }: { initialMode: SkyMode }) {
     <div
       className="sky-shell"
       data-universe-flag="on"
-      data-stage="stage-2-prep"
-      data-stub="MOCK"
+      data-stage={liveBrain ? "brain-fold" : "stage-2-prep"}
+      data-stub={liveBrain ? (brainLoad.fold?.source === "local_stub" ? "MOCK" : "pending") : "MOCK"}
       data-mode={mode}
       data-layout-source={layoutSource}
       data-solver={layout?.solver ?? ""}
-      data-animated="false"
-      data-fold-duration={folded ? String(folded.durationMs) : ""}
+      data-animated={liveBrain && folding ? "true" : "false"}
+      data-fold-duration={liveBrain ? String(foldDurationMs(reducedMotion)) : folded ? String(folded.durationMs) : ""}
       data-worker-reduced-motion={layout ? String(layout.reducedMotion) : ""}
       tabIndex={0}
       onKeyDown={onKeyDown}
@@ -136,6 +151,8 @@ function SkyShell({ initialMode }: { initialMode: SkyMode }) {
               </div>
             ))
           )
+        ) : liveBrain ? (
+          <BrainLobeList fold={brainLoad.fold} status={brainLoad.status} />
         ) : (
           (folded?.lobes ?? []).map((lobe) => (
             <p key={lobe.id} data-lobe={lobe.id} data-lobe-scope={lobe.scope}>
@@ -147,10 +164,16 @@ function SkyShell({ initialMode }: { initialMode: SkyMode }) {
       <section className="sky-center" aria-label="List view">
         <header className="sky-banner">
           <h1>Universe and Brain</h1>
-          <p data-banner="stub">
-            <MockBadge /> fixture · STUB layout worker · Stage 2 prep
-          </p>
-          <p>No live agents. No memory service. The list is the view.</p>
+          {liveBrain ? (
+            <BrainFoldBanner load={brainLoad} />
+          ) : (
+            <>
+              <p data-banner="stub">
+                <MockBadge /> fixture · STUB layout worker · Stage 2 prep
+              </p>
+              <p>No live agents. No memory service. The list is the view.</p>
+            </>
+          )}
         </header>
         <div className="sky-tools">
           <button type="button" data-mode-button="universe" aria-pressed={mode === "universe"} onClick={() => setMode("universe")}>
@@ -263,7 +286,12 @@ function SkyShell({ initialMode }: { initialMode: SkyMode }) {
             <p data-dropped-activity={layout.droppedActivity}>Dropped activity {layout.droppedActivity}</p>
           </>
         ) : null}
-        {mode === "brain" && folded ? (
+        {liveBrain ? (
+          <div className="brain-fold-layer" data-fold-layer="" data-folding={folding ? "yes" : "no"}>
+            <BrainFoldLists load={brainLoad} query={query} selectedId={selectedId} onSelect={setSelectedId} />
+          </div>
+        ) : null}
+        {mode === "brain" && !liveBrain && folded ? (
           <>
             <TokenLegend heading="MOCK brain tokens" rows={BRAIN_PAINT} alerts={null} />
             <p data-fold-paint="brain-fold">MOCK · fold token {folded.durationMs}ms · not played</p>
@@ -353,7 +381,8 @@ function SkyShell({ initialMode }: { initialMode: SkyMode }) {
             </ul>
           </>
         ) : null}
-        {mode === "brain" && selectedNeuron ? (
+        {liveBrain ? <BrainFoldInspector load={brainLoad} selectedId={selectedId} /> : null}
+        {mode === "brain" && !liveBrain && selectedNeuron ? (
           <>
             <p
               data-inspector-lesson={selectedNeuron.id}
@@ -366,7 +395,7 @@ function SkyShell({ initialMode }: { initialMode: SkyMode }) {
           </>
         ) : null}
         {mode === "universe" && !selectedStar ? <p>Select a star.</p> : null}
-        {mode === "brain" && !selectedNeuron ? <p>Select a lesson. Memory service is not connected.</p> : null}
+        {mode === "brain" && !liveBrain && !selectedNeuron ? <p>Select a lesson. Memory service is not connected.</p> : null}
       </aside>
     </div>
   );

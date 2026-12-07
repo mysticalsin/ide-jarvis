@@ -1,4 +1,5 @@
 import { lessonBrightness, stage2BrainFold } from "./brain.ts";
+import { brightnessFromMillis, foldSourceLabel, liveFoldTarget, lobeLabel, parseDaemonFold } from "./daemonFold.ts";
 import { codeGraphFilament } from "./filaments.ts";
 import { universeBrainEnabled, universePrepHref } from "./flags.ts";
 import { stubFoldRequest, stubLayoutRequest } from "./fixture.ts";
@@ -168,6 +169,92 @@ check(
     .map((arm) => `${arm.repoId}/${arm.folder}`)
     .join(" ") === "ide-jarvis/apps ide-jarvis/crates" && repositoryArms([]).length === 0,
 );
+
+check(
+  "Brain fold UI does not open a daemon fold without an org and a project",
+  liveFoldTarget("") === null && liveFoldTarget("?project=jarvis") === null && liveFoldTarget("?org=%20&project=jarvis") === null,
+);
+const target = liveFoldTarget("?universe=1&org=amaris&project=jarvis");
+check("Brain fold UI reads an org and a project from the query", target?.org === "amaris" && target?.project === "jarvis");
+
+const emptyFold = parseDaemonFold({
+  org_id: "amaris",
+  project_id: "empty",
+  source: "local_stub",
+  lobes: [],
+  neurons: [],
+  synapses: [],
+  sparks: [],
+});
+check(
+  "Brain fold UI keeps an empty daemon fold empty",
+  emptyFold?.lobes.length === 0 && emptyFold.neurons.length === 0 && emptyFold.synapses.length === 0 && emptyFold.sparks.length === 0,
+);
+const served = {
+  org_id: "amaris",
+  project_id: "jarvis",
+  source: "local_stub",
+  lobes: [
+    { id: "user:amaris:tony", scope: { type: "user", user_id: "tony" } },
+    { id: "project:amaris:jarvis", scope: { type: "project", project_id: "jarvis" } },
+  ],
+  neurons: [
+    {
+      id: "bright-lesson",
+      lobe_id: "project:amaris:jarvis",
+      kind: "lesson",
+      title: "bright cause",
+      card_id: null,
+      brightness_millis: 1000,
+      measured: true,
+      dim: false,
+      retired: false,
+    },
+    {
+      id: "mem:1",
+      lobe_id: "project:amaris:jarvis",
+      kind: "memory",
+      title: "compile failed on the import",
+      card_id: null,
+      brightness_millis: 1000,
+      measured: true,
+      dim: false,
+      retired: false,
+    },
+  ],
+  synapses: [{ from_id: "mem:1", to_id: "event:e1", kind: "event" }],
+  sparks: [{ id: "recall:1", agent_id: "devon", bank_id: "project:amaris:jarvis", memory_ids: ["mem:1"] }],
+};
+const parsed = parseDaemonFold(served);
+check(
+  "Brain fold UI reads lobes, memory neurons, lesson neurons, synapses, and sparks",
+  parsed?.lobes.length === 2 &&
+    parsed.neurons.map((neuron) => neuron.kind).join(" ") === "lesson memory" &&
+    parsed.synapses[0]?.kind === "event" &&
+    parsed.sparks[0]?.memory_ids.join(" ") === "mem:1",
+);
+check(
+  "Brain fold UI lights a lesson by measured effect",
+  brightnessFromMillis(1000) === 1 &&
+    brightnessFromMillis(0) === 0 &&
+    brightnessFromMillis(250) === 0.25 &&
+    brightnessFromMillis(4000) === 1 &&
+    parsed?.neurons.find((neuron) => neuron.id === "bright-lesson")?.brightness_millis === 1000,
+);
+check(
+  "Brain fold UI labels the local stub MOCK and does not name it a memory service",
+  foldSourceLabel("local_stub").mock === true &&
+    foldSourceLabel("local_stub").text.includes("MOCK") &&
+    !foldSourceLabel("local_stub").text.toLowerCase().includes("connected") &&
+    foldSourceLabel("remote").mock === false,
+);
+check(
+  "Brain fold UI names a lobe from its scope",
+  lobeLabel({ type: "user", user_id: "tony" }) === "User tony" &&
+    lobeLabel({ type: "project", project_id: "jarvis" }) === "Project jarvis" &&
+    lobeLabel({ type: "agent_role", role: "builder" }) === "Role builder",
+);
+check("Brain fold UI rejects an incomplete daemon fold", parseDaemonFold({ source: "local_stub" }) === null);
 
 if (failed > 0) {
   throw new Error(`${failed} universe acceptance checks failed`);
