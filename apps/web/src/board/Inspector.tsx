@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { familyLabel, LANE_LABEL } from "./format";
@@ -6,6 +6,13 @@ import { HunkReview } from "./HunkReview";
 import { SignalRow } from "./MergeIntel";
 import type { Card, MergeIntel } from "./types";
 import { attachTerminalTheme, readTerminalTheme } from "../theme/terminalTheme";
+import {
+  fetchHarnessCatalog,
+  formatTokenBudget,
+  selectHarnessForTask,
+  type HarnessProfile,
+  type TaskSelectionResult,
+} from "../studio/types";
 
 interface InspectorEvent {
   id: string;
@@ -101,6 +108,9 @@ export function Inspector({
   const [specRef, setSpecRef] = useState("");
   const [specSize, setSpecSize] = useState("M");
   const [touchedDraft, setTouchedDraft] = useState("");
+  const [harnessProfiles, setHarnessProfiles] = useState<HarnessProfile[]>([]);
+  const [harnessSelection, setHarnessSelection] = useState<TaskSelectionResult | null>(null);
+  const [harnessPinEpoch, setHarnessPinEpoch] = useState(0);
   const closeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -113,7 +123,16 @@ export function Inspector({
     setSpecRef("");
     setSpecSize("M");
     setTouchedDraft("");
+    setHarnessSelection(null);
   }, [cardId]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchHarnessCatalog(project, controller.signal).then((cat) => {
+      if (cat) setHarnessProfiles(cat.profiles);
+    });
+    return () => controller.abort();
+  }, [project]);
 
   useEffect(() => {
     let cancelled = false;
@@ -157,6 +176,61 @@ export function Inspector({
   const family = card ? familyLabel(card.author_family) : "—";
   const overlaps = intel?.conflict.overlaps ?? [];
   const shortLinkLabel = `/board/cards/${cardId}`;
+
+  const touchedPathsKey = useMemo(() => {
+    const set = new Set<string>();
+    for (const overlap of overlaps) {
+      for (const path of overlap.paths) set.add(path);
+    }
+    for (const ev of body?.events ?? []) {
+      const raw = ev.kind.touched_paths;
+      if (Array.isArray(raw)) {
+        for (const item of raw) {
+          if (typeof item === "string" && item.trim()) set.add(item.trim());
+        }
+      }
+    }
+    return [...set].sort().join("|");
+  }, [overlaps, body?.events]);
+
+  const cardTitle = card?.title ?? "";
+
+  useEffect(() => {
+    if (!cardTitle && !lane) return;
+    const controller = new AbortController();
+    const touched_paths = touchedPathsKey ? touchedPathsKey.split("|") : [];
+    void selectHarnessForTask(
+      project,
+      {
+        title: cardTitle,
+        lane: lane || null,
+        touched_paths,
+        card_id: cardId,
+      },
+      controller.signal,
+    ).then((result) => {
+      if (result) setHarnessSelection(result);
+    });
+    return () => controller.abort();
+  }, [project, cardId, cardTitle, lane, touchedPathsKey, harnessPinEpoch]);
+
+  const handlePinHarness = async (value: string) => {
+    try {
+      const response = await fetch(
+        `/v1/projects/${encodeURIComponent(project)}/harness/cards/${encodeURIComponent(cardId)}/assign`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ harness_id: value === "auto" ? null : value }),
+        },
+      );
+      if (response.ok) {
+        setHarnessPinEpoch((n) => n + 1);
+      }
+    } catch {
+      // ignore if daemon harness endpoint is unavailable
+    }
+  };
 
   return (
     <aside className="inspector" data-inspector={cardId} data-panel="inspector">
@@ -235,6 +309,67 @@ export function Inspector({
                 <span className="obj-v">↔ {overlap.card_id}</span>
               </button>
             ))}
+          </div>
+        ) : null}
+
+        {harnessSelection ? (
+          <div
+            className="inspector-harness-card"
+            data-inspector-harness={harnessSelection.selected.id}
+            data-inspector-harness-mode={harnessSelection.selection_mode}
+          >
+            <div className="inspector-harness-top">
+              <div className="inspector-harness-title">
+                <span
+                  className={`hb-dot hb-dot-${harnessSelection.selected.accent || "blue"}`}
+                  aria-hidden="true"
+                />
+                <span className="inspector-harness-mode">
+                  {harnessSelection.pinned_on_card
+                    ? "Pinned harness"
+                    : harnessSelection.selection_mode === "auto"
+                      ? `Auto harness · ${harnessSelection.confidence}%`
+                      : "Default harness"}
+                </span>
+                <strong>{harnessSelection.selected.name}</strong>
+              </div>
+              <a
+                className="inspector-harness-link"
+                href={`/studio?project=${encodeURIComponent(project)}&harness=${encodeURIComponent(harnessSelection.selected.id)}`}
+              >
+                Studio →
+              </a>
+            </div>
+            <p className="inspector-harness-reason muted">
+              {harnessSelection.reasons[0] || harnessSelection.selected.tagline}
+              {" · "}
+              <span className="mono">
+                {harnessSelection.selected.file.loop_budgets.max_iterations}× /{" "}
+                {formatTokenBudget(harnessSelection.selected.file.loop_budgets.max_tokens)}
+              </span>
+            </p>
+            {harnessProfiles.length > 0 ? (
+              <div className="inspector-harness-override">
+                <label>
+                  <span>Routing</span>
+                  <select
+                    aria-label="Card harness routing"
+                    data-inspector-harness-select=""
+                    value={harnessSelection.pinned_on_card ? harnessSelection.selected.id : "auto"}
+                    onChange={(event) => void handlePinHarness(event.target.value)}
+                  >
+                    <option value="auto">
+                      Auto ({harnessSelection.candidates[0]?.name ?? harnessSelection.selected.name})
+                    </option>
+                    {harnessProfiles.map((profile) => (
+                      <option key={profile.id} value={profile.id}>
+                        Pin: {profile.name} (v{profile.file.version})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            ) : null}
           </div>
         ) : null}
 

@@ -9,10 +9,15 @@
 //! new cards locally. Promotion updates the recorded production pointer after
 //! a human approval and leaves live agents untouched (`effect` = `stub`).
 
+mod catalog;
 mod diff;
 mod model;
 mod studio;
 
+pub use catalog::{
+    builtin_profiles, supported_task_types, CatalogSnapshot, HarnessCatalog, HarnessProfile,
+    MatchedSignals, RankedCandidate, TaskMatchRules, TaskSelectionRequest, TaskSelectionResult,
+};
 pub use diff::diff_files;
 pub use model::{
     Actor, Approval, ApprovalAction, Assignment, AuditEntry, DiffReport, EvalCase, EvalView,

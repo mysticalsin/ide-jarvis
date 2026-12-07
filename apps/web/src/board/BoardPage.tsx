@@ -28,6 +28,7 @@ import { dropHint, laneDrag, laneDragNotice, motionCardMs, proposeLane } from ".
 import { LAST_BOARD_PROJECTION, NO_BOARD_PROJECTION } from "../link/daemonLink";
 import { DaemonLinkBanner } from "../link/OfflineBanner";
 import { useDaemonLink } from "../link/useDaemonLink";
+import { selectHarnessForTask, type TaskSelectionResult } from "../studio/types";
 import {
   BOARD_SHORTCUTS,
   columnsFromBoard,
@@ -653,7 +654,30 @@ export function BoardPage({ search }: BoardPageProps) {
   const [selected, setSelected] = useState<string | null>(opened.kind === "board" ? opened.cardId : null);
   const [ideaOpen, setIdeaOpen] = useState(false);
   const [ideaTitle, setIdeaTitle] = useState("");
+  const [ideaHarness, setIdeaHarness] = useState<TaskSelectionResult | null>(null);
   const [commandError, setCommandError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const trimmed = ideaTitle.trim();
+    if (!ideaOpen || trimmed.length < 3) {
+      setIdeaHarness(null);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void selectHarnessForTask(
+        project,
+        { title: trimmed, lane: "ready" },
+        controller.signal,
+      ).then((result) => {
+        if (result) setIdeaHarness(result);
+      });
+    }, 180);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [ideaOpen, ideaTitle, project]);
   const [factoryError, setFactoryError] = useState<{ id: string; message: string } | null>(null);
   const [searchActive, setSearchActive] = useState(false);
   const [matchIds, setMatchIds] = useState<string[]>([]);
@@ -1325,6 +1349,19 @@ export function BoardPage({ search }: BoardPageProps) {
               onChange={(event) => setIdeaTitle(event.target.value)}
             />
           </label>
+          {ideaHarness ? (
+            <span
+              className="idea-auto-harness"
+              data-idea-auto-harness={ideaHarness.selected.id}
+              title={ideaHarness.reasons.join(" · ")}
+            >
+              <span
+                className={`hb-dot hb-dot-${ideaHarness.selected.accent || "blue"}`}
+                aria-hidden="true"
+              />
+              Auto harness: <strong>{ideaHarness.selected.name}</strong>
+            </span>
+          ) : null}
           <button type="submit" className="btn-accent">Capture idea</button>
           <span className="idea-form-hint" aria-hidden="true">Esc to close</span>
         </form>

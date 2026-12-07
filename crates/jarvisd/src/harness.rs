@@ -9,9 +9,12 @@ use std::sync::Mutex;
 use axum::extract::{Path, Query};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post};
 use axum::{Json, Router};
-use jarvis_harness::{Actor, EvalCase, FailedRun, HarnessFile, Reject, Studio, StudioError, Trace};
+use jarvis_harness::{
+    Actor, EvalCase, FailedRun, HarnessCatalog, HarnessFile, HarnessProfile, Reject, Studio,
+    StudioError, TaskSelectionRequest, Trace,
+};
 use serde::Deserialize;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -52,6 +55,26 @@ pub fn router() -> Router {
         .route("/v1/projects/{project}/harness/rollout/assign", get(assign))
         .route("/v1/projects/{project}/harness/promote", post(promote))
         .route("/v1/projects/{project}/harness/rollback", post(rollback))
+        .route(
+            "/v1/projects/{project}/harness/profiles",
+            get(list_profiles).post(save_profile),
+        )
+        .route(
+            "/v1/projects/{project}/harness/profiles/{id}",
+            delete(delete_profile),
+        )
+        .route(
+            "/v1/projects/{project}/harness/auto-select",
+            post(set_auto_select),
+        )
+        .route(
+            "/v1/projects/{project}/harness/select",
+            post(select_harness),
+        )
+        .route(
+            "/v1/projects/{project}/harness/cards/{card_id}/assign",
+            post(pin_card_harness),
+        )
 }
 
 #[derive(Deserialize)]
@@ -235,6 +258,91 @@ async fn rollback(Path(project): Path<String>, Json(body): Json<ApprovalBody>) -
     )
 }
 
+#[derive(Deserialize)]
+struct AutoSelectBody {
+    enabled: bool,
+}
+
+#[derive(Deserialize)]
+struct PinCardBody {
+    #[serde(default)]
+    harness_id: Option<String>,
+}
+
+async fn list_profiles(Path(project): Path<String>) -> Response {
+    json_result(
+        StatusCode::OK,
+        with_catalog(&project, |catalog, _| Ok(catalog.snapshot(&project))),
+    )
+}
+
+async fn save_profile(
+    Path(project): Path<String>,
+    Json(profile): Json<HarnessProfile>,
+) -> Response {
+    json_result(
+        StatusCode::CREATED,
+        with_catalog(&project, |catalog, _| catalog.save_profile(profile)),
+    )
+}
+
+async fn delete_profile(Path((project, id)): Path<(String, String)>) -> Response {
+    json_result(
+        StatusCode::OK,
+        with_catalog(&project, |catalog, _| {
+            catalog.delete_or_reset_profile(&id)?;
+            Ok(catalog.snapshot(&project))
+        }),
+    )
+}
+
+async fn set_auto_select(
+    Path(project): Path<String>,
+    Json(body): Json<AutoSelectBody>,
+) -> Response {
+    json_result(
+        StatusCode::OK,
+        with_catalog(&project, |catalog, _| {
+            let enabled = catalog.set_auto_select(body.enabled)?;
+            Ok(json!({ "auto_select_enabled": enabled }))
+        }),
+    )
+}
+
+async fn select_harness(
+    Path(project): Path<String>,
+    Json(body): Json<TaskSelectionRequest>,
+) -> Response {
+    json_result(
+        StatusCode::OK,
+        with_catalog(&project, |catalog, studio| {
+            let rollout_version = body
+                .card_id
+                .as_deref()
+                .and_then(|cid| studio.assign(cid).ok())
+                .map(|assignment| assignment.version);
+            catalog.select_for_task(&body, rollout_version)
+        }),
+    )
+}
+
+async fn pin_card_harness(
+    Path((project, card_id)): Path<(String, String)>,
+    Json(body): Json<PinCardBody>,
+) -> Response {
+    json_result(
+        StatusCode::OK,
+        with_catalog(&project, |catalog, _| {
+            let pinned = catalog.pin_card(&card_id, body.harness_id.as_deref())?;
+            Ok(json!({
+                "card_id": card_id,
+                "harness_id": pinned,
+                "mode": if pinned.is_some() { "manual_override" } else { "auto" },
+            }))
+        }),
+    )
+}
+
 fn with_studio<T>(
     project: &str,
     f: impl FnOnce(&mut Studio) -> Result<T, StudioError>,
@@ -245,6 +353,19 @@ fn with_studio<T>(
     let root = data.join("harness").join(project);
     let mut studio = Studio::open(root)?;
     f(&mut studio)
+}
+
+fn with_catalog<T>(
+    project: &str,
+    f: impl FnOnce(&mut HarnessCatalog, &mut Studio) -> Result<T, StudioError>,
+) -> Result<T, StudioError> {
+    let _guard = lock();
+    safe_project(project)?;
+    let data = board_route::data_dir().map_err(StudioError::Store)?;
+    let root = data.join("harness").join(project);
+    let mut catalog = HarnessCatalog::open(&root)?;
+    let mut studio = Studio::open(&root)?;
+    f(&mut catalog, &mut studio)
 }
 
 fn lock() -> std::sync::MutexGuard<'static, ()> {

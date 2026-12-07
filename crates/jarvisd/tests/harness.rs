@@ -192,3 +192,123 @@ fn fr_11_routes_diff_agent_rejection_and_promotion_stub() {
     assert_eq!(snap["mock_promotion_deploy"], "MOCK");
     assert_eq!(snap["deployed_to_live_agents"], false);
 }
+
+#[test]
+fn harness_profiles_auto_select_and_card_pinning_over_http() {
+    let dir = std::env::temp_dir().join(format!("jarvisd-harness-auto-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let daemon = Daemon::spawn(&dir);
+
+    // 1. Default 6 built-in task harnesses are listed out of the box
+    let (status, body) = daemon.http("GET", "/v1/projects/demo/harness/profiles", None);
+    assert_eq!(status, 200, "{body}");
+    let catalog: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(catalog["auto_select_enabled"], true);
+    assert_eq!(catalog["profiles"].as_array().unwrap().len(), 6);
+
+    // 2. Auto-select picks security-auditor for auth/token tasks
+    let sec_req = json!({
+        "title": "Fix OAuth token leak in RBAC middleware",
+        "touched_paths": ["crates/jarvis-rbac/src/auth.rs"],
+        "lane": "working"
+    });
+    let (status, body) = daemon.http(
+        "POST",
+        "/v1/projects/demo/harness/select",
+        Some(&sec_req.to_string()),
+    );
+    assert_eq!(status, 200, "{body}");
+    let picked: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(picked["selected"]["id"], "security-auditor");
+    assert_eq!(picked["selection_mode"], "auto");
+
+    // 3. Create custom harness via POST /profiles and confirm automatic routing picks it
+    let custom = json!({
+        "id": "perf-tuner",
+        "name": "Performance Tuner",
+        "tagline": "Benchmarks and latency optimization.",
+        "accent": "cyan",
+        "file": {
+            "id": "perf-tuner",
+            "version": "1.0.0",
+            "instructions": "Measure flamegraphs before and after optimization.",
+            "model_routing": "frontier: profile",
+            "context_policy": "surgical",
+            "memory_policy": "project-and-lessons",
+            "skills": ["test"],
+            "tools": ["shell", "filesystem"],
+            "permissions": ["workspace-write", "run-tests"],
+            "loop_budgets": { "max_iterations": 10, "max_tokens": 50000 },
+            "stop_conditions": ["tests-pass"]
+        },
+        "task_match": {
+            "task_types": ["performance"],
+            "keywords": ["flamegraph", "latency", "p99", "throughput"],
+            "path_patterns": ["benches/"],
+            "lanes": ["ready", "working"],
+            "sizes": ["M", "L"],
+            "priority": 88,
+            "enabled": true
+        }
+    });
+    let (status, body) = daemon.http(
+        "POST",
+        "/v1/projects/demo/harness/profiles",
+        Some(&custom.to_string()),
+    );
+    assert_eq!(status, 201, "{body}");
+
+    let perf_req = json!({
+        "title": "Cut p99 latency with flamegraph profiling",
+        "touched_paths": ["benches/event_log.rs"],
+        "card_id": "card-perf-1"
+    });
+    let (status, body) = daemon.http(
+        "POST",
+        "/v1/projects/demo/harness/select",
+        Some(&perf_req.to_string()),
+    );
+    assert_eq!(status, 200, "{body}");
+    let perf_pick: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(perf_pick["selected"]["id"], "perf-tuner");
+    assert_eq!(perf_pick["selection_mode"], "auto");
+
+    // 4. Pin card-perf-1 to qa-verifier, verify manual override, then reset to auto
+    let pin = json!({ "harness_id": "qa-verifier" });
+    let (status, body) = daemon.http(
+        "POST",
+        "/v1/projects/demo/harness/cards/card-perf-1/assign",
+        Some(&pin.to_string()),
+    );
+    assert_eq!(status, 200, "{body}");
+
+    let (status, body) = daemon.http(
+        "POST",
+        "/v1/projects/demo/harness/select",
+        Some(&perf_req.to_string()),
+    );
+    assert_eq!(status, 200, "{body}");
+    let pinned_pick: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(pinned_pick["selected"]["id"], "qa-verifier");
+    assert_eq!(pinned_pick["selection_mode"], "manual_override");
+    assert_eq!(pinned_pick["pinned_on_card"], true);
+
+    let unpin = json!({ "harness_id": null });
+    let (status, body) = daemon.http(
+        "POST",
+        "/v1/projects/demo/harness/cards/card-perf-1/assign",
+        Some(&unpin.to_string()),
+    );
+    assert_eq!(status, 200, "{body}");
+
+    // 5. Delete custom profile
+    let (status, body) = daemon.http(
+        "DELETE",
+        "/v1/projects/demo/harness/profiles/perf-tuner",
+        None,
+    );
+    assert_eq!(status, 200, "{body}");
+    let after_del: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(after_del["profiles"].as_array().unwrap().len(), 6);
+}

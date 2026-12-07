@@ -64,7 +64,7 @@ function BenchmarkHome({ prepHref }: { prepHref: string | null }) {
           </a>
           <a className="benchmark-card" href="/studio">
             <strong>Harness Studio</strong>
-            <span>Prompt, eval, and rollout controls</span>
+            <span>Visualize, build, and auto-route task harnesses</span>
           </a>
           {prepHref ? (
             <a className="benchmark-card" href={prepHref}>

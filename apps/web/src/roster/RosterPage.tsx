@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { fetchHarnessCatalog, type HarnessProfile } from "../studio/types";
 import { isMockRoster, MOCK_ROSTER, parseRoster, type Roster, type RosterSession } from "./model";
 
 type Status = "loading" | "ready" | "unavailable";
@@ -262,6 +263,9 @@ export function RosterPage({ search }: { search: string }) {
           <a className="btn-link" href={`/models?project=${encodeURIComponent(project)}`}>
             Connect LLMs
           </a>
+          <a className="btn-link" href={`/studio?project=${encodeURIComponent(project)}`}>
+            Harness Studio
+          </a>
           <a className="btn-link" href={`/factory?project=${encodeURIComponent(project)}`}>
             Open Factory Canvas
           </a>
@@ -328,6 +332,15 @@ function AgentBuilderStudio({
   const [submitting, setSubmitting] = useState(false);
   const [hireError, setHireError] = useState<string | null>(null);
   const [hireSuccess, setHireSuccess] = useState<string | null>(null);
+  const [harnessProfiles, setHarnessProfiles] = useState<HarnessProfile[]>([]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchHarnessCatalog(project, controller.signal).then((cat) => {
+      if (cat) setHarnessProfiles(cat.profiles);
+    });
+    return () => controller.abort();
+  }, [project]);
 
   function applyPreset(preset: AgentPreset) {
     setName(preset.name);
@@ -547,10 +560,21 @@ function AgentBuilderStudio({
               Harness ver.
               <input
                 required
+                list="jarvis-harness-profiles"
                 data-hire-harness=""
                 value={harnessVersion}
                 onChange={(event) => setHarnessVersion(event.target.value)}
               />
+              <datalist id="jarvis-harness-profiles">
+                <option value="auto" label="Automatic task-based harness routing" />
+                {harnessProfiles.map((profile) => (
+                  <option
+                    key={profile.id}
+                    value={`${profile.id}@${profile.file.version}`}
+                    label={`${profile.name} (${profile.task_match.task_types.join(", ") || "general"})`}
+                  />
+                ))}
+              </datalist>
             </label>
             <label>
               Per-task ($)
