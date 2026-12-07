@@ -196,6 +196,7 @@ export function WorkflowPanel({ project, stages }: WorkflowPanelProps) {
   const [savedList, setSavedList] = useState<SavedWorkflowSummary[]>([]);
   const [templates, setTemplates] = useState<TemplateInfo[]>([]);
   const [agents, setAgents] = useState<PaletteAgent[]>([]);
+  const [connectedModels, setConnectedModels] = useState<Array<{ model: string; provider_name: string }>>([]);
   const [query, setQuery] = useState("");
   const [entries, setEntries] = useState<LibraryEntry[]>([]);
   const [picked, setPicked] = useState<string[]>([]);
@@ -258,10 +259,11 @@ export function WorkflowPanel({ project, stages }: WorkflowPanelProps) {
     let cancelled = false;
     void (async () => {
       try {
-        const [templateRes, agentRes, listRes] = await Promise.all([
+        const [templateRes, agentRes, listRes, modelsRes] = await Promise.all([
           fetch("/v1/workflow-templates"),
           fetch(`/v1/canvas-agents?org_id=amaris&project_id=${encodeURIComponent(project)}`),
           fetch(`/v1/projects/${encodeURIComponent(project)}/workflows`),
+          fetch("/v1/llm/models"),
         ]);
         if (cancelled) return;
         if (templateRes.ok) {
@@ -271,6 +273,12 @@ export function WorkflowPanel({ project, stages }: WorkflowPanelProps) {
         if (agentRes.ok) {
           const body = (await agentRes.json()) as { agents: PaletteAgent[] };
           setAgents(body.agents);
+        }
+        if (modelsRes.ok) {
+          const body = (await modelsRes.json()) as {
+            models?: Array<{ model: string; provider_name: string }>;
+          };
+          setConnectedModels(body.models ?? []);
         }
         if (listRes.ok) {
           const body = (await listRes.json()) as { workflows: SavedWorkflowSummary[] };
@@ -1091,7 +1099,19 @@ export function WorkflowPanel({ project, stages }: WorkflowPanelProps) {
                 </label>
                 <label>
                   Model
-                  <input data-model="" value={draftModel} onChange={(event) => setDraftModel(event.target.value)} />
+                  <input
+                    list="jarvis-workflow-models"
+                    data-model=""
+                    value={draftModel}
+                    onChange={(event) => setDraftModel(event.target.value)}
+                  />
+                  <datalist id="jarvis-workflow-models" data-workflow-models-list="">
+                    {connectedModels.map((entry, idx) => (
+                      <option key={`${entry.provider_name}:${entry.model}:${idx}`} value={entry.model}>
+                        {entry.provider_name}
+                      </option>
+                    ))}
+                  </datalist>
                 </label>
                 <label>
                   Skills

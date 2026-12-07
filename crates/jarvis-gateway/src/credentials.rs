@@ -43,6 +43,12 @@ impl Secret {
     pub fn fingerprint(&self) -> u64 {
         secret_fingerprint(&self.0)
     }
+
+    /// Access the raw secret solely to attach an outbound request header over
+    /// a private transport channel (such as stdin config). Never log or echo it.
+    pub fn expose_for_transport(&self) -> &str {
+        &self.0
+    }
 }
 
 impl fmt::Debug for Secret {

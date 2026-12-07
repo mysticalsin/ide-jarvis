@@ -289,7 +289,12 @@ export function SettingsPage({ search }: { search: string }) {
               onChange={(event) => setGateway(event.target.value)}
             />
           </label>
-          <p className="muted settings-empty">An http(s) URL or host:port. Leave this empty for no default gateway.</p>
+          <p className="muted settings-empty">
+            An http(s) URL or host:port. Leave this empty for no default gateway.{" "}
+            <a href={`/models?project=${encodeURIComponent(project)}`} data-open-llm-hub="">
+              Connect any LLM provider →
+            </a>
+          </p>
         </section>
 
         <div className="settings-actions">

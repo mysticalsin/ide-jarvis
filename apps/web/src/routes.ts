@@ -16,6 +16,7 @@ export type AppRouteKind =
   | "audit"
   | "settings"
   | "studio"
+  | "models"
   | "roster"
   | "crash-bundle";
 
@@ -75,6 +76,7 @@ function kindFromPath(path: string): AppRouteKind {
   if (path.endsWith("/audit")) return "audit";
   if (path.endsWith("/settings")) return "settings";
   if (path.endsWith("/studio")) return "studio";
+  if (path.endsWith("/models")) return "models";
   if (path.endsWith("/roster")) return "roster";
   if (path.endsWith("/codemirror")) return "codemirror";
   if (path.endsWith("/monaco")) return "monaco";

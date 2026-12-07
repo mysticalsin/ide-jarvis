@@ -31,7 +31,7 @@ pub use config::{
 pub use credentials::{
     secret_fingerprint, CredentialKind, Keychain, KeychainError, MemoryKeychain, OsKeychain, Secret,
 };
-pub use privacy::Redaction;
+pub use privacy::{redact, Redaction};
 pub use provider::{MockProvider, ModelProvider, ProviderRequest, ProviderResponse, SeenCall};
 pub use usage::{UsageFilter, UsageLedger, UsageRow, UsageTotal};
 

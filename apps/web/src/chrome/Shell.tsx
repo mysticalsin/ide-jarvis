@@ -32,6 +32,7 @@ type IconName =
   | "factory"
   | "terminal"
   | "roster"
+  | "models"
   | "studio"
   | "lessons"
   | "universe"
@@ -58,6 +59,7 @@ const WORKSPACE: readonly NavItem[] = [
 ];
 
 const INTELLIGENCE: readonly NavItem[] = [
+  { id: "models", href: "/models", label: "Models & LLMs", icon: "models" },
   { id: "studio", href: "/studio", label: "Harness Studio", shortcut: "Mod+6", icon: "studio" },
   { id: "lessons", href: "/lessons", label: "Lessons", icon: "lessons" },
 ];
@@ -78,6 +80,7 @@ const PROJECT_ROUTES = new Set([
   "board",
   "factory",
   "roster",
+  "models",
   "studio",
   "lessons",
   "settings",
@@ -177,6 +180,11 @@ function NavIcon({ name }: { name: IconName }) {
           <path d="M2.2 13c.4-2.1 1.9-3.3 3.8-3.3s3.4 1.2 3.8 3.3" />
           <circle cx="11.4" cy="6.2" r="1.6" />
           <path d="M10.8 9.9c1.4.2 2.5 1.2 2.9 3.1" />
+        </>
+      ) : name === "models" ? (
+        <>
+          <rect x="4.5" y="4.5" width="7" height="7" rx="1.2" />
+          <path d="M6.5 2v2.5M9.5 2v2.5M6.5 11.5V14M9.5 11.5V14M2 6.5h2.5M2 9.5h2.5M11.5 6.5H14M11.5 9.5H14" />
         </>
       ) : name === "studio" ? (
         <>

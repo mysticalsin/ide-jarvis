@@ -9,6 +9,7 @@ import { CrashBundlePage } from "./crash/CrashBundlePage";
 import { lineCountFromLocation } from "./document";
 import { FactoryPage } from "./factory/FactoryPage";
 import { LessonStudio } from "./lessons/LessonStudio";
+import { ModelsPage } from "./models/ModelsPage";
 import { CommandPalette } from "./palette/CommandPalette";
 import { RegistryPage } from "./registry/RegistryPage";
 import { RosterPage } from "./roster/RosterPage";
@@ -56,6 +57,10 @@ function BenchmarkHome({ prepHref }: { prepHref: string | null }) {
           <a className="benchmark-card" href="/control-room">
             <strong>Control Room</strong>
             <span>Live multi-agent PTY terminal wall</span>
+          </a>
+          <a className="benchmark-card" href="/models">
+            <strong>Models &amp; LLMs</strong>
+            <span>Connect OpenAI, Anthropic, Gemini, Ollama, or any custom LLM</span>
           </a>
           <a className="benchmark-card" href="/studio">
             <strong>Harness Studio</strong>
@@ -132,6 +137,8 @@ export function App() {
     content = <ControlRoomStub search={search} />;
   } else if (route === "studio") {
     content = <HarnessStudio search={search} />;
+  } else if (route === "models") {
+    content = <ModelsPage search={search} />;
   } else if (route === "roster") {
     content = <RosterPage search={search} />;
   } else if (route === "lessons") {

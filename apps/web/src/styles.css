@@ -6302,6 +6302,142 @@ button.btn-ghost-danger:hover {
   }
 }
 
+/* Universal Models & LLMs Hub */
+.models-page {
+  max-width: 1180px;
+  padding: 20px 24px 36px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.models-presets-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--pane-radius);
+}
+
+.preset-chip-on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--panel-2));
+  color: var(--ink);
+}
+
+.llm-check-row {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--text-xs);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.builder-form label.llm-check-row {
+  flex-direction: row;
+  align-items: center;
+  color: var(--ink);
+}
+
+.llm-default-tag {
+  margin-left: 7px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--accent) 18%, var(--panel-2));
+  color: var(--accent);
+  vertical-align: middle;
+}
+
+.llm-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.llm-card-actions button {
+  padding: 4px 8px;
+  background: var(--panel-2);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  font-size: var(--text-2xs);
+  cursor: pointer;
+}
+
+.llm-card-actions button:hover {
+  border-color: var(--accent);
+}
+
+.llm-probe-ok {
+  margin: 0;
+  padding: 6px 9px;
+  border-radius: var(--control-radius);
+  border: 1px solid color-mix(in srgb, var(--pass) 40%, var(--line));
+  background: color-mix(in srgb, var(--pass) 10%, var(--bg));
+  color: var(--pass);
+  font-family: var(--mono);
+  font-size: var(--text-2xs);
+}
+
+.llm-probe-fail {
+  margin: 0;
+  padding: 6px 9px;
+  border-radius: var(--control-radius);
+  border: 1px solid color-mix(in srgb, var(--fail) 40%, var(--line));
+  background: color-mix(in srgb, var(--fail) 10%, var(--bg));
+  color: var(--fail);
+  font-family: var(--mono);
+  font-size: var(--text-2xs);
+}
+
+.llm-playground {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--pane-radius);
+}
+
+.llm-reply-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  background: var(--bg);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line));
+  border-radius: var(--control-radius);
+}
+
+.llm-reply-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--text-xs);
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.llm-reply-text {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: var(--ink);
+}
+
 /* Control Room mission-control polish */
 .terminal-wall-empty {
   grid-column: 1 / -1;

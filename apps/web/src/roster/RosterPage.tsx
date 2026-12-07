@@ -176,17 +176,27 @@ export function RosterPage({ search }: { search: string }) {
   const [status, setStatus] = useState<Status>(fixture ? "ready" : "loading");
   const [roster, setRoster] = useState<Roster | null>(fixture ? MOCK_ROSTER : null);
   const [hired, setHired] = useState<HiredAgent[]>([]);
+  const [connectedModels, setConnectedModels] = useState<Array<{ model: string; provider_name: string }>>([]);
 
   const loadHired = useCallback(async () => {
     if (fixture) return;
     try {
-      const response = await fetch(
-        `/v1/registry/agents?org_id=amaris&project_id=${encodeURIComponent(project)}`,
-        { cache: "no-store" },
-      );
-      if (!response.ok) return;
-      const body = (await response.json()) as { agents?: HiredAgent[] };
-      setHired(body.agents ?? []);
+      const [hiredRes, modelsRes] = await Promise.all([
+        fetch(`/v1/registry/agents?org_id=amaris&project_id=${encodeURIComponent(project)}`, {
+          cache: "no-store",
+        }),
+        fetch("/v1/llm/models", { cache: "no-store" }),
+      ]);
+      if (hiredRes.ok) {
+        const body = (await hiredRes.json()) as { agents?: HiredAgent[] };
+        setHired(body.agents ?? []);
+      }
+      if (modelsRes.ok) {
+        const body = (await modelsRes.json()) as {
+          models?: Array<{ model: string; provider_name: string }>;
+        };
+        setConnectedModels(body.models ?? []);
+      }
     } catch {
       // Hired list stays empty if daemon is offline.
     }
@@ -249,6 +259,9 @@ export function RosterPage({ search }: { search: string }) {
           </p>
         </div>
         <div className="agent-roster-actions">
+          <a className="btn-link" href={`/models?project=${encodeURIComponent(project)}`}>
+            Connect LLMs
+          </a>
           <a className="btn-link" href={`/factory?project=${encodeURIComponent(project)}`}>
             Open Factory Canvas
           </a>
@@ -275,6 +288,7 @@ export function RosterPage({ search }: { search: string }) {
             <AgentBuilderStudio
               project={project}
               hired={hired}
+              connectedModels={connectedModels}
               onHired={() => void loadHired()}
             />
           ) : null}
@@ -287,10 +301,12 @@ export function RosterPage({ search }: { search: string }) {
 function AgentBuilderStudio({
   project,
   hired,
+  connectedModels,
   onHired,
 }: {
   project: string;
   hired: HiredAgent[];
+  connectedModels: Array<{ model: string; provider_name: string }>;
   onHired: () => void;
 }) {
   const [name, setName] = useState("");
@@ -468,6 +484,7 @@ function AgentBuilderStudio({
               Primary model
               <input
                 required
+                list="jarvis-connected-models"
                 data-hire-model=""
                 value={model}
                 onChange={(event) => setModel(event.target.value)}
@@ -477,12 +494,20 @@ function AgentBuilderStudio({
               Fallback model
               <input
                 required
+                list="jarvis-connected-models"
                 data-hire-fallback=""
                 value={fallbackModel}
                 onChange={(event) => setFallbackModel(event.target.value)}
               />
             </label>
           </div>
+          <datalist id="jarvis-connected-models" data-connected-models-list="">
+            {connectedModels.map((entry, idx) => (
+              <option key={`${entry.provider_name}:${entry.model}:${idx}`} value={entry.model}>
+                {entry.provider_name}
+              </option>
+            ))}
+          </datalist>
 
           <div className="builder-grid-2">
             <label>

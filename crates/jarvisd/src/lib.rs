@@ -22,6 +22,7 @@ mod healthz;
 mod hunks;
 mod inspector;
 mod lessons;
+mod llm;
 mod memory;
 mod merge_pr;
 mod mobile;
@@ -120,6 +121,7 @@ pub fn router_with_rate_limit(policy: RateLimitPolicy) -> Router {
         .merge(workflow_http::router())
         .merge(agent_registry::router())
         .merge(gateway::router())
+        .merge(llm::router())
         .merge(harness::router())
         .merge(lessons::router())
         .merge(settings::router())

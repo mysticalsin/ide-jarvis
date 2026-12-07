@@ -57,6 +57,10 @@ impl fmt::Debug for Redaction {
 }
 
 impl Redaction {
+    pub fn replacement_count(&self) -> usize {
+        self.pairs.len()
+    }
+
     pub fn restore(&self, response: &str) -> String {
         let mut pairs = self.pairs.clone();
         pairs.sort_by_key(|(token, _)| std::cmp::Reverse(token.len()));
