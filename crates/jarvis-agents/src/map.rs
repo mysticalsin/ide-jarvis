@@ -64,6 +64,7 @@ pub fn map_provider_line(line: &str, state: &mut BridgeState) -> Vec<BridgeEvent
     match kind {
         "start" | "session.started" => map_start(&value, state),
         "approval.requested" | "request.opened" => map_approval(&value, state),
+        "session.resumed" | "approval.resolved" => map_resumed(&value, state),
         "turn.completed" | "turn.complete" => map_turn(&value, state),
         "process.exited" => map_process_exit(&value, state),
         _ => Vec::new(),
@@ -140,6 +141,16 @@ fn map_approval(value: &Value, state: &mut BridgeState) -> Vec<BridgeEvent> {
         &session,
         EventKind::AgentNeedsInput { reason },
     )]
+}
+
+fn map_resumed(value: &Value, state: &mut BridgeState) -> Vec<BridgeEvent> {
+    let Some(card_id) = field(value, "cardId", "card_id") else {
+        return Vec::new();
+    };
+    let Some(session) = resolve(state, card_id, value) else {
+        return Vec::new();
+    };
+    vec![event(card_id, &session, EventKind::AgentResumed)]
 }
 
 fn map_turn(value: &Value, state: &mut BridgeState) -> Vec<BridgeEvent> {

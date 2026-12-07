@@ -2,7 +2,7 @@
 
 This guide is for people adding Stage 2 factory-canvas work. It records the rules already in `AGENTS.md`, `seed/JARVIS_CURSOR_LOOP.md`, and `docs/pack/`. It does not mark a story passed, and it does not approve a Stage 2 story list.
 
-Integration branch: `jarvis/stage-1`. Story work lands there by pull request. `main` stays untouched; the owner merges `jarvis/stage-1` into `main` after a stage gate.
+Canonical branch: `main`. Short-lived story branches land into `main` via pull request once CI is green, and are deleted after merge. Historical pre-consolidation state is tagged `archive/pre-consolidation`.
 
 ## Read before writing code
 

@@ -13,20 +13,25 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use jarvis_events::EventKind;
-use jarvis_gateway::{Keychain, OsKeychain, Secret};
+use jarvis_gateway::{Keychain, KeychainError, OsKeychain, Secret};
 use jarvis_store::EventStore;
 use serde_json::{json, Value};
 
 #[test]
 fn get_v1_gateway_labels_mock_and_omits_the_retired_voice_model() {
+    let expected_keychain = OsKeychain::open().label();
+    assert!(
+        matches!(expected_keychain, "os" | "not_linked"),
+        "unexpected keychain label: {expected_keychain}"
+    );
     let daemon = Daemon::spawn_listening(None, None, None);
     let port = daemon.port;
     let (status, body) = http(port, "GET", "/v1/gateway", None);
     assert_eq!(status, 200, "{body}");
     let json: Value = serde_json::from_str(&body).expect("json");
     assert_eq!(json["provider"], "MOCK");
-    assert_eq!(json["keychain"], "os");
-    assert_eq!(json["os_keychain"], "os");
+    assert_eq!(json["keychain"], expected_keychain);
+    assert_eq!(json["os_keychain"], expected_keychain);
     assert_ne!(json["keychain"], "MOCK");
     assert_eq!(json["privacy_enabled"], true);
     assert_eq!(json["phases"]["research"], "small");
@@ -75,7 +80,7 @@ fn get_v1_gateway_labels_mock_and_omits_the_retired_voice_model() {
     assert_eq!(denied["provider"], "MOCK");
     assert_eq!(denied["sent"], false);
     assert_eq!(denied["error"], "credential_missing");
-    assert_eq!(denied["keychain"], "os");
+    assert_eq!(denied["keychain"], expected_keychain);
     assert_ne!(denied["keychain"], "MOCK");
     assert_eq!(denied["slot"], "byo:default");
     assert!(!denied.to_string().contains(prompt_key));
@@ -90,16 +95,26 @@ fn get_v1_gateway_labels_mock_and_omits_the_retired_voice_model() {
 
 /// FR-13.5 The daemon reads a secret the test stored in the OS keychain.
 /// The in-memory MOCK keychain is not on this path: a fresh process still
-/// finds the secret and sends the call.
+/// finds the secret and sends the call. When the container lacks kernel
+/// keyrings (`not_linked`), the daemon must fail closed with 424 rather than
+/// falling back to an in-memory store.
 #[test]
 fn fr_13_5_daemon_reads_a_secret_stored_in_the_os_keychain() {
     let slot = "byo:daemon-fr135";
     let secret = Secret::new("sk-daemon-os-keychain-value").expect("secret");
     let fingerprint_debug = format!("{secret:?}");
     assert_eq!(fingerprint_debug, "Secret([redacted])");
-    OsKeychain::open()
-        .put(slot, secret)
-        .expect("store the secret before the daemon starts");
+    let linked = OsKeychain::open().label() == "os";
+    if linked {
+        OsKeychain::open()
+            .put(slot, secret)
+            .expect("store the secret before the daemon starts");
+    } else {
+        assert!(matches!(
+            OsKeychain::open().put(slot, secret),
+            Err(KeychainError::NotLinked { .. })
+        ));
+    }
 
     let root = temp_dir("fr135");
     let config = root.join("gateway.json");
@@ -110,18 +125,26 @@ fn fr_13_5_daemon_reads_a_secret_stored_in_the_os_keychain() {
     let (status, body) = http(port, "GET", "/v1/gateway", None);
     assert_eq!(status, 200, "{body}");
     let json: Value = serde_json::from_str(&body).expect("json");
-    assert_eq!(json["keychain"], "os");
+    assert_eq!(json["keychain"], if linked { "os" } else { "not_linked" });
     assert_eq!(json["provider"], "MOCK");
     assert_ne!(json["keychain"], "MOCK");
 
     let payload = call_body("c-os", "card-os", "hello from the os keychain");
-    let (status, sent) = http(port, "POST", "/v1/gateway/calls", Some(&payload));
-    assert_eq!(status, 200, "{sent}");
-    let sent: Value = serde_json::from_str(&sent).expect("sent json");
-    assert_eq!(sent["sent"], true);
-    assert_eq!(sent["credential_slot"], slot);
-    assert_eq!(sent["provider"], "MOCK");
-    assert!(!sent.to_string().contains("sk-daemon-os-keychain-value"));
+    let (status, response) = http(port, "POST", "/v1/gateway/calls", Some(&payload));
+    if linked {
+        assert_eq!(status, 200, "{response}");
+        let sent: Value = serde_json::from_str(&response).expect("sent json");
+        assert_eq!(sent["sent"], true);
+        assert_eq!(sent["credential_slot"], slot);
+        assert_eq!(sent["provider"], "MOCK");
+        assert!(!sent.to_string().contains("sk-daemon-os-keychain-value"));
+    } else {
+        assert_eq!(status, 424, "{response}");
+        let denied: Value = serde_json::from_str(&response).expect("denied json");
+        assert_eq!(denied["sent"], false);
+        assert_eq!(denied["error"], "credential_missing");
+        assert_eq!(denied["keychain"], "not_linked");
+    }
 }
 
 /// FR-13.4 If a budget is reached, then the system shall stop new calls for
@@ -129,6 +152,13 @@ fn fr_13_5_daemon_reads_a_secret_stored_in_the_os_keychain() {
 #[test]
 fn fr_13_4_budget_reached_appends_agent_needs_input_and_moves_the_cards_to_needs_you() {
     let slot = "byo:daemon-fr134";
+    if OsKeychain::open().label() != "os" {
+        assert!(matches!(
+            OsKeychain::open().put(slot, Secret::new("sk-daemon-budget-value").expect("secret")),
+            Err(KeychainError::NotLinked { .. })
+        ));
+        return;
+    }
     OsKeychain::open()
         .put(slot, Secret::new("sk-daemon-budget-value").expect("secret"))
         .expect("store the secret");

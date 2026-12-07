@@ -86,6 +86,19 @@ for line in sys.stdin:
             event["gates"] = {"file": named}
         write(event)
         continue
+    if kind == "session.answer":
+        card = text(msg, "cardId")
+        prior = sessions.get(card, {})
+        resumed = {
+            "type": "session.resumed",
+            "cardId": card or prior.get("cardId", ""),
+            "orgId": text(msg, "orgId") or prior.get("orgId", ""),
+            "projectId": text(msg, "projectId") or prior.get("projectId", ""),
+            "agentId": text(msg, "agentId") or prior.get("agentId", ""),
+        }
+        if resumed["cardId"]:
+            write(resumed)
+        continue
     if kind == "session.finish":
         card = text(msg, "cardId")
         prior = sessions.get(card, {})

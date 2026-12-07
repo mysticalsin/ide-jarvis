@@ -188,6 +188,140 @@ fn given_terminal_output_that_does_not_match_a_prompt_then_jarvisd_does_not_appe
     );
 }
 
+/// Answering a card in Needs you via `POST /v1/cards/{id}/answer` writes the
+/// decision into the live PTY, resumes the card back to Working, and returns
+/// 409 with `agent no longer running` once the PTY has exited.
+#[test]
+fn post_v1_cards_id_answer_writes_to_live_pty_and_resumes_card_and_409_when_exited() {
+    let root = temp_root("answer");
+    let data = root.join("data");
+    let repo = root.join("repo");
+    let base = init_repo(&repo);
+    let agent = write_answer_agent(&root.join("mock-answer-agent"));
+    let sidecar = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sidecars/t4/server");
+    let port = ephemeral_port();
+    let mut daemon = Daemon::spawn(&data, port, &agent, &sidecar, false);
+    daemon.wait_until_listening(port);
+
+    let (status, _) = http(
+        port,
+        "POST",
+        "/v1/projects/jarvis/import",
+        Some(&ready_log("cans")),
+    );
+    assert_eq!(status, 200, "import");
+
+    let body = start_body(&repo, &base);
+    let (status, raw) = http(port, "POST", "/v1/cards/cans/start", Some(&body));
+    assert_eq!(status, 201, "start body {raw}");
+
+    wait_kind(&data, "cans", "agent_needs_input", &mut daemon);
+    let (status, board_raw) = http(port, "GET", "/v1/projects/jarvis/board", None);
+    assert_eq!(status, 200, "{board_raw}");
+    let board: serde_json::Value = serde_json::from_str(&board_raw).unwrap();
+    assert!(lane_has(&board, "needs_you", "cans"), "{board}");
+
+    let answer_body = serde_json::json!({
+        "action": "approve",
+        "project_id": "jarvis"
+    })
+    .to_string();
+    let (status, raw) = http(port, "POST", "/v1/cards/cans/answer", Some(&answer_body));
+    assert_eq!(status, 200, "answer failed: {raw}");
+
+    let events = wait_kind(&data, "cans", "agent_resumed", &mut daemon);
+    assert!(events
+        .iter()
+        .any(|event| matches!(event.kind, EventKind::AgentResumed)));
+    let (status, board_raw) = http(port, "GET", "/v1/projects/jarvis/board", None);
+    assert_eq!(status, 200, "{board_raw}");
+    let board: serde_json::Value = serde_json::from_str(&board_raw).unwrap();
+    assert!(
+        lane_has(&board, "working", "cans"),
+        "card did not return to Working after answer: {board}"
+    );
+    let answer_file = data
+        .join("worktrees")
+        .join("R")
+        .join("cans")
+        .join("received-answer");
+    let wait_file = Instant::now();
+    while !answer_file.exists() && wait_file.elapsed() < Duration::from_secs(3) {
+        thread::sleep(Duration::from_millis(30));
+    }
+    let received = fs::read_to_string(&answer_file).expect("agent wrote received-answer");
+    assert_eq!(received.trim(), "approve");
+
+    // Once the card is back in Working, answering again returns 409 conflict.
+    let (status, raw) = http(port, "POST", "/v1/cards/cans/answer", Some(&answer_body));
+    assert_eq!(status, 409, "answering non-needs_you card must 409: {raw}");
+
+    // Move a second card directly to Needs you without a live PTY and verify 409.
+    let dead_log = [
+        ready_log("cdead"),
+        serde_json::json!({
+            "id": "e4-dead",
+            "seq": 4,
+            "ts_ms": 4,
+            "org_id": "amaris",
+            "project_id": "jarvis",
+            "card_id": "cdead",
+            "kind": {
+                "type": "agent_started",
+                "family": "anthropic",
+                "workspace": { "kind": "worktree", "path": "/tmp/cdead" },
+                "branch": "jarvis/cdead"
+            }
+        })
+        .to_string(),
+        serde_json::json!({
+            "id": "e5-dead",
+            "seq": 5,
+            "ts_ms": 5,
+            "org_id": "amaris",
+            "project_id": "jarvis",
+            "card_id": "cdead",
+            "kind": {
+                "type": "agent_needs_input",
+                "reason": "Continue? [y/n]"
+            }
+        })
+        .to_string(),
+    ]
+    .join("\n");
+    let (status, raw) = http(port, "POST", "/v1/projects/jarvis/import", Some(&dead_log));
+    assert_eq!(status, 200, "import cdead: {raw}");
+    let (status, raw) = http(port, "POST", "/v1/cards/cdead/answer", Some(&answer_body));
+    assert_eq!(status, 409, "dead agent must 409: {raw}");
+    assert!(
+        raw.contains("agent no longer running"),
+        "expected 'agent no longer running' in {raw}"
+    );
+}
+
+fn write_answer_agent(path: &Path) -> PathBuf {
+    fs::write(
+        path,
+        r#"#!/bin/sh
+# MOCK stand-in for answer_card test.
+if [ "$1" = "auth" ]; then
+  echo logged in
+  exit 0
+fi
+printf '%s\n' 'MOCK Continue? [y/n]'
+IFS= read -r answer
+printf '%s\n' "$answer" > received-answer
+printf '%s\n' "MOCK received $answer"
+sleep 60
+"#,
+    )
+    .unwrap();
+    let mut perms = fs::metadata(path).unwrap().permissions();
+    perms.set_mode(0o755);
+    fs::set_permissions(path, perms).unwrap();
+    path.to_path_buf()
+}
+
 fn start_body(repo: &Path, base: &str) -> String {
     serde_json::json!({
         "agent_id": "claude-code",
@@ -296,7 +430,7 @@ fn ready_log(card: &str) -> String {
     for (index, kind) in kinds.into_iter().enumerate() {
         let seq = (index as u64) + 1;
         lines.push(Envelope {
-            id: format!("e{seq}"),
+            id: format!("{card}-e{seq}"),
             seq,
             ts_ms: seq as i64,
             corr: Correlation {

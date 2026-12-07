@@ -1,6 +1,6 @@
 # Environment variables
 
-Read from the code on `jarvis/stage-1`. A name not listed here is not read by `jarvisd`, the desktop shell, or the web client.
+Read from the code on `main`. A name not listed here is not read by `jarvisd`, the desktop shell, or the web client.
 
 `GET /v1/health` does not read any of these. `jarvisd` starts with an empty environment. Health returning `"status":"ok"` does not mean an agent, a factory checkout, or a GitHub token is configured.
 
@@ -23,11 +23,11 @@ On 2026-12-06 the gate machine had `claude` and `codex` off `PATH`, and `JARVIS_
 
 | Variable | Default | What it changes |
 |---|---|---|
-| `JARVIS_DATA_DIR` | A directory named `jarvisd-<pid>` under the temp dir | Directory of `events.sqlite` for the `/v1/events` router only. |
-| `--data-dir` | Same temp-dir default, chosen in the binary | Directory `jarvisd::init` opens for the board log, the enterprise migration, and `memory.sqlite`. This is a flag, not an environment variable. |
+| `JARVIS_DATA_DIR` | A directory named `jarvisd-<pid>` under the temp dir | Unified data directory (`events.sqlite`, enterprise migration, `memory.sqlite`, and PTY scrollback) when `--data-dir` is not passed on the command line. |
+| `--data-dir` | Falls back to `JARVIS_DATA_DIR`, then a temp-dir default | Command-line flag overriding `JARVIS_DATA_DIR` for all `jarvisd` state (both `/v1/events` and board projections share the same store and live in-memory projection). |
 | `JARVIS_PORT` | `7341` | Port the desktop shell passes when it starts `jarvisd`. The `jarvisd` binary does not read this variable; it uses `--port` or 7341. |
 | `JARVIS_AGENTS` | `claude-code,codex` | Comma-separated ids the daemon will start. Unknown ids are ignored. |
-| `JARVIS_T4_COMMAND` | `sidecars/t4/server` next to the crate, path fixed at compile time | Program and arguments of the provider sidecar. Tests point this at a fake provider. Unset, the daemon runs the Python sidecar in this repo. That process answers `session.start`. It is not Claude Code or Codex. |
+| `JARVIS_T4_COMMAND` | `sidecars/t4/server` next to the crate, path fixed at compile time | Program and arguments of the provider sidecar. Tests point this at a fake provider. Unset, the daemon runs the Python sidecar in this repo. That process answers `session.start` and `session.answer`. It is not Claude Code or Codex. |
 | `JARVIS_FACTORY_PYTHON` | `python3` | Interpreter for `sidecars/factory/server`. |
 | `JARVIS_GITHUB_API` | `https://api.github.com` | GitHub API origin for the merge route. |
 | `JARVIS_ENTERPRISE_RBAC` | off | The only on value is `1`. Otherwise the release is the single org `local` and role checks are not applied. |
@@ -36,7 +36,7 @@ On 2026-12-06 the gate machine had `claude` and `codex` off `PATH`, and `JARVIS_
 | `JARVIS_API` | `http://127.0.0.1:7341` | Vite dev-server and preview proxy target for `/v1`. It is not baked into `vite build`. |
 | `VITE_JARVIS_UNIVERSE` | unset | Build-time flag. `1`, or the query `?universe=1`, turns on the Universe and Brain prep screen. |
 
-`scripts/package-release.sh` writes `run-jarvisd.sh`, which sets `JARVIS_DATA_DIR` and passes the same path as `--data-dir`, and sets `JARVIS_T4_COMMAND` to the copied sidecar. The desktop shell's starter passes only `--port`, so `run-desktop.sh` cannot put the board log in the package `data/` directory. The events router follows `JARVIS_DATA_DIR`. The board log stays on the daemon temp directory.
+`scripts/package-release.sh` writes `run-jarvisd.sh`, which sets `JARVIS_DATA_DIR` and passes the same path as `--data-dir`, and sets `JARVIS_T4_COMMAND` to the copied sidecar. Because `jarvisd` falls back to `JARVIS_DATA_DIR` when `--data-dir` is omitted, both `POST /v1/events` and the live board projection share the same SQLite store and in-memory board state.
 
 `JARVIS_FACTORY` and the factory sidecar path have no relocate switch. `sidecars/factory/server` is the compile-time crate path. Copying `dist/release/<version>/` off the checkout does not move it.
 

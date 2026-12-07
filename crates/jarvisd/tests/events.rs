@@ -44,15 +44,12 @@ async fn post_v1_events_validates_against_schema_stores_via_event_store_append_a
     });
     let (status, body) = post(&daemon, Some("alpha"), &missing_card).await;
     assert_eq!(status, 400, "{body}");
-    assert!(
-        !log_path(&daemon).exists(),
-        "schema failure must not create the event log"
-    );
+    assert_no_events(&daemon, "schema failure must not store an event");
 
     let not_json = "{";
     let (status, body) = post_raw(&daemon, Some("alpha"), not_json).await;
     assert_eq!(status, 400, "{body}");
-    assert!(!log_path(&daemon).exists());
+    assert_no_events(&daemon, "malformed json must not store an event");
 
     let (status, body) = post(&daemon, Some("alpha"), &idea("e1", "card-1", "org-a", 1)).await;
     assert_eq!(status, 201, "{body}");
@@ -225,15 +222,15 @@ async fn given_an_event_whose_org_id_is_b_posted_with_a_token_bound_to_org_a_whe
 
     let (status, body) = post(&daemon, None, &event_b).await;
     assert_eq!(status, 401, "{body}");
-    assert!(!log_path(&daemon).exists(), "missing token stored an event");
+    assert_no_events(&daemon, "missing token stored an event");
 
     let (status, body) = post(&daemon, Some("unknown-token"), &event_b).await;
     assert_eq!(status, 401, "{body}");
-    assert!(!log_path(&daemon).exists(), "unknown token stored an event");
+    assert_no_events(&daemon, "unknown token stored an event");
 
     let (status, body) = post(&daemon, Some("alpha"), &event_b).await;
     assert_eq!(status, 404, "{body}");
-    assert!(!log_path(&daemon).exists(), "org mismatch stored an event");
+    assert_no_events(&daemon, "org mismatch stored an event");
 
     let (status, body) = post(&daemon, Some("alpha"), &idea("e-a", "card-a", "org-a", 1)).await;
     assert_eq!(status, 201, "{body}");
@@ -252,6 +249,38 @@ async fn given_an_event_whose_org_id_is_b_posted_with_a_token_bound_to_org_a_whe
     let stored = read_card(&daemon, "card-b");
     assert_eq!(stored.len(), 1);
     assert_eq!(stored[0].corr.org_id, "org-b");
+}
+
+/// Regression test for the single-store invariant: an event accepted by
+/// `POST /v1/events` immediately appears on `GET /v1/projects/{id}/board`
+/// without restarting `jarvisd`.
+#[tokio::test]
+async fn post_v1_events_immediately_updates_board_projection_without_restart() {
+    let mut daemon = Daemon::spawn();
+    daemon.wait_ready().await;
+
+    let (status, body) = post(
+        &daemon,
+        Some("alpha"),
+        &idea("e-live", "card-live", "org-a", 1),
+    )
+    .await;
+    assert_eq!(status, 201, "{body}");
+
+    let (status, board_raw) = get(&daemon, "/v1/projects/jarvis/board").await;
+    assert_eq!(status, 200, "{board_raw}");
+    let board: Value = serde_json::from_str(&board_raw).expect("board json");
+    let ideas = board["lanes"]
+        .as_array()
+        .expect("lanes")
+        .iter()
+        .find(|lane| lane["lane"] == "ideas")
+        .and_then(|lane| lane["cards"].as_array())
+        .expect("ideas cards");
+    assert!(
+        ideas.iter().any(|card| card["id"] == "card-live"),
+        "POST /v1/events card missing from live GET /v1/projects/jarvis/board: {board_raw}"
+    );
 }
 
 struct Daemon {
@@ -394,6 +423,16 @@ fn log_path(daemon: &Daemon) -> PathBuf {
     daemon.data_dir.join("events.sqlite")
 }
 
+fn assert_no_events(daemon: &Daemon, context: &str) {
+    let path = log_path(daemon);
+    if !path.exists() {
+        return;
+    }
+    let store = EventStore::open(&path).expect("open event log");
+    let cards = store.card_ids().expect("read card ids");
+    assert!(cards.is_empty(), "{context}: stored cards {cards:?}");
+}
+
 fn read_card(daemon: &Daemon, card_id: &str) -> Vec<jarvis_events::Envelope> {
     let path = log_path(daemon);
     if !path.exists() {
@@ -437,6 +476,23 @@ fn task_ready(id: &str, card: &str, org: &str, seq: u64) -> Value {
         "card_id": card,
         "kind": {"type": "task_ready"}
     })
+}
+
+async fn get(daemon: &Daemon, path: &str) -> (u16, String) {
+    let mut stream = TcpStream::connect(("127.0.0.1", daemon.port))
+        .await
+        .expect("connect");
+    let head = format!(
+        "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nConnection: close\r\n\r\n",
+        daemon.port
+    );
+    stream.write_all(head.as_bytes()).await.expect("write head");
+    let mut raw = Vec::new();
+    timeout(Duration::from_secs(5), stream.read_to_end(&mut raw))
+        .await
+        .expect("response timeout")
+        .expect("read response");
+    parse_http(&raw)
 }
 
 async fn post(daemon: &Daemon, token: Option<&str>, body: &Value) -> (u16, String) {

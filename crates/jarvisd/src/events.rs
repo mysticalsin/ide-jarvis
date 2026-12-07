@@ -1,22 +1,19 @@
 //! `POST /v1/events` and `GET /v1/events/stream`.
 //!
 //! The body is validated against `schema/events.schema.json`. An accepted
-//! event is stored with `jarvis_store::EventStore::append` and applied with
-//! `jarvis_board::Board::apply`, then returned as 201. When the board returns
-//! `Err(Rejection)`, the response is 409 with the rejection name and the
-//! event is not stored. The WebSocket pushes each stored event and each
-//! rejection to current subscribers.
+//! event is applied to the daemon's shared project board and stored with
+//! `jarvis_store::EventStore::append`, then returned as 201 so
+//! `GET /v1/projects/{id}/board` reflects it immediately without a restart.
+//! When the board returns `Err(Rejection)`, the response is 409 with the
+//! rejection name and the event is not stored. The WebSocket pushes each
+//! stored event and each rejection to current subscribers.
 //!
 //! `JARVIS_ORG_TOKENS` is a comma-separated list of `token=org_id` pairs.
 //! The token is the `Authorization: Bearer` credential. A missing or unknown
 //! token is 401. A known token whose org differs from the event is 404.
-//!
-//! `JARVIS_DATA_DIR` is the directory of the SQLite log (`events.sqlite`).
-//! When it is unset, the log goes under the process temp directory.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, OnceLock};
 
 use axum::body::Bytes;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
@@ -28,33 +25,18 @@ use axum::{Json, Router};
 use futures_util::{SinkExt, StreamExt};
 use jarvis_board::Rejection;
 use jarvis_events::Envelope;
-use jarvis_store::EventStore;
 use serde_json::{json, Value};
 use tokio::sync::broadcast;
 
 static BUS: OnceLock<broadcast::Sender<String>> = OnceLock::new();
 
-const EVENTS_DB: &str = "events.sqlite";
-const DATA_DIR_ENV: &str = "JARVIS_DATA_DIR";
 const ORG_TOKENS_ENV: &str = "JARVIS_ORG_TOKENS";
 
 #[derive(Clone)]
 struct AppState {
-    inner: Arc<Mutex<Inner>>,
     bus: broadcast::Sender<String>,
     tokens: Arc<HashMap<String, String>>,
     schema: &'static jsonschema::Validator,
-}
-
-struct Inner {
-    data_dir: PathBuf,
-    store: Option<EventStore>,
-    board: jarvis_board::Board,
-}
-
-enum Decision {
-    Stored { id: String, frame: String },
-    Rejected { name: &'static str, frame: String },
 }
 
 /// Push one stored event to `GET /v1/events/stream` subscribers.
@@ -68,11 +50,6 @@ pub fn router() -> Router {
     let (bus, _) = broadcast::channel(1024);
     let _ = BUS.set(bus.clone());
     let state = AppState {
-        inner: Arc::new(Mutex::new(Inner {
-            data_dir: data_dir_from_env(),
-            store: None,
-            board: jarvis_board::Board::default(),
-        })),
         bus,
         tokens: Arc::new(tokens_from_env()),
         schema: events_schema(),
@@ -91,13 +68,6 @@ fn events_schema() -> &'static jsonschema::Validator {
         jsonschema::validator_for(&schema)
             .expect("schema/events.schema.json is a valid JSON Schema")
     })
-}
-
-fn data_dir_from_env() -> PathBuf {
-    match std::env::var(DATA_DIR_ENV) {
-        Ok(value) if !value.is_empty() => PathBuf::from(value),
-        _ => std::env::temp_dir().join(format!("jarvisd-{}", std::process::id())),
-    }
 }
 
 fn tokens_from_env() -> HashMap<String, String> {
@@ -144,56 +114,29 @@ async fn post_event(State(state): State<AppState>, headers: HeaderMap, body: Byt
             return json_status(StatusCode::BAD_REQUEST, json!({"error": err.to_string()}));
         }
     };
-
-    let decision = {
-        let mut inner = state.inner.lock().unwrap_or_else(|err| err.into_inner());
-        match inner.decide(event) {
-            Ok(decision) => decision,
-            Err(err) => {
-                return json_status(StatusCode::INTERNAL_SERVER_ERROR, json!({"error": err}));
-            }
+    let frame = match serde_json::to_string(&event) {
+        Ok(frame) => frame,
+        Err(err) => {
+            return json_status(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                json!({"error": err.to_string()}),
+            );
         }
     };
+    let event_id = event.id.clone();
 
-    match decision {
-        Decision::Stored { id, frame } => {
+    match crate::board_route::apply_and_append_event(event) {
+        Ok(Ok(id)) => {
             let _ = state.bus.send(frame);
             json_status(StatusCode::CREATED, json!({"id": id}))
         }
-        Decision::Rejected { name, frame } => {
-            let _ = state.bus.send(frame);
+        Ok(Err(rejection)) => {
+            let name = rejection_name(&rejection);
+            let rej_frame = json!({"rejection": name, "id": event_id}).to_string();
+            let _ = state.bus.send(rej_frame);
             json_status(StatusCode::CONFLICT, json!({"rejection": name}))
         }
-    }
-}
-
-impl Inner {
-    /// Apply first. A rejection is broadcast by the caller and is not appended.
-    fn decide(&mut self, event: Envelope) -> Result<Decision, String> {
-        if let Err(rejection) = jarvis_board::Board::apply(&mut self.board, &event) {
-            let name = rejection_name(&rejection);
-            let frame = json!({"rejection": name, "id": event.id}).to_string();
-            return Ok(Decision::Rejected { name, frame });
-        }
-        self.ensure_store()?;
-        let store = self.store.as_ref().expect("store is open");
-        jarvis_store::EventStore::append(store, &event).map_err(|err| err.to_string())?;
-        let frame = serde_json::to_string(&event).map_err(|err| err.to_string())?;
-        Ok(Decision::Stored {
-            id: event.id,
-            frame,
-        })
-    }
-
-    fn ensure_store(&mut self) -> Result<(), String> {
-        if self.store.is_some() {
-            return Ok(());
-        }
-        std::fs::create_dir_all(&self.data_dir).map_err(|err| err.to_string())?;
-        let opened =
-            EventStore::open(self.data_dir.join(EVENTS_DB)).map_err(|err| err.to_string())?;
-        self.store = Some(opened);
-        Ok(())
+        Err(err) => json_status(StatusCode::INTERNAL_SERVER_ERROR, json!({"error": err})),
     }
 }
 

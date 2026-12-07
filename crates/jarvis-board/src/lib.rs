@@ -234,7 +234,7 @@ impl Card {
     }
 }
 
-#[derive(Debug, Default, Serialize)]
+#[derive(Debug, Default, Clone, Serialize)]
 pub struct Board {
     pub cards: HashMap<String, Card>,
     /// Rejected events with the reason. Shown in the UI audit drawer.

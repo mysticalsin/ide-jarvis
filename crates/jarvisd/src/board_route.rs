@@ -98,6 +98,27 @@ impl App {
     }
 }
 
+/// Validate an event against the project board, append it to SQLite, and keep
+/// the live board projection in sync.
+///
+/// A board `Rejection` is returned as `Ok(Err(rejection))`, is not appended to
+/// SQLite, does not advance `last_seq`, and is not pushed to `board.rejected`,
+/// matching the `POST /v1/events` contract in `EVENT_CONTRACT.md`.
+pub(crate) fn apply_and_append_event(event: Envelope) -> Result<Result<String, Rejection>, String> {
+    let app = APP
+        .get()
+        .ok_or_else(|| "data directory was not initialized".to_owned())?;
+    let mut guard = app.lock();
+    let project_id = event.corr.project_id.clone();
+    let mut candidate = guard.boards.get(&project_id).cloned().unwrap_or_default();
+    if let Err(rejection) = candidate.apply(&event) {
+        return Ok(Err(rejection));
+    }
+    guard.store.append(&event).map_err(|err| err.to_string())?;
+    guard.boards.insert(project_id, candidate);
+    Ok(Ok(event.id))
+}
+
 /// Append one bridged event, assigning the next `seq` for its card.
 ///
 /// The provider process does not choose ids or sequence numbers. A rejection

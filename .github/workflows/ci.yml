@@ -16,7 +16,6 @@ on:
   pull_request:
   push:
     branches:
-      - jarvis/stage-1
       - main
 
 permissions:

@@ -4,9 +4,9 @@ IDE Jarvis is an agentic IDE: a Rust daemon (`jarvisd`) and a React client, wher
 
 Slug when published: `ide-jarvis`.
 
-Integration branch: `jarvis/stage-1`. Story branches: `jarvis/US-0NN-slug`. `main` is protected; story work does not land there.
+Default and canonical working branch: `main`. Historical pre-consolidation state is tagged `archive/pre-consolidation`.
 
-`CONTRIBUTING.md` is the Stage 2 contributor guide. It does not record a pass.
+`CONTRIBUTING.md` is the contributor guide. It does not record a pass.
 
 ## Run the IDE
 
@@ -17,8 +17,8 @@ Pinned tools: Rust **1.100.1** (`rust-toolchain.toml`, with rustfmt and clippy),
 1. Install Rust with rustup. The toolchain file selects 1.100.1 on the next `cargo` command.
 2. Install Node.js 22.23.5 and pnpm 10.33.4 (`corepack enable && corepack prepare pnpm@10.33.4 --activate`, or `npm install -g pnpm@10.33.4`).
 3. On Debian or Ubuntu, install the desktop libraries once: `bash scripts/linux-desktop-deps.sh`. `cargo test` compiles the Tauri shell, so this step is required on Linux even if you only want the web client. macOS uses the system WebKit and skips that script.
-4. From a checkout of `jarvis/stage-1`, start the daemon and the web client: `bash scripts/dev.sh`.
-5. Open the board at [http://127.0.0.1:4173/board](http://127.0.0.1:4173/board). The daemon listens on `127.0.0.1:7341`. Health is [http://127.0.0.1:7341/v1/health](http://127.0.0.1:7341/v1/health).
+4. From a checkout of `main`, start the daemon and the web client: `bash scripts/dev.sh`.
+5. Open IDE Jarvis at [http://127.0.0.1:4173/](http://127.0.0.1:4173/) (Board command center, also at `/board`). The daemon listens on `127.0.0.1:7341`. Health is [http://127.0.0.1:7341/v1/health](http://127.0.0.1:7341/v1/health) and readiness is [http://127.0.0.1:7341/healthz](http://127.0.0.1:7341/healthz).
 6. Load the sample event log, then open the same project:
 
    ```sh
@@ -75,7 +75,7 @@ pnpm typecheck
 pnpm test
 ```
 
-Pull requests into `jarvis/stage-1` run that gate in `.github/workflows/ci.yml`, plus `scripts/check-no-t3-branding.sh`.
+Pull requests into `main` run that gate in `.github/workflows/ci.yml`, plus `scripts/check-no-t3-branding.sh`.
 
 ## What is not ready
 
@@ -137,7 +137,7 @@ scripts/check-release-checksums.sh <release-dir>
 
 Exit 0 means every file matches `SHA256SUMS`. That exit is the checksum check. It is not a story pass.
 
-Integration branch: `jarvis/stage-1`. Story branches: `jarvis/US-0NN-slug`. `main` is protected; story work does not land there.
+Canonical branch: `main`. Short-lived story branches merge into `main` via green PRs and are deleted after merge.
 
 ## Release
 

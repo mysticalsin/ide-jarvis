@@ -36,7 +36,10 @@ async fn run() -> Result<(), Failure> {
         parse_args(std::env::args().skip(1)).map_err(|message| Failure { code: 2, message })?;
     let rate_limit =
         jarvisd::RateLimitPolicy::from_env().map_err(|message| Failure { code: 2, message })?;
-    let data_dir = args.data_dir.unwrap_or_else(default_data_dir);
+    let data_dir = args
+        .data_dir
+        .or_else(data_dir_from_env)
+        .unwrap_or_else(default_data_dir);
     jarvisd::init(data_dir.clone()).map_err(|message| Failure { code: 1, message })?;
     jarvisd::install_crash_note_hook(data_dir.clone());
     let addr = jarvisd::listen_addr(args.port);
@@ -109,6 +112,13 @@ fn parse_data_dir(value: &str) -> Result<PathBuf, String> {
         return Err("missing value for --data-dir".to_owned());
     }
     Ok(PathBuf::from(value))
+}
+
+fn data_dir_from_env() -> Option<PathBuf> {
+    std::env::var("JARVIS_DATA_DIR")
+        .ok()
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
 }
 
 fn default_data_dir() -> PathBuf {

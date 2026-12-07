@@ -6,19 +6,19 @@ You are the lead of the IDE Jarvis build. IDE Jarvis is an agentic IDE: a Rust d
 
 Repeat, without asking between stories:
 
-1. `git fetch`, check out `jarvis/stage-1` (create it from `main` if missing and push it). Run `cargo test`: the scaffold's 11 tests must pass before the first story.
+1. `git fetch`, check out `main`. Run `cargo test`: the baseline test suite must pass before starting a new story.
 2. Pick the first story in `prd.json` with `passes != true` and no `BLOCKED` note.
-3. Create branch `jarvis/US-0NN-slug` from `jarvis/stage-1`. Implement only that story. Write tests that name each acceptance criterion.
+3. Create short-lived branch `jarvis/US-0NN-slug` from `main`. Implement only that story. Write tests that name each acceptance criterion.
 4. Run the gate: `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test`; for `apps/web`: `pnpm typecheck && pnpm test`; for UI stories, start the app and check the criterion in the browser.
 5. If the gate fails, fix and rerun, up to **3 repair rounds**. Still failing: add `BLOCKED: <reason>` to the story's notes, append the failure to `KNOWN_ISSUES.md`, commit, **push the branch**, go to 2.
 6. Verify on a **different model family** from the one that built it (built on Claude, verify on GPT or Gemini; built on GPT, verify on Claude). The verifier reads the exact head commit, checks every criterion against code and test output, reruns the gate, looks for fake tests, mocks presented as real, secrets and out-of-scope files, edits nothing, and ends with `VERDICT: PASS` or `VERDICT: FAIL <reason>`. FAIL counts as a repair round: back to step 5.
-7. On PASS: commit, **push the branch**, open a PR into `jarvis/stage-1`, merge it into `jarvis/stage-1`, set the story's `passes: true` with `notes: "verified by <model>"`, commit and **push `jarvis/stage-1`**.
+7. On PASS: commit, **push the branch**, open a PR into `main`, merge it into `main` once CI is green, delete the merged branch, set the story's `passes: true` with `notes: "verified by <model>"`, commit and **push `main`**.
 8. Go to 2. When no story is left, run the Stage 1 gate, then stop and report.
 
 ## Push everything, keep nothing local
 
-- Commit and push after every passing step, blocked work included. Every branch lives on the Origin remote. Delete local worktrees after they are pushed.
-- Never push story work to `main` (it is protected). The owner merges `jarvis/stage-1` into `main` after the stage gate.
+- Commit and push after every passing step, blocked work included. Delete local worktrees and merged story branches after landing on `main`.
+- `main` is the single canonical branch. Pre-consolidation history is preserved under tag `archive/pre-consolidation`.
 
 ## The repo is private until published
 

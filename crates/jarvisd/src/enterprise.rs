@@ -18,7 +18,9 @@ use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::Response;
 use axum::routing::get;
 use axum::Router;
-use jarvis_rbac::{AuditEntry, Directory, EnterpriseFlags, RbacError, DEFAULT_ORG_ID, MIGRATION_ID};
+use jarvis_rbac::{
+    AuditEntry, Directory, EnterpriseFlags, RbacError, DEFAULT_ORG_ID, MIGRATION_ID,
+};
 use serde::Deserialize;
 use serde::Serialize;
 

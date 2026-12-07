@@ -46,7 +46,9 @@ pub fn pty_manager() -> PtyManager {
 }
 
 pub fn router() -> Router {
-    Router::new().route("/v1/cards/{id}/start", post(start_card))
+    Router::new()
+        .route("/v1/cards/{id}/start", post(start_card))
+        .route("/v1/cards/{id}/answer", post(answer_card))
 }
 
 #[derive(Deserialize)]
@@ -247,6 +249,88 @@ async fn start_card(UrlPath(card_id): UrlPath<String>, Json(body): Json<StartBod
             "branch": workspace.branch,
         }),
     )
+}
+
+#[derive(Deserialize)]
+struct AnswerBody {
+    action: String,
+    #[serde(default)]
+    text: String,
+    project_id: String,
+}
+
+async fn answer_card(UrlPath(card_id): UrlPath<String>, Json(body): Json<AnswerBody>) -> Response {
+    let lane = match board_route::card_lane(&body.project_id, &card_id) {
+        Ok(Some(lane)) => lane,
+        Ok(None) => return json_status(StatusCode::NOT_FOUND, json!({"error": "unknown card"})),
+        Err(err) => return json_status(StatusCode::INTERNAL_SERVER_ERROR, json!({"error": err})),
+    };
+    if lane != Lane::NeedsYou {
+        return json_status(StatusCode::CONFLICT, json!({"lane": lane}));
+    }
+    let prompt = match body.action.as_str() {
+        "approve" => "approve\n".to_owned(),
+        "deny" => "deny\n".to_owned(),
+        "reply" => {
+            if body.text.trim().is_empty() {
+                return json_status(
+                    StatusCode::BAD_REQUEST,
+                    json!({"error": "reply text required"}),
+                );
+            }
+            format!("{}\n", body.text.trim())
+        }
+        _ => {
+            return json_status(
+                StatusCode::BAD_REQUEST,
+                json!({"error": "unsupported action"}),
+            );
+        }
+    };
+    let Some(session_id) = crate::sessions::terminal(&card_id) else {
+        return json_status(
+            StatusCode::CONFLICT,
+            json!({"error": "agent no longer running"}),
+        );
+    };
+    let session = jarvis_pty::SessionId::new(session_id);
+    if !pty_manager().is_running(&session).unwrap_or(false) {
+        return json_status(
+            StatusCode::CONFLICT,
+            json!({"error": "agent no longer running"}),
+        );
+    }
+    if pty_manager().write(&session, prompt.as_bytes()).is_err() {
+        return json_status(
+            StatusCode::CONFLICT,
+            json!({"error": "agent no longer running"}),
+        );
+    }
+    let org_id = match board_route::card_org(&card_id) {
+        Ok(Some(org)) => org,
+        Ok(None) => return json_status(StatusCode::NOT_FOUND, json!({"error": "unknown card"})),
+        Err(err) => return json_status(StatusCode::INTERNAL_SERVER_ERROR, json!({"error": err})),
+    };
+    let command = json!({
+        "type": "session.answer",
+        "cardId": card_id,
+        "orgId": org_id,
+        "projectId": body.project_id,
+        "decision": body.action,
+    });
+    let line = match serde_json::to_string(&command) {
+        Ok(line) => line,
+        Err(err) => {
+            return json_status(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                json!({"error": err.to_string()}),
+            );
+        }
+    };
+    if let Err(err) = sidecar::send_to_sidecar(&line).await {
+        return json_status(StatusCode::SERVICE_UNAVAILABLE, json!({"error": err}));
+    }
+    json_status(StatusCode::OK, json!({"ok": true}))
 }
 
 /// `Ok` is the agent binary. `Err` is the reason after the unavailable prefix.

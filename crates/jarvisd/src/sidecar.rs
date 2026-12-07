@@ -80,6 +80,11 @@ fn record(event: BridgeEvent) -> Result<(), String> {
     let agent_id = event.agent_id.clone();
     let worktree = worktree_path(&event.kind).map(PathBuf::from);
     let gates_file = event.gates_file.clone();
+    if matches!(event.kind, EventKind::AgentResumed)
+        && board_route::card_lane(&project_id, &card_id)? == Some(jarvis_board::Lane::Working)
+    {
+        return Ok(());
+    }
     let accepted = board_route::append_assigned(envelope_from(&event))?;
     if accepted {
         if let Some(path) = worktree {

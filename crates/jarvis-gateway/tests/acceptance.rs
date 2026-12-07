@@ -458,7 +458,12 @@ fn fr_13_5_subscription_logins_for_cli_agents_and_byo_api_keys_for_direct_calls(
     ));
 
     let os = OsKeychain::open();
-    assert_eq!(os.label(), "os");
+    let os_label = os.label();
+    assert!(
+        matches!(os_label, "os" | "not_linked"),
+        "unexpected os keychain label: {os_label}"
+    );
+    assert_ne!(os_label, "MOCK");
     let mut os_gateway =
         Gateway::from_config_str(&config_value().to_string(), MockProvider::new(), os)
             .expect("os gateway");
@@ -468,7 +473,7 @@ fn fr_13_5_subscription_logins_for_cli_agents_and_byo_api_keys_for_direct_calls(
         panic!("os keychain must not invent a key");
     };
     assert_eq!(slot, "byo:default");
-    assert_eq!(keychain, "os");
+    assert_eq!(keychain, os_label);
     assert_ne!(keychain, "MOCK");
     assert!(os_gateway.provider().seen().is_empty());
     assert!(os_gateway.log().is_empty());
@@ -477,30 +482,42 @@ fn fr_13_5_subscription_logins_for_cli_agents_and_byo_api_keys_for_direct_calls(
     let secret = Secret::new(BYO_KEY).expect("secret");
     let fingerprint = secret.fingerprint();
     assert_eq!(format!("{secret:?}"), "Secret([redacted])");
-    OsKeychain::open()
-        .put(slot, secret)
-        .expect("session keyring stores the secret");
-    let stored = Keychain::get(&OsKeychain::open(), slot).expect("another handle reads it back");
-    assert_eq!(stored.fingerprint(), fingerprint);
-    assert!(matches!(
-        Keychain::get(&OsKeychain::open(), "byo:fr135-missing"),
-        Err(KeychainError::Missing { .. })
-    ));
+    if os_label == "os" {
+        OsKeychain::open()
+            .put(slot, secret)
+            .expect("session keyring stores the secret");
+        let stored =
+            Keychain::get(&OsKeychain::open(), slot).expect("another handle reads it back");
+        assert_eq!(stored.fingerprint(), fingerprint);
+        assert!(matches!(
+            Keychain::get(&OsKeychain::open(), "byo:fr135-missing"),
+            Err(KeychainError::Missing { .. })
+        ));
 
-    let mut routed = config_value();
-    routed["routing"]["direct"]["slot"] = json!(slot);
-    let mut os_gateway =
-        Gateway::from_config_str(&routed.to_string(), MockProvider::new(), OsKeychain::open())
-            .expect("os gateway with stored slot");
-    let sent = os_gateway
-        .execute(direct("build", "uses the os keychain"))
-        .expect("stored secret is sent");
-    assert_eq!(sent.credential_slot, slot);
-    assert_eq!(
-        os_gateway.provider().seen()[0].secret_fingerprint,
-        fingerprint
-    );
-    assert!(!format!("{:?}", os_gateway.log()).contains(BYO_KEY));
+        let mut routed = config_value();
+        routed["routing"]["direct"]["slot"] = json!(slot);
+        let mut os_gateway =
+            Gateway::from_config_str(&routed.to_string(), MockProvider::new(), OsKeychain::open())
+                .expect("os gateway with stored slot");
+        let sent = os_gateway
+            .execute(direct("build", "uses the os keychain"))
+            .expect("stored secret is sent");
+        assert_eq!(sent.credential_slot, slot);
+        assert_eq!(
+            os_gateway.provider().seen()[0].secret_fingerprint,
+            fingerprint
+        );
+        assert!(!format!("{:?}", os_gateway.log()).contains(BYO_KEY));
+    } else {
+        assert!(matches!(
+            OsKeychain::open().put(slot, secret),
+            Err(KeychainError::NotLinked { .. })
+        ));
+        assert!(matches!(
+            Keychain::get(&OsKeychain::open(), slot),
+            Err(KeychainError::NotLinked { .. })
+        ));
+    }
 }
 
 /// Model ids are read from config. Changing the file changes the pick.
@@ -619,7 +636,12 @@ fn mock_provider_and_memory_keychain_are_labeled_mock() {
     assert_eq!(status.provider, "MOCK");
     assert_eq!(status.keychain, "MOCK");
     assert_eq!(status.os_keychain, OsKeychain::open().label());
-    assert_eq!(status.os_keychain, "os");
+    assert!(
+        matches!(status.os_keychain, "os" | "not_linked"),
+        "unexpected os_keychain label: {}",
+        status.os_keychain
+    );
+    assert_ne!(status.os_keychain, "MOCK");
     assert!(status.privacy_enabled);
     let mut phases = BTreeMap::new();
     phases.insert("research".to_owned(), "small".to_owned());

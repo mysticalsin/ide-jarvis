@@ -51,25 +51,17 @@ https://github.com/mysticalsin/ide-jarvis/pull/30 is closed. `merged_at` is null
 
 GitHub `https://github.com/mysticalsin/ide-jarvis` holds `jarvis/stage-1`. On 2026-12-06 the head read for this note was `cc84fef` (the earlier snapshot in this file was `bf4f2f3`). The Origin credential failure above was not retested on this pass. `main` stays protected. The Origin `mantu-team/ide-jarvis` failure is historical. `https://github.com/mysticalsin/jarvis` is still not this repository.
 
-## Loopback smoke
+## Loopback smoke and unified event/board store
 
-`scripts/smoke.sh` was run on 2026-12-06 against `jarvisd` built from `e6fedaa`. Exit code 0. Commits from `e6fedaa` to `cc84fef` change the web client only.
+Earlier builds on `jarvis/stage-1` (`e6fedaa`) had separate in-memory boards for `POST /v1/events` and `GET /v1/projects/{id}/board`, causing `scripts/smoke.sh` to print `SPLIT` (`cards=0`).
 
-Measured lines:
+Fixed on `main`: `POST /v1/events` now validates and appends through the shared `board_route::apply_and_append_event` state (and `jarvisd` falls back to `JARVIS_DATA_DIR` when `--data-dir` is omitted). `scripts/smoke.sh` now observes `REAL board projection lists smoke-card after the append (cards=1)` with zero split state, and `POST /v1/cards/{id}/answer` is wired end-to-end with `sidecars/t4/server` (`session.answer` -> `session.resumed`).
 
-- `GET /v1/health` returned 200 `{"status":"ok","version":"0.1.0"}`.
-- `GET /v1/projects/smoke/board` returned 200 with 12 lanes, 0 cards, and `factory_status` `factory not connected`.
-- `POST /v1/events` with `idea_captured` returned 201. The row was in `events.sqlite` (`kind=idea_captured`).
-- The next `GET /v1/projects/smoke/board` still listed 0 cards. The event route and the board route do not share one in-memory board. The script prints that as `SPLIT` and still exits 0.
-- `GET /v1/enterprise` returned 200 `{"multi_org_rbac":false,"mode":"single-org","default_org_id":"local","migration":1}`.
-- `GET /v1/orgs/org-smoke/projects/smoke/brain` returned 200 with `source` `local_stub`.
-- `claude` and `codex` were not on `PATH`.
-
-Exit 0 covers those HTTP checks. It does not set US-023 to passing. The full output is in `docs/RELEASE_NOTES-stage-1.md`.
+US-011, US-014, and US-023 remain `passes: false` in `docs/pack/prd.json` until real `claude` and `codex` CLIs are installed and logged in on the gate machine and the Stage 1 two-agent recording is captured.
 
 ## Story count after E8-SCAFFOLD
 
-`docs/evidence/prod/STAGE1_GATE_STATUS.md` counts 25 stories at `bf4f2f3`. `prd.json` at `cc84fef` has 26 entries: those 25 plus `E8-SCAFFOLD` with `passes: true` (Composer at `49e4732`). US-011, US-014, and US-023 stay `passes: false`. This file does not edit `prd.json`.
+`docs/evidence/prod/STAGE1_GATE_STATUS.md` counts 25 stories at `bf4f2f3`. `prd.json` has 26 entries: those 25 plus `E8-SCAFFOLD` with `passes: true` (Composer at `49e4732`). US-011, US-014, and US-023 stay `passes: false`. This file does not edit `prd.json`.
 
 ## Terminal heuristic reaches the event log
 
