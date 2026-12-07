@@ -41,9 +41,10 @@ struct Inner {
 /// [`crate::router`] mounts the board routes from this state, so call `init`
 /// before serving.
 pub fn init(data_dir: PathBuf) -> Result<(), String> {
-    let app = App::open(data_dir)?;
+    let app = App::open(data_dir.clone())?;
     APP.set(app)
-        .map_err(|_| "data directory was already initialized".to_owned())
+        .map_err(|_| "data directory was already initialized".to_owned())?;
+    crate::start::install_scrollback(&data_dir)
 }
 
 pub fn router() -> axum::Router {
