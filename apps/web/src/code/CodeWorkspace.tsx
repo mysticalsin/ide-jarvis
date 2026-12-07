@@ -21,7 +21,9 @@ import {
   type LlmModelChoice,
   type OpenFileTab,
   type ProposedEdit,
+  type RenameResult,
   type SearchHit,
+  type SymbolReference,
   type TreeEntry,
   type WorkspaceEntry,
   type WorkspaceSymbol,
@@ -836,7 +838,13 @@ export function CodeWorkspace({ search }: { search: string }) {
   );
 
   const handleLookupDefinition = useCallback(
-    async (symbol: string): Promise<WorkspaceSymbol[]> => {
+    async (
+      symbol: string,
+      path?: string,
+      line?: number,
+      column?: number,
+      content?: string,
+    ): Promise<WorkspaceSymbol[]> => {
       if (!activeRoot) return [];
       const res = await fetch("/v1/code/lsp/definition", {
         method: "POST",
@@ -845,7 +853,11 @@ export function CodeWorkspace({ search }: { search: string }) {
           project,
           root: activeRoot,
           symbol,
-          current_path: activeTab?.path ?? null,
+          current_path: path ?? activeTab?.path ?? null,
+          path: path ?? activeTab?.path ?? null,
+          line: line ?? null,
+          column: column ?? null,
+          content: content ?? null,
         }),
       });
       if (!res.ok) return [];
@@ -856,7 +868,13 @@ export function CodeWorkspace({ search }: { search: string }) {
   );
 
   const handleLookupHover = useCallback(
-    async (symbol: string): Promise<WorkspaceSymbol | null> => {
+    async (
+      symbol: string,
+      path?: string,
+      line?: number,
+      column?: number,
+      content?: string,
+    ): Promise<WorkspaceSymbol | null> => {
       if (!activeRoot) return null;
       const res = await fetch("/v1/code/lsp/hover", {
         method: "POST",
@@ -865,7 +883,11 @@ export function CodeWorkspace({ search }: { search: string }) {
           project,
           root: activeRoot,
           symbol,
-          current_path: activeTab?.path ?? null,
+          current_path: path ?? activeTab?.path ?? null,
+          path: path ?? activeTab?.path ?? null,
+          line: line ?? null,
+          column: column ?? null,
+          content: content ?? null,
         }),
       });
       if (!res.ok) return null;
@@ -873,6 +895,87 @@ export function CodeWorkspace({ search }: { search: string }) {
       return body.hover ?? null;
     },
     [activeRoot, activeTab?.path, project],
+  );
+
+  const handleLookupReferences = useCallback(
+    async (
+      symbol: string,
+      path?: string,
+      line?: number,
+      column?: number,
+      content?: string,
+    ): Promise<{ symbol: string; references: SymbolReference[]; engine?: string }> => {
+      if (!activeRoot) return { symbol, references: [] };
+      const res = await fetch("/v1/code/lsp/references", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          project,
+          root: activeRoot,
+          symbol,
+          current_path: path ?? activeTab?.path ?? null,
+          path: path ?? activeTab?.path ?? null,
+          line: line ?? null,
+          column: column ?? null,
+          content: content ?? null,
+        }),
+      });
+      if (!res.ok) return { symbol, references: [] };
+      const body = (await res.json()) as {
+        symbol?: string;
+        references?: SymbolReference[];
+        engine?: string;
+      };
+      return {
+        symbol: body.symbol || symbol,
+        references: Array.isArray(body.references) ? body.references : [],
+        engine: body.engine,
+      };
+    },
+    [activeRoot, activeTab?.path, project],
+  );
+
+  const handleRenameSymbol = useCallback(
+    async (
+      symbol: string,
+      newName: string,
+      path?: string,
+      line?: number,
+      column?: number,
+      content?: string,
+    ): Promise<RenameResult | { error: string }> => {
+      if (!activeRoot) return { error: "No active workspace" };
+      const res = await fetch("/v1/code/lsp/rename", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          project,
+          root: activeRoot,
+          symbol,
+          new_name: newName,
+          path: path ?? activeTab?.path ?? null,
+          line: line ?? null,
+          column: column ?? null,
+          content: content ?? null,
+          apply: true,
+        }),
+      });
+      const body = (await res.json().catch(() => ({}))) as RenameResult & { error?: string };
+      if (!res.ok) {
+        return { error: body.error || `Rename failed (${res.status})` };
+      }
+      const touchedPaths = new Set((body.edits ?? []).map((e) => e.path));
+      for (const tab of tabs) {
+        if (touchedPaths.has(tab.path) || touchedPaths.size === 0) {
+          await reloadOpenTabFromDisk(tab.path).catch(() => {});
+        }
+      }
+      await refreshWorkspaceFiles(activeRoot);
+      setSaveBanner(`Renamed ${body.symbol || symbol} → ${newName} (${body.total_edits} edits)`);
+      window.setTimeout(() => setSaveBanner(null), 2600);
+      return body;
+    },
+    [activeRoot, activeTab?.path, project, refreshWorkspaceFiles, reloadOpenTabFromDisk, tabs],
   );
 
   // Run Cmd+K / Alt+K Inline AI Edit
@@ -1771,6 +1874,8 @@ export function CodeWorkspace({ search }: { search: string }) {
             onRequestComplete={handleRequestComplete}
             onLookupDefinition={handleLookupDefinition}
             onLookupHover={handleLookupHover}
+            onLookupReferences={handleLookupReferences}
+            onRenameSymbol={handleRenameSymbol}
             onJumpToLocation={(p, l) => void handleJumpToLocation(p, l)}
             onRevertHunk={handleRevertHunk}
             emptyActions={{

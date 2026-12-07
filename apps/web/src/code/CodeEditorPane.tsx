@@ -12,7 +12,13 @@ import {
   type EditorDiagnostic,
 } from "./CodeSyntax";
 import { DiffView } from "./DiffView";
-import type { InlineEditProposal, OpenFileTab, WorkspaceSymbol } from "./types";
+import type {
+  InlineEditProposal,
+  OpenFileTab,
+  RenameResult,
+  SymbolReference,
+  WorkspaceSymbol,
+} from "./types";
 
 interface Props {
   tab: OpenFileTab | null;
@@ -35,8 +41,35 @@ interface Props {
   diagnostics?: EditorDiagnostic[];
   targetLine?: { path: string; line: number; token: number } | null;
   onRequestComplete?: (prefix: string, suffix: string) => Promise<string | null>;
-  onLookupDefinition?: (symbol: string) => Promise<WorkspaceSymbol[]>;
-  onLookupHover?: (symbol: string) => Promise<WorkspaceSymbol | null>;
+  onLookupDefinition?: (
+    symbol: string,
+    path?: string,
+    line?: number,
+    column?: number,
+    content?: string,
+  ) => Promise<WorkspaceSymbol[]>;
+  onLookupHover?: (
+    symbol: string,
+    path?: string,
+    line?: number,
+    column?: number,
+    content?: string,
+  ) => Promise<WorkspaceSymbol | null>;
+  onLookupReferences?: (
+    symbol: string,
+    path?: string,
+    line?: number,
+    column?: number,
+    content?: string,
+  ) => Promise<{ symbol: string; references: SymbolReference[]; engine?: string }>;
+  onRenameSymbol?: (
+    symbol: string,
+    newName: string,
+    path?: string,
+    line?: number,
+    column?: number,
+    content?: string,
+  ) => Promise<RenameResult | { error: string }>;
   onJumpToLocation?: (path: string, line: number) => void;
   onRevertHunk?: (path: string, hunkPatch: string) => Promise<void>;
   /** P0-4: actions for the "no file open" empty state (Code workspace only). */
@@ -141,6 +174,8 @@ export function CodeEditorPane({
   onRequestComplete,
   onLookupDefinition,
   onLookupHover,
+  onLookupReferences,
+  onRenameSymbol,
   onJumpToLocation,
   onRevertHunk,
   emptyActions,
@@ -156,6 +191,8 @@ export function CodeEditorPane({
     onRequestComplete,
     onLookupDefinition,
     onLookupHover,
+    onLookupReferences,
+    onRenameSymbol,
     onJumpToLocation,
   });
   callbacksRef.current = {
@@ -166,16 +203,45 @@ export function CodeEditorPane({
     onRequestComplete,
     onLookupDefinition,
     onLookupHover,
+    onLookupReferences,
+    onRenameSymbol,
     onJumpToLocation,
   };
 
   const [mountedPath, setMountedPath] = useState<string | null>(null);
   const [completing, setCompleting] = useState(false);
   const [hoverInfo, setHoverInfo] = useState<WorkspaceSymbol | null>(null);
+  const [refsInfo, setRefsInfo] = useState<{
+    symbol: string;
+    references: SymbolReference[];
+    engine?: string;
+  } | null>(null);
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [renameTarget, setRenameTarget] = useState<{
+    symbol: string;
+    path?: string;
+    line: number;
+    col: number;
+    content: string;
+  } | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
+  const [renameBusy, setRenameBusy] = useState(false);
+  const [renameErr, setRenameErr] = useState<string | null>(null);
 
   const tabPath = tab?.path ?? null;
   const tabLang = tab?.language ?? "plaintext";
   const tabContent = tab?.content ?? "";
+
+  const cursorSnapshot = (view: EditorView) => {
+    const head = view.state.selection.main.head;
+    const lineObj = view.state.doc.lineAt(head);
+    return {
+      symbol: wordUnderCursor(view),
+      line: lineObj.number,
+      col: head - lineObj.from + 1,
+      content: view.state.doc.toString(),
+    };
+  };
 
   const triggerGhostComplete = useCallback(async () => {
     const view = viewRef.current;
@@ -204,9 +270,15 @@ export function CodeEditorPane({
     const lookup = callbacksRef.current.onLookupDefinition;
     const jump = callbacksRef.current.onJumpToLocation;
     if (!view || !lookup || !jump) return;
-    const sym = wordUnderCursor(view);
-    if (!sym) return;
-    const defs = await lookup(sym);
+    const snap = cursorSnapshot(view);
+    if (!snap.symbol) return;
+    const defs = await lookup(
+      snap.symbol,
+      latestPathRef.current ?? undefined,
+      snap.line,
+      snap.col,
+      snap.content,
+    );
     if (defs.length > 0) {
       jump(defs[0].path, defs[0].line);
     }
@@ -216,11 +288,80 @@ export function CodeEditorPane({
     const view = viewRef.current;
     const lookup = callbacksRef.current.onLookupHover;
     if (!view || !lookup) return;
-    const sym = wordUnderCursor(view);
-    if (!sym) return;
-    const found = await lookup(sym);
+    const snap = cursorSnapshot(view);
+    if (!snap.symbol) return;
+    const found = await lookup(
+      snap.symbol,
+      latestPathRef.current ?? undefined,
+      snap.line,
+      snap.col,
+      snap.content,
+    );
     setHoverInfo(found);
   }, []);
+
+  const triggerRefs = useCallback(async () => {
+    const view = viewRef.current;
+    const lookup = callbacksRef.current.onLookupReferences;
+    if (!view || !lookup) return;
+    const snap = cursorSnapshot(view);
+    if (!snap.symbol) return;
+    const res = await lookup(
+      snap.symbol,
+      latestPathRef.current ?? undefined,
+      snap.line,
+      snap.col,
+      snap.content,
+    );
+    setRefsInfo(res);
+  }, []);
+
+  const triggerRename = useCallback(() => {
+    const view = viewRef.current;
+    if (!view || !callbacksRef.current.onRenameSymbol) return;
+    const snap = cursorSnapshot(view);
+    if (!snap.symbol) return;
+    setRenameTarget({
+      symbol: snap.symbol,
+      path: latestPathRef.current ?? undefined,
+      line: snap.line,
+      col: snap.col,
+      content: snap.content,
+    });
+    setRenameDraft(snap.symbol);
+    setRenameErr(null);
+    setRenameOpen(true);
+  }, []);
+
+  const submitRename = useCallback(async () => {
+    const fn = callbacksRef.current.onRenameSymbol;
+    if (!fn || !renameTarget || renameBusy) return;
+    const nextName = renameDraft.trim();
+    if (!nextName || nextName === renameTarget.symbol) {
+      setRenameErr("Enter a different valid identifier");
+      return;
+    }
+    setRenameBusy(true);
+    setRenameErr(null);
+    try {
+      const res = await fn(
+        renameTarget.symbol,
+        nextName,
+        renameTarget.path,
+        renameTarget.line,
+        renameTarget.col,
+        renameTarget.content,
+      );
+      if ("error" in res) {
+        setRenameErr(res.error);
+      } else {
+        setRenameOpen(false);
+        setRenameTarget(null);
+      }
+    } finally {
+      setRenameBusy(false);
+    }
+  }, [renameTarget, renameDraft, renameBusy]);
 
   // Mount or recreate CodeMirror instance when switching active file or leaving Diff mode
   useEffect(() => {
@@ -235,6 +376,8 @@ export function CodeEditorPane({
     parent.innerHTML = "";
     latestPathRef.current = tabPath;
     setHoverInfo(null);
+    setRefsInfo(null);
+    setRenameOpen(false);
 
     const ideKeymap = keymap.of([
       {
@@ -258,6 +401,20 @@ export function CodeEditorPane({
         key: "F12",
         run: () => {
           void triggerGoToDef();
+          return true;
+        },
+      },
+      {
+        key: "Shift-F12",
+        run: () => {
+          void triggerRefs();
+          return true;
+        },
+      },
+      {
+        key: "F2",
+        run: () => {
+          triggerRename();
           return true;
         },
       },
@@ -442,6 +599,28 @@ export function CodeEditorPane({
               Hover
             </button>
           ) : null}
+          {onLookupReferences ? (
+            <button
+              type="button"
+              className="code-mini-btn"
+              data-trigger-refs=""
+              title="Find all workspace references (Shift+F12)"
+              onClick={() => void triggerRefs()}
+            >
+              Refs (Shift+F12)
+            </button>
+          ) : null}
+          {onRenameSymbol ? (
+            <button
+              type="button"
+              className="code-mini-btn"
+              data-trigger-rename=""
+              title="Rename symbol across workspace (F2)"
+              onClick={triggerRename}
+            >
+              Rename (F2)
+            </button>
+          ) : null}
           {diagnostics.length > 0 ? (
             <span className="code-diag-pill" data-editor-diag-count={diagnostics.length}>
               {diagnostics.length} diagnostic{diagnostics.length === 1 ? "" : "s"}
@@ -474,6 +653,106 @@ export function CodeEditorPane({
           </div>
           <code className="mono code-hover-sig">{hoverInfo.signature}</code>
           {hoverInfo.doc ? <p className="muted code-hover-doc">{hoverInfo.doc}</p> : null}
+        </div>
+      ) : null}
+
+      {/* Floating References Popover */}
+      {refsInfo ? (
+        <div className="code-refs-card" data-code-refs-card="">
+          <div className="code-hover-head">
+            <span className="mx-pill is-accent mono">Refs</span>
+            <strong className="mono">{refsInfo.symbol}</strong>
+            {refsInfo.engine ? <span className="muted mono">{refsInfo.engine}</span> : null}
+            <span className="muted mono">
+              {refsInfo.references.length} match{refsInfo.references.length === 1 ? "" : "es"}
+            </span>
+            <button type="button" className="code-mini-btn" onClick={() => setRefsInfo(null)}>
+              ×
+            </button>
+          </div>
+          {refsInfo.references.length === 0 ? (
+            <p className="muted code-hover-doc">No references found.</p>
+          ) : (
+            <div className="code-refs-list">
+              {refsInfo.references.map((ref, idx) => (
+                <button
+                  key={`${ref.path}-${ref.line}-${ref.column}-${idx}`}
+                  type="button"
+                  className="code-ref-item"
+                  data-code-ref-item=""
+                  onClick={() => {
+                    onJumpToLocation?.(ref.path, ref.line);
+                    setRefsInfo(null);
+                  }}
+                >
+                  <span className="code-ref-loc mono">
+                    {ref.path}:{ref.line}:{ref.column}
+                  </span>
+                  <span className="code-ref-text mono muted">
+                    {ref.text.trim() || refsInfo.symbol}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : null}
+
+      {/* Inline Workspace Rename Symbol Bar */}
+      {renameOpen && renameTarget ? (
+        <div className="code-rename-bar" data-code-rename-bar="">
+          <div className="code-inline-head">
+            <span className="code-inline-title">
+              <strong>Rename Symbol</strong> · <span className="mono">{renameTarget.symbol}</span>
+            </span>
+            <button
+              type="button"
+              className="code-mini-btn"
+              onClick={() => {
+                setRenameOpen(false);
+                setRenameTarget(null);
+                setRenameErr(null);
+              }}
+            >
+              Esc
+            </button>
+          </div>
+          <form
+            className="code-rename-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void submitRename();
+            }}
+          >
+            <input
+              autoFocus
+              type="text"
+              data-code-rename-input=""
+              value={renameDraft}
+              onChange={(event) => setRenameDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  event.preventDefault();
+                  setRenameOpen(false);
+                  setRenameTarget(null);
+                  setRenameErr(null);
+                }
+              }}
+            />
+            <button
+              type="submit"
+              className="btn-accent"
+              data-code-rename-apply=""
+              disabled={renameBusy || !renameDraft.trim()}
+            >
+              {renameBusy ? "Renaming…" : "Rename"}
+            </button>
+          </form>
+          {renameErr ? (
+            <p className="code-inline-err" data-code-rename-error="">
+              {renameErr}
+            </p>
+          ) : null}
         </div>
       ) : null}
 

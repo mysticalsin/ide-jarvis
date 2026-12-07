@@ -29,6 +29,7 @@ mod inspector;
 mod lessons;
 mod llm;
 mod llm_stream;
+mod lsp_bridge;
 mod memory;
 mod merge_pr;
 mod mobile;
