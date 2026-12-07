@@ -37,7 +37,16 @@ export function GlobalSearch({ project, onSelect, onMatches }: GlobalSearchProps
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== "k" || !(event.metaKey || event.ctrlKey)) return;
+      const target = event.target;
+      const typing =
+        target instanceof HTMLElement &&
+        Boolean(target.closest("input, textarea, select, [contenteditable='true']"));
+      const shiftModSearch =
+        event.shiftKey &&
+        (event.metaKey || event.ctrlKey) &&
+        (event.key.toLowerCase() === "k" || event.key.toLowerCase() === "f");
+      const slash = event.key === "/" && !event.metaKey && !event.ctrlKey && !event.altKey && !typing;
+      if (!shiftModSearch && !slash) return;
       event.preventDefault();
       inputRef.current?.focus();
       inputRef.current?.select();
@@ -124,7 +133,7 @@ export function GlobalSearch({ project, onSelect, onMatches }: GlobalSearchProps
         />
         All projects
       </label>
-      <p className="muted global-search-hint">Ctrl+K</p>
+      <p className="muted global-search-hint">/</p>
       {error ? (
         <p className="search-hits banner banner-fail" data-search-error="">
           {error}

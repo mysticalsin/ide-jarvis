@@ -43,8 +43,8 @@ console.log("checked: distributed surfaces pass the branding grep");
 
 const port = await freePort();
 const web = spawn(
-  "pnpm",
-  ["exec", "vite", "--host", "127.0.0.1", "--port", String(port), "--strictPort"],
+  process.execPath,
+  ["./node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", String(port), "--strictPort"],
   { cwd: webRoot, stdio: ["ignore", "pipe", "pipe"] },
 );
 let webLog = "";
@@ -66,15 +66,11 @@ try {
   const entry = page.locator("[data-rail] [data-control-room-entry]");
   if ((await entry.count()) !== 1) fail("control room entry missing from the rail");
   const entryText = (await entry.innerText()) ?? "";
-  if (!entryText.includes("Control Room") || !entryText.includes("MOCK")) {
-    fail(`rail entry should name Control Room and show MOCK (${entryText})`);
+  const entryHref = (await entry.getAttribute("href")) ?? "";
+  if (!entryText.includes("Control Room") || !entryHref.startsWith("/control-room")) {
+    fail(`rail entry should open real Control Room (${entryText}, ${entryHref})`);
   }
-  const railBadge = entry.locator("[data-stub='MOCK']");
-  const railBox = await railBadge.boundingBox();
-  if (!railBox || railBox.width < 8 || railBox.height < 8) {
-    fail(`rail MOCK badge is not visible (${JSON.stringify(railBox)})`);
-  }
-  console.log("checked: rail Control Room entry shows a visible MOCK badge");
+  console.log("checked: rail Control Room entry links to real /control-room");
 
   const resting = (await page.locator('[data-empty="inspector"]').innerText()) ?? "";
   if (resting !== "Select a card") fail(`inspector empty state (${resting})`);
@@ -85,20 +81,26 @@ try {
   console.log("checked: card inspector rests on Select a card");
 
   await entry.click();
+  await page.waitForSelector(".control-room");
+  const liveHeading = (await page.locator("h1").innerText()) ?? "";
+  if (liveHeading !== "Control Room") fail(`real control room heading (${liveHeading})`);
+  console.log("checked: rail opens real Control Room inside unified AppShell");
+
+  await page.goto(`http://127.0.0.1:${port}/control?project=jarvis`);
   await page.waitForSelector("[data-control-room]");
   const heading = (await page.locator("h1").innerText()) ?? "";
-  if (heading !== "Control Room") fail(`control room heading (${heading})`);
+  if (heading !== "Control Room") fail(`control room stub heading (${heading})`);
   if ((await page.locator("[data-wall]").getAttribute("data-wall")) !== "disconnected") {
-    fail("control room claims a connected wall");
+    fail("control room stub claims a connected wall");
   }
   const wall = (await page.locator('[data-empty="wall"]').innerText()) ?? "";
   if (!wall.includes("No live sessions")) fail(`wall empty state (${wall})`);
-  if ((await page.locator(".xterm").count()) !== 0) fail("control room drew a terminal");
-  if ((await page.locator("[data-terminal]").count()) !== 0) fail("control room attached a session");
+  if ((await page.locator(".xterm").count()) !== 0) fail("control room stub drew a terminal");
+  if ((await page.locator("[data-terminal]").count()) !== 0) fail("control room stub attached a session");
 
-  const badges = page.locator("[data-control-room] [data-stub='MOCK'], [data-rail] [data-stub='MOCK']");
+  const badges = page.locator("[data-control-room] [data-stub='MOCK']");
   const badgeCount = await badges.count();
-  if (badgeCount < 2) fail(`expected rail and page MOCK badges, saw ${badgeCount}`);
+  if (badgeCount < 1) fail(`expected stub page MOCK badge, saw ${badgeCount}`);
   for (let index = 0; index < badgeCount; index += 1) {
     const badge = badges.nth(index);
     const text = (await badge.innerText()) ?? "";
@@ -111,7 +113,7 @@ try {
       fail(`MOCK badge ${index} is not visible (${text}, ${JSON.stringify(box)}, shown=${shown})`);
     }
   }
-  console.log("checked: control room empty wall keeps MOCK badges visible and draws no terminal");
+  console.log("checked: control room stub keeps MOCK badges visible and draws no terminal");
 
   const visible = (await page.locator("body").innerText()) ?? "";
   const upstream = ["T3" + " Code", "t3" + "code", "pingdotgg/" + "t3" + "code"];

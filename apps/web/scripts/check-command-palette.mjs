@@ -45,7 +45,7 @@ async function waitForOk(url) {
 }
 
 const port = await freePort();
-const web = spawn("pnpm", ["exec", "vite", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], {
+const web = spawn(process.execPath, ["./node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], {
   cwd: webRoot,
   stdio: ["ignore", "pipe", "pipe"],
 });
@@ -72,7 +72,7 @@ try {
     };
     window.__jarvisFetches = calls;
   });
-  await page.goto(`http://127.0.0.1:${port}/`);
+  await page.goto(`http://127.0.0.1:${port}/benchmark`);
   await page.locator("h1").click();
 
   await page.keyboard.press("Control+k");
@@ -104,7 +104,7 @@ try {
   await page.keyboard.press("Control+5");
   await page.waitForSelector("[data-palette-result='MOCK']");
   const mockText = await page.locator("[data-palette-result='MOCK']").innerText();
-  if (!mockText.includes("MOCK") || new URL(page.url()).pathname !== "/") {
+  if (!mockText.includes("MOCK") || new URL(page.url()).pathname !== "/benchmark") {
     fail(`memory hotkey navigated or hid MOCK: ${page.url()} ${mockText}`);
   }
   pass("MOCK commands show MOCK and do not navigate");
@@ -121,6 +121,9 @@ try {
     fail(`confirm copy ${confirmText}`);
   }
   pass("a one-way door asks for confirmation before it runs");
+  await page.evaluate(() => {
+    window.__jarvisFetches = [];
+  });
   await page.locator("[data-palette-confirm-yes]").click();
   await page.waitForSelector("[data-palette-result='MOCK']");
   const afterDeploy = await page.locator("[data-palette-result='MOCK']").innerText();
@@ -128,7 +131,7 @@ try {
   if (!afterDeploy.includes("MOCK") || fetches.some((url) => String(url).includes("/v1/"))) {
     fail(`deploy confirm ${afterDeploy} fetches ${fetches.join(",")}`);
   }
-  if (new URL(page.url()).pathname !== "/") fail(`deploy navigated to ${page.url()}`);
+  if (new URL(page.url()).pathname !== "/benchmark") fail(`deploy navigated to ${page.url()}`);
   pass("confirming a MOCK one-way door does not report success and does not call the daemon");
   await page.keyboard.press("Escape");
   await page.waitForSelector("[data-command-palette]", { state: "detached" });
@@ -137,6 +140,9 @@ try {
   await page.locator("[data-palette-query]").fill("approve merge");
   await page.keyboard.press("Enter");
   await page.waitForSelector("[data-palette-confirm='merge.approve']");
+  await page.evaluate(() => {
+    window.__jarvisFetches = [];
+  });
   await page.locator("[data-palette-confirm-yes]").click();
   await page.waitForSelector("[data-palette-result='need-card']");
   const needCard = await page.locator("[data-palette-result='need-card']").innerText();
@@ -187,7 +193,7 @@ try {
   if (!page.url().includes("/board")) fail(`enter did not open the board: ${page.url()}`);
   pass("arrow keys and Enter run the highlighted command");
 
-  await page.goto(`http://127.0.0.1:${port}/`);
+  await page.goto(`http://127.0.0.1:${port}/benchmark`);
   await page.locator("h1").click();
   await page.keyboard.press("Control+k");
   await page.locator("[data-palette-query]").fill("new idea");
@@ -196,7 +202,7 @@ try {
   if (!page.url().includes("/board")) fail(`new idea stayed on ${page.url()}`);
   pass("New idea from the palette opens the idea form");
 
-  await page.goto(`http://127.0.0.1:${port}/`);
+  await page.goto(`http://127.0.0.1:${port}/benchmark`);
   await page.locator("h1").click();
   await page.keyboard.press("Control+2");
   await page.waitForURL(/\/board/);

@@ -16,29 +16,39 @@ const config: BenchConfig = {
   cursor: "end",
 };
 
-const benchmarkTheme = EditorView.theme(
-  {
-    "&": {
-      height: "100%",
-      backgroundColor: "#1e1e1e",
-      color: "#d4d4d4",
-      fontSize: "14px",
-    },
-    ".cm-content": {
-      caretColor: "#d4d4d4",
-      fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-    },
-    ".cm-gutters": {
-      backgroundColor: "#1e1e1e",
-      color: "#858585",
-      borderRight: "1px solid #2a2a2a",
-    },
-    ".cm-scroller": {
-      lineHeight: "1.4",
-    },
+const benchmarkTheme = EditorView.theme({
+  "&": {
+    height: "100%",
+    backgroundColor: "var(--bg)",
+    color: "var(--ink)",
+    fontSize: "14px",
   },
-  { dark: true },
-);
+  ".cm-content": {
+    caretColor: "var(--accent)",
+    fontFamily: "var(--mono)",
+  },
+  ".cm-cursor, .cm-dropCursor": {
+    borderLeftColor: "var(--accent)",
+  },
+  ".cm-gutters": {
+    backgroundColor: "var(--panel)",
+    color: "var(--muted)",
+    borderRight: "1px solid var(--line)",
+  },
+  ".cm-activeLine": {
+    backgroundColor: "color-mix(in srgb, var(--accent) 7%, transparent)",
+  },
+  ".cm-activeLineGutter": {
+    backgroundColor: "var(--panel-2)",
+    color: "var(--ink)",
+  },
+  "&.cm-focused .cm-selectionBackground, ::selection": {
+    backgroundColor: "color-mix(in srgb, var(--accent) 24%, transparent)",
+  },
+  ".cm-scroller": {
+    lineHeight: "1.45",
+  },
+});
 
 type Props = {
   lineCount: number;

@@ -85,8 +85,8 @@ if (branded) fail("The sticky-notes surface has no upstream editor branding", "n
 
 const port = await freePort();
 const web = spawn(
-  "pnpm",
-  ["exec", "vite", "--host", "127.0.0.1", "--port", String(port), "--strictPort"],
+  process.execPath,
+  ["./node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", String(port), "--strictPort"],
   {
     cwd: webRoot,
     stdio: ["ignore", "pipe", "pipe"],

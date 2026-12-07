@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { DaemonLinkBanner } from "../link/OfflineBanner";
 import { useDaemonLink } from "../link/useDaemonLink";
 import { PresenceMark } from "../chrome/PresenceMark";
-import { ThemeSwitch } from "../theme/ThemeSwitch";
 
 type Capability = { capability: string };
 
@@ -196,10 +195,6 @@ export function RegistryPage() {
             MOCK — MCP health, logs, tool calls, and skill invocation are stubs. No process is started and
             no skill body is executed.
           </p>
-        </div>
-        <div className="registry-actions">
-          <ThemeSwitch />
-          <a href="/">Home</a>
         </div>
       </header>
       {error ? (

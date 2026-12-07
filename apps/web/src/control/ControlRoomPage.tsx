@@ -217,8 +217,7 @@ export function ControlRoomPage() {
   return (
     <section className="control-extensions" data-control-extensions>
       <header>
-        <a href="/board">Board</a>
-        <h1>Control Room</h1>
+        <h2>Fleet &amp; SSH Control</h2>
         <p data-retention-days={retentionDays}>
           Scrollback retention: {retentionDays} days ({summary?.retention_secs ?? 0} seconds)
         </p>

@@ -134,8 +134,8 @@ async function launch({ root, agents, webPort }) {
     stdio: "ignore",
   });
   const web = spawn(
-    "pnpm",
-    ["exec", "vite", "--host", "127.0.0.1", "--port", String(webPort), "--strictPort", "--bypass-lock"],
+    process.execPath,
+    ["./node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", String(webPort), "--strictPort", "--bypass-lock"],
     {
       cwd: webRoot,
       env: { ...process.env, JARVIS_API: `http://127.0.0.1:${apiPort}` },

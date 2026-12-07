@@ -163,7 +163,7 @@
       "one_way_door": false,
       "availability": "live",
       "effect": "navigate",
-      "href": "/"
+      "href": "/benchmark"
     },
     {
       "id": "merge.approve",

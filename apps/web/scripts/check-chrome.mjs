@@ -47,8 +47,8 @@ pass("distributed surfaces pass the branding grep");
 
 const port = await freePort();
 const web = spawn(
-  "pnpm",
-  ["exec", "vite", "--host", "127.0.0.1", "--port", String(port), "--strictPort"],
+  process.execPath,
+  ["./node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", String(port), "--strictPort"],
   { cwd: webRoot, stdio: ["ignore", "pipe", "pipe"] },
 );
 let webLog = "";
@@ -132,11 +132,17 @@ try {
   if (idea !== "Chrome check") fail(`board chrome: new idea field (got ${idea})`);
   pass("board chrome: the idea field opens from the keyboard");
 
-  await page.locator('[data-rail] a[href="/"]').click();
+  await page.locator('[data-rail] a[href="/benchmark"]').click();
   await page.waitForSelector("text=Jarvis editor benchmark");
   const home = await page.locator("h1").innerText();
-  if (home !== "Jarvis editor benchmark") fail(`board chrome: home title (${home})`);
-  pass("board chrome: the rail opens the benchmark home");
+  if (home !== "Jarvis editor benchmark") fail(`board chrome: benchmark title (${home})`);
+  pass("board chrome: the rail opens the benchmark hub");
+
+  await page.goto(`http://127.0.0.1:${port}/`);
+  await page.waitForSelector("[data-board-canvas]");
+  const rootTitle = await page.locator("h1").innerText();
+  if (rootTitle !== "Board") fail(`board chrome: root / should open Board (got ${rootTitle})`);
+  pass("board chrome: root / opens the live Board command center");
 
   await page.goto(`http://127.0.0.1:${port}/codemirror?lines=20`);
   await page.waitForSelector('[data-editor="codemirror"] .editor-host');

@@ -2,11 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { familyLabel, formatMs, notRecordedIntel } from "../board/format";
 import { PresenceMark } from "../chrome/PresenceMark";
 import { SignalRow } from "../board/MergeIntel";
-import { MockBadge } from "../chrome/MockBadge";
 import { DaemonLinkBanner } from "../link/OfflineBanner";
 import { useDaemonLink } from "../link/useDaemonLink";
 import { cardShareHref } from "../routes";
-import { ThemeSwitch } from "../theme/ThemeSwitch";
 import type { FactoryResponse, StageNode } from "./types";
 import { WorkflowPanel } from "./WorkflowPanel";
 
@@ -111,32 +109,11 @@ function CanvasPage({ search }: FactoryPageProps) {
     <div className="daemon-link-host">
       <DaemonLinkBanner link={link} />
     <main className="factory-shell" data-link-phase={link.state.phase}>
-      <aside className="factory-rail">
-        <a className="factory-brand" href="/">
-          Jarvis
-        </a>
-        <ThemeSwitch />
-        <nav className="factory-nav" aria-label="Modes">
-          <a href="/board">Board</a>
-          <a href={`/factory?project=${encodeURIComponent(project)}`} aria-current="page">
-            Factory
-          </a>
-          <a href={`/control?project=${encodeURIComponent(project)}`} data-control-room-entry="">
-            <span>Control Room</span>
-            <MockBadge />
-          </a>
-        </nav>
-        <p className="muted" data-project={project}>
-          {project}
-        </p>
-        <p className="muted" data-stream={stream} data-stream-count={streamCount}>
-          event stream {stream}
-        </p>
-      </aside>
-      <header className="factory-topbar">
+      <header className="factory-topbar" data-topbar="">
         <h1>Factory</h1>
         <PresenceMark />
         <p
+          className="status-pill"
           data-template={canvas?.template ?? ""}
           data-loading={canvas || error ? undefined : "factory"}
         >
@@ -144,6 +121,9 @@ function CanvasPage({ search }: FactoryPageProps) {
         </p>
         <p className="muted" data-source={canvas?.source ?? ""}>
           {canvas ? "Event log projection" : ""}
+        </p>
+        <p className="stream" data-stream={stream} data-stream-count={streamCount}>
+          {project} · event stream {stream}
         </p>
       </header>
       <section

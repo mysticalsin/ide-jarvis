@@ -69,7 +69,7 @@ if (!String(badBuild.stderr).includes("http or https") && !String(badBuild.stdou
 pass("production build rejects a jarvisd URL that is not http(s)");
 
 const port = await freePort();
-const web = spawn("pnpm", ["exec", "vite", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], {
+const web = spawn(process.execPath, ["./node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], {
   cwd: webRoot,
   env: { ...process.env, VITE_JARVISD_URL: daemon },
   stdio: ["ignore", "pipe", "pipe"],

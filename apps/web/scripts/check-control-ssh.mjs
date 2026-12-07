@@ -93,8 +93,8 @@ const daemon = spawn(path.join(repoRoot, "target/debug/jarvisd"), ["--port", Str
 });
 const sleep = spawn("sleep", ["30"], { cwd: workspace, stdio: "ignore" });
 const web = spawn(
-  "pnpm",
-  ["exec", "vite", "--host", "127.0.0.1", "--port", String(webPort), "--strictPort"],
+  process.execPath,
+  ["./node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", String(webPort), "--strictPort"],
   { cwd: webRoot, env: { ...process.env, JARVIS_API: `http://127.0.0.1:${apiPort}` }, stdio: "ignore" },
 );
 

@@ -4,6 +4,7 @@ import "@xterm/xterm/css/xterm.css";
 import { HunkReview } from "./HunkReview";
 import { SignalRow } from "./MergeIntel";
 import type { MergeIntel } from "./types";
+import { attachTerminalTheme, readTerminalTheme } from "../theme/terminalTheme";
 
 interface InspectorEvent {
   id: string;
@@ -206,9 +207,10 @@ function LiveTerminal({
     const term = new Terminal({
       fontSize: 12,
       fontFamily: 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace',
-      theme: { background: "#050508", foreground: "#e6ebf0", cursor: "#4ca8e8" },
+      theme: readTerminalTheme(),
     });
     term.open(node);
+    const detachTheme = attachTerminalTheme(term);
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
     const base = streamBase
       ? streamBase.replace(/\/$/, "")
@@ -223,6 +225,7 @@ function LiveTerminal({
       if (socket.readyState === WebSocket.OPEN) socket.send(data);
     });
     return () => {
+      detachTheme();
       subscription.dispose();
       socket.close();
       term.dispose();

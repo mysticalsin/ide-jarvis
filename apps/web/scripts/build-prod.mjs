@@ -83,7 +83,7 @@ if (raw) {
 const branding = await run("bash", [path.join(repoRoot, "scripts/check-no-t3-branding.sh")]);
 if (branding !== 0) fail("branding check failed");
 
-const built = await run("pnpm", ["exec", "vite", "build"]);
+const built = await run(process.execPath, ["./node_modules/vite/bin/vite.js", "build"]);
 if (built !== 0) fail("vite build failed");
 
 const dist = path.join(webRoot, "dist");
@@ -113,8 +113,8 @@ for (const needle of ["data-error-boundary", "data-loading", "jarvisdSource", "M
 
 const port = await freePort();
 const preview = spawn(
-  "pnpm",
-  ["exec", "vite", "preview", "--host", "127.0.0.1", "--port", String(port), "--strictPort"],
+  process.execPath,
+  ["./node_modules/vite/bin/vite.js", "preview", "--host", "127.0.0.1", "--port", String(port), "--strictPort"],
   {
     cwd: webRoot,
     stdio: "ignore",

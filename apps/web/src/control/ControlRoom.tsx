@@ -5,6 +5,7 @@ import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { DaemonLinkBanner } from "../link/OfflineBanner";
 import { useDaemonLink } from "../link/useDaemonLink";
+import { attachTerminalTheme, readTerminalTheme } from "../theme/terminalTheme";
 
 interface TerminalSession {
   id: string;
@@ -162,12 +163,10 @@ export function ControlRoom({ search }: { search: string }) {
     <div className="daemon-link-host">
       <DaemonLinkBanner link={link} />
     <div className="control-room" data-link-phase={link.state.phase}>
-      <header className="control-bar">
-        <a href="/">Jarvis</a>
+      <header className="control-bar topbar" data-topbar="">
         <h1>Control Room</h1>
         <PresenceMark />
-        <a href="/board">Board</a>
-        <p className="muted" data-terminal-count={terminals.length}>
+        <p className="status-pill" data-terminal-count={terminals.length}>
           {terminals.length} terminals
         </p>
       </header>
@@ -306,18 +305,14 @@ function WallTerminal({
     const node = host.current;
     if (!node) return;
     const term = new Terminal({
-      fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+      fontFamily: 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace',
       fontSize: 12,
       rows: 12,
       cols: 80,
-      theme: {
-        background: "#050508",
-        foreground: "#e6ebf0",
-        cursor: "#4ca8e8",
-        selectionBackground: "#1c222c",
-      },
+      theme: readTerminalTheme(),
     });
     term.open(node);
+    const detachTheme = attachTerminalTheme(term);
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
     const base = streamBase ? streamBase.replace(/\/$/, "") : `${protocol}//${window.location.host}`;
     const socket = new WebSocket(`${base}/v1/terminals/${encodeURIComponent(id)}/attach`);
@@ -329,6 +324,7 @@ function WallTerminal({
       if (socket.readyState === WebSocket.OPEN) socket.send(data);
     });
     return () => {
+      detachTheme();
       subscription.dispose();
       socket.close();
       term.dispose();

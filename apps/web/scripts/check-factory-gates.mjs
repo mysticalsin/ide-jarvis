@@ -77,7 +77,7 @@ const daemon = spawn(
   ["--port", String(apiPort), "--data-dir", dataDir],
   { stdio: "ignore", env: { ...process.env, JARVIS_ORG_TOKENS: "dev=amaris" } },
 );
-const web = spawn("pnpm", ["exec", "vite", "--host", "127.0.0.1", "--port", "4173", "--strictPort"], {
+const web = spawn(process.execPath, ["./node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", "4173", "--strictPort"], {
   cwd: webRoot,
   env: { ...process.env, JARVIS_API: `http://127.0.0.1:${apiPort}` },
   stdio: "ignore",

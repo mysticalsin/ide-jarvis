@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { AuditLogPage } from "./audit/AuditLogPage";
 import { BoardPage } from "./board/BoardPage";
 import { PresenceMark } from "./chrome/PresenceMark";
@@ -12,7 +12,7 @@ import { LessonStudio } from "./lessons/LessonStudio";
 import { CommandPalette } from "./palette/CommandPalette";
 import { RegistryPage } from "./registry/RegistryPage";
 import { RosterPage } from "./roster/RosterPage";
-import { readRoute, type AppRouteKind } from "./routes";
+import { readRoute, type AppLocation, type AppRouteKind } from "./routes";
 import { SettingsPage } from "./settings/SettingsPage";
 import { HarnessStudio } from "./studio/HarnessStudio";
 import { universePrepHref } from "./universe/flags";
@@ -27,7 +27,7 @@ const MonacoPane = lazy(() =>
 
 type EditorRoute = AppRouteKind;
 
-function Home({ prepHref }: { prepHref: string | null }) {
+function BenchmarkHome({ prepHref }: { prepHref: string | null }) {
   return (
     <main className="home">
       <header className="topbar" data-topbar="">
@@ -35,50 +35,39 @@ function Home({ prepHref }: { prepHref: string | null }) {
         <PresenceMark />
       </header>
       <div className="home-body">
-        <p>Open one editor with a generated 50,000-line file.</p>
-        <ul>
-          <li>
-            <a href="/board">Board</a>
-          </li>
-          <li>
-            <a href="/factory">Factory</a>
-          </li>
-          <li>
-            <a href="/registry">Runtime registry</a>
-          </li>
-          <li>
-            <a href="/control-room">Control Room</a>
-          </li>
-          <li>
-            <a href="/studio">Harness Studio</a>
-          </li>
-          <li>
-            <a href="/lessons">Lessons</a>
-          </li>
-          <li>
-            <a href="/audit">RBAC audit</a>
-          </li>
-          <li>
-            <a href="/settings">Project settings</a>
-          </li>
-          <li>
-            <a href="/roster">Agent roster</a>
-          </li>
-          <li>
-            <a href="/crash-bundle">Crash report</a>
-          </li>
-          <li>
-            <a href="/codemirror">CodeMirror 6</a>
-          </li>
-          <li>
-            <a href="/monaco">Monaco</a>
-          </li>
+        <p>Open one editor with a generated 50,000-line file, or jump to any IDE Jarvis workspace.</p>
+        <div className="benchmark-grid">
+          <a className="benchmark-card" href="/codemirror">
+            <strong>CodeMirror 6</strong>
+            <span>Default lightweight code editor (ADR-013)</span>
+          </a>
+          <a className="benchmark-card" href="/monaco">
+            <strong>Monaco</strong>
+            <span>Comparison benchmark harness</span>
+          </a>
+          <a className="benchmark-card" href="/board">
+            <strong>Board</strong>
+            <span>12-lane fleet command center</span>
+          </a>
+          <a className="benchmark-card" href="/factory">
+            <strong>Factory</strong>
+            <span>12-stage workflow projection canvas</span>
+          </a>
+          <a className="benchmark-card" href="/control-room">
+            <strong>Control Room</strong>
+            <span>Live multi-agent PTY terminal wall</span>
+          </a>
+          <a className="benchmark-card" href="/studio">
+            <strong>Harness Studio</strong>
+            <span>Prompt, eval, and rollout controls</span>
+          </a>
           {prepHref ? (
-            <li>
-              <a href={prepHref}>Universe prep</a>
-            </li>
+            <a className="benchmark-card" href={prepHref}>
+              <strong>Universe prep</strong>
+              <span>Codebase sky and Brain fold view</span>
+            </a>
           ) : null}
-        </ul>
+        </div>
       </div>
     </main>
   );
@@ -92,70 +81,89 @@ function locationSearch(): string {
   return window.location.hash.slice(queryAt);
 }
 
+function readBrowserLocation(): AppLocation {
+  return {
+    pathname: window.location.pathname,
+    hash: window.location.hash,
+    search: locationSearch(),
+  };
+}
+
+const SELF_LINKED_ROUTES = new Set<EditorRoute>(["home", "board", "factory", "registry", "control-room"]);
+
 export function App() {
-  const search = locationSearch();
+  const [browserLoc, setBrowserLoc] = useState<AppLocation>(readBrowserLocation);
+
+  useEffect(() => {
+    const sync = () => setBrowserLoc(readBrowserLocation());
+    window.addEventListener("hashchange", sync);
+    window.addEventListener("popstate", sync);
+    return () => {
+      window.removeEventListener("hashchange", sync);
+      window.removeEventListener("popstate", sync);
+    };
+  }, []);
+
+  const search = browserLoc.search;
   if (new URLSearchParams(search).get("probe") === "error-boundary") {
     throw new Error("probe: error boundary");
   }
-  const location = readRoute({
-    pathname: window.location.pathname,
-    hash: window.location.hash,
-    search,
-  });
+  const location = readRoute(browserLoc);
   const route: EditorRoute = location.kind;
   const lineCount = lineCountFromLocation(search);
   const project = new URLSearchParams(search).get("project") || "jarvis";
   const universeFlag = import.meta.env.VITE_JARVIS_UNIVERSE;
   const prepHref = universePrepHref(search, universeFlag);
 
-  let page: ReactNode;
-  if (route === "universe" || route === "brain") {
-    page = <UniversePage search={search} envFlag={universeFlag} initialMode={route} />;
+  let content: ReactNode;
+  if (route === "home" || route === "board") {
+    content = <BoardPage search={search} />;
+  } else if (route === "benchmark") {
+    content = <BenchmarkHome prepHref={prepHref} />;
+  } else if (route === "universe" || route === "brain") {
+    content = <UniversePage search={search} envFlag={universeFlag} initialMode={route} />;
   } else if (route === "factory") {
-    page = <FactoryPage search={search} />;
+    content = <FactoryPage search={search} />;
   } else if (route === "registry") {
-    page = <RegistryPage />;
+    content = <RegistryPage />;
   } else if (route === "control-room") {
-    page = <ControlRoom search={search} />;
+    content = <ControlRoom search={search} />;
+  } else if (route === "control") {
+    content = <ControlRoomStub search={search} />;
   } else if (route === "studio") {
-    page = <HarnessStudio search={search} />;
+    content = <HarnessStudio search={search} />;
+  } else if (route === "roster") {
+    content = <RosterPage search={search} />;
+  } else if (route === "lessons") {
+    content = <LessonStudio search={search} />;
+  } else if (route === "crash-bundle") {
+    content = <CrashBundlePage search={search} />;
+  } else if (route === "audit") {
+    content = <AuditLogPage />;
+  } else if (route === "settings") {
+    content = <SettingsPage search={search} />;
   } else {
-    page = (
-      <AppShell active={route} project={project} link={route !== "board"}>
-        {route === "home" ? (
-          <Home prepHref={prepHref} />
-        ) : route === "lessons" ? (
-          <LessonStudio search={search} />
-        ) : route === "crash-bundle" ? (
-          <CrashBundlePage search={search} />
-        ) : route === "board" ? (
-          <BoardPage search={search} />
-        ) : route === "control" ? (
-          <ControlRoomStub search={search} />
-        ) : route === "audit" ? (
-          <AuditLogPage />
-        ) : route === "settings" ? (
-          <SettingsPage search={search} />
+    content = (
+      <Suspense fallback={<p className="status" data-loading="editor">Loading editor…</p>}>
+        {route === "codemirror" ? (
+          <CodeMirrorPane lineCount={lineCount} />
         ) : (
-          <Suspense fallback={<p className="status" data-loading="editor">Loading editor…</p>}>
-            {route === "codemirror" ? (
-              <CodeMirrorPane lineCount={lineCount} />
-            ) : (
-              <MonacoPane lineCount={lineCount} />
-            )}
-          </Suspense>
+          <MonacoPane lineCount={lineCount} />
         )}
-      </AppShell>
+      </Suspense>
     );
-  }
-
-  if (route === "roster") {
-    page = <RosterPage search={search} />;
   }
 
   return (
     <>
-      {page}
+      <AppShell
+        active={route === "home" ? "board" : route}
+        project={project}
+        link={!SELF_LINKED_ROUTES.has(route)}
+        universeEnabled={Boolean(prepHref)}
+      >
+        {content}
+      </AppShell>
       <CommandPalette project={project} search={search} />
     </>
   );

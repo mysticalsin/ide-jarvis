@@ -96,8 +96,8 @@ const daemon = spawn(path.join(repoRoot, "target/debug/jarvisd"), ["--port", Str
   stdio: "ignore",
 });
 const web = spawn(
-  "pnpm",
-  ["exec", "vite", "--host", "127.0.0.1", "--port", "4173", "--strictPort", "--bypass-lock"],
+  process.execPath,
+  ["./node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", "4173", "--strictPort", "--bypass-lock"],
   {
     cwd: webRoot,
     env: { ...process.env, JARVIS_API: `http://127.0.0.1:${apiPort}` },
@@ -139,11 +139,11 @@ try {
   await page.waitForSelector('[data-card-id="login-card"]');
   await page.waitForSelector('[data-card-id="unrelated-card"]');
 
-  await page.keyboard.press("Control+K");
+  await page.keyboard.press("Control+Shift+K");
   const focused = await page.evaluate(
     () => document.activeElement?.hasAttribute("data-global-search-input") === true,
   );
-  if (!focused) fail("Ctrl+K should focus the board and event search");
+  if (!focused) fail("Ctrl+Shift+K should focus the board and event search");
 
   const input = page.locator("[data-global-search-input]");
   await input.fill("Fix login form");

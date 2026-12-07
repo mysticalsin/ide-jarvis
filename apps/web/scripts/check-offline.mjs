@@ -144,7 +144,7 @@ const sampleBoard = {
 const daemon = { health: "down" };
 const posts = [];
 const port = await freePort();
-const web = spawn("pnpm", ["exec", "vite", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], {
+const web = spawn(process.execPath, ["./node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], {
   cwd: webRoot,
   stdio: ["ignore", "pipe", "pipe"],
 });
@@ -219,7 +219,7 @@ try {
     if (!(board instanceof HTMLElement)) return "";
     const copy = board.cloneNode(true);
     if (!(copy instanceof HTMLElement)) return "";
-    copy.querySelectorAll("[data-sticky-mock]").forEach((node) => node.remove());
+    copy.querySelectorAll("[data-sticky-mock], [data-presence]").forEach((node) => node.remove());
     return copy.textContent ?? "";
   });
   if (

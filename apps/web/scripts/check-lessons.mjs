@@ -44,7 +44,7 @@ const unit = spawnSync(process.execPath, ["--experimental-strip-types", "src/les
 if (unit.status !== 0) fail(`lesson acceptance checks exited ${unit.status}`);
 
 const port = await freePort();
-const web = spawn("pnpm", ["exec", "vite", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], {
+const web = spawn(process.execPath, ["./node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], {
   cwd: webRoot,
   stdio: ["ignore", "pipe", "pipe"],
 });

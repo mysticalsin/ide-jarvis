@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { MockBadge } from "../chrome/MockBadge";
 import type { KeyboardEvent } from "react";
-import { ThemeSwitch } from "../theme/ThemeSwitch";
 import { BrainFoldBanner, BrainFoldInspector, BrainFoldLists, BrainLobeList, useDaemonFold } from "./BrainLive.tsx";
 import { foldDurationMs, stage2BrainFold } from "./brain.ts";
 import { liveFoldTarget, type LiveFoldTarget } from "./daemonFold.ts";
@@ -36,9 +35,12 @@ export function UniversePage({ search, envFlag, initialMode }: UniversePageProps
   if (!universeBrainEnabled(search, envFlag)) {
     return (
       <main className="home" data-universe-flag="off">
-        <h1>Universe and Brain are off</h1>
-        <p>Stage 2 prep stays behind the universe flag.</p>
-        <ThemeSwitch />
+        <header className="topbar" data-topbar="">
+          <h1>Universe and Brain are off</h1>
+        </header>
+        <div className="home-body">
+          <p>Stage 2 prep stays behind the universe flag.</p>
+        </div>
       </main>
     );
   }
@@ -193,7 +195,6 @@ function SkyShell({ initialMode, live }: { initialMode: SkyMode; live: LiveFoldT
           <button type="button" data-replay="disabled" disabled aria-describedby="replay-note">
             Watch it grow
           </button>
-          <ThemeSwitch />
         </div>
         <p id="replay-note" className="muted">
           Replay from the event log is not in this prep.

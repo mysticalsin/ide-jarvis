@@ -113,12 +113,10 @@ function FleetStrip({
   board,
   agents,
   nowMs,
-  project,
 }: {
   board: BoardResponse;
   agents: RegisteredAgent[];
   nowMs: number;
-  project: string;
 }) {
   const needs = laneCount(board, "needs_you");
   const working = laneCount(board, "working");
@@ -136,7 +134,6 @@ function FleetStrip({
 
   return (
     <div className="fleet" data-fleet="">
-      <LessonHook project={project} />
       {active.map(([lane, count, label]) => {
         const wait = lane === "needs_you" && longest != null ? ` · ${formatMs(longest)}` : "";
         return (
@@ -405,6 +402,8 @@ export function BoardPage({ search }: BoardPageProps) {
   const [focusGen, setFocusGen] = useState(0);
   const [helpOpen, setHelpOpen] = useState(false);
   const [inspectorKey, setInspectorKey] = useState(0);
+  const [answerError, setAnswerError] = useState<{ id: string; message: string } | null>(null);
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
 
   const requestId = useRef(0);
   const dragRef = useRef<DragPayload | null>(null);
@@ -650,13 +649,13 @@ export function BoardPage({ search }: BoardPageProps) {
     [sendCommand],
   );
 
-  const startClaude = useCallback(
-    async (cardId: string) => {
+  const startAgent = useCallback(
+    async (cardId: string, agentId: "claude-code" | "codex") => {
       const response = await fetch(`/v1/cards/${encodeURIComponent(cardId)}/start`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          agent_id: "claude-code",
+          agent_id: agentId,
           project_id: project,
           org_id: "amaris",
           repo_id: "repo",
@@ -672,6 +671,38 @@ export function BoardPage({ search }: BoardPageProps) {
       setCommandError(null);
     },
     [base, project, repo],
+  );
+
+  const answerCard = useCallback(
+    async (cardId: string, action: "approve" | "deny" | "reply", text = "") => {
+      try {
+        const response = await fetch(`/v1/cards/${encodeURIComponent(cardId)}/answer`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            project_id: project,
+            action,
+            text,
+          }),
+        });
+        const payload = (await response.json().catch(() => ({}))) as { error?: string };
+        if (!response.ok) {
+          setAnswerError({ id: cardId, message: payload.error ?? response.statusText });
+          return;
+        }
+        setAnswerError(null);
+        if (action === "reply") {
+          setReplyDrafts((current) => ({ ...current, [cardId]: "" }));
+        }
+        await reload();
+      } catch (err) {
+        setAnswerError({
+          id: cardId,
+          message: err instanceof Error ? err.message : "answer request failed",
+        });
+      }
+    },
+    [project, reload],
   );
 
   const boardRef = useRef(board);
@@ -825,55 +856,60 @@ export function BoardPage({ search }: BoardPageProps) {
       <header className="topbar" data-topbar="">
         <h1>Board</h1>
         <PresenceMark />
-        <a href={`/factory?project=${encodeURIComponent(project)}`}>Factory</a>
-        <a href="/control-room">Control Room</a>
-        <LessonHook project={project} />
         <p className="status-pill" data-factory-status={factoryLabel}>
           {factoryLabel}
         </p>
-        <button type="button" onClick={() => setIdeaOpen(true)} title="New idea (N)">
-          New idea
-        </button>
-        <StickyNotesToggle />
-        <button
-          type="button"
-          data-review-queue-toggle=""
-          data-review-queue-count={queued.length}
-          aria-expanded={queueOpen}
-          onClick={() => setQueueOpen((open) => !open)}
-        >
-          Review queue {queued.length}
-        </button>
-        <button
-          type="button"
-          data-shortcut-toggle=""
-          aria-pressed={helpOpen}
-          title="Board shortcuts (?)"
-          onClick={() => setHelpOpen((open) => !open)}
-        >
-          Shortcuts
-        </button>
-        <button
-          type="button"
-          data-audit-toggle=""
-          aria-pressed={auditOpen}
-          onClick={() => setAuditOpen((open) => !open)}
-        >
-          Audit
-        </button>
-        <a data-export-board="" href={`/v1/projects/${encodeURIComponent(project)}/board/export`}>
-          Export JSON
-        </a>
+        <LessonHook project={project} />
         <GlobalSearch
           project={project}
-          onSelect={setSelected}
+          onSelect={writeCard}
           onMatches={(ids, active) => {
             setSearchActive(active);
             setMatchIds(ids);
           }}
         />
+        <div className="topbar-actions">
+          <button
+            type="button"
+            className="btn-accent"
+            onClick={() => setIdeaOpen(true)}
+            title="New idea (N)"
+          >
+            + New idea
+          </button>
+          <StickyNotesToggle />
+          <button
+            type="button"
+            data-review-queue-toggle=""
+            data-review-queue-count={queued.length}
+            aria-expanded={queueOpen}
+            onClick={() => setQueueOpen((open) => !open)}
+          >
+            Review queue {queued.length}
+          </button>
+          <button
+            type="button"
+            data-audit-toggle=""
+            aria-pressed={auditOpen}
+            onClick={() => setAuditOpen((open) => !open)}
+          >
+            Audit
+          </button>
+          <button
+            type="button"
+            data-shortcut-toggle=""
+            aria-pressed={helpOpen}
+            title="Board shortcuts (?)"
+            onClick={() => setHelpOpen((open) => !open)}
+          >
+            ?
+          </button>
+          <a data-export-board="" href={`/v1/projects/${encodeURIComponent(project)}/board/export`}>
+            Export JSON
+          </a>
+        </div>
         <p className="stream" data-stream={stream} data-stream-count={streamCount} data-agents={agents.length}>
-          {project} · event stream {stream}
+          {stream}
         </p>
       </header>
       <DaemonLinkBanner link={link} />
@@ -932,7 +968,7 @@ export function BoardPage({ search }: BoardPageProps) {
               onChange={(event) => setIdeaTitle(event.target.value)}
             />
           </label>
-          <button type="submit">Capture idea</button>
+          <button type="submit" className="btn-accent">Capture idea</button>
         </form>
       ) : null}
       {error && board && link.state.phase === "online" ? <p className="status banner">{error}</p> : null}
@@ -953,7 +989,7 @@ export function BoardPage({ search }: BoardPageProps) {
         <div className="board-canvas" data-board-canvas="" aria-busy={!board && !error}>
           {board ? (
             <>
-            <FleetStrip board={board} agents={agents} nowMs={nowMs} project={project} />
+            <FleetStrip board={board} agents={agents} nowMs={nowMs} />
             {queueOpen ? (
               <ReviewQueue board={board} agents={agents} nowMs={nowMs} onRequest={requestReview} />
             ) : null}
@@ -1199,17 +1235,85 @@ export function BoardPage({ search }: BoardPageProps) {
                           </form>
                         ) : null}
                         {column.lane === "ready" ? (
-                          <button
-                            type="button"
-                            data-start-claude={card.id}
-                            onClick={() => void startClaude(card.id)}
-                          >
-                            Start Claude Code
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              className="btn-accent"
+                              data-start-claude={card.id}
+                              onClick={() => void startAgent(card.id, "claude-code")}
+                            >
+                              Start Claude Code
+                            </button>
+                            <button
+                              type="button"
+                              data-start-codex={card.id}
+                              onClick={() => void startAgent(card.id, "codex")}
+                            >
+                              Start Codex
+                            </button>
+                          </>
+                        ) : null}
+                        {column.lane === "needs_you" ? (
+                          <div className="needs-answer" data-needs-answer={card.id}>
+                            <div className="needs-answer-buttons">
+                              <button
+                                type="button"
+                                className="btn-pass"
+                                data-answer-approve={card.id}
+                                onClick={() => void answerCard(card.id, "approve")}
+                              >
+                                Approve
+                              </button>
+                              <button
+                                type="button"
+                                className="btn-fail"
+                                data-answer-deny={card.id}
+                                onClick={() => void answerCard(card.id, "deny")}
+                              >
+                                Deny
+                              </button>
+                            </div>
+                            <form
+                              className="needs-reply-form"
+                              onSubmit={(event) => {
+                                event.preventDefault();
+                                const draft = (replyDrafts[card.id] ?? "").trim();
+                                if (!draft) return;
+                                void answerCard(card.id, "reply", draft);
+                              }}
+                            >
+                              <input
+                                type="text"
+                                data-answer-input={card.id}
+                                aria-label={`Reply to ${card.title}`}
+                                placeholder="Reply to agent…"
+                                value={replyDrafts[card.id] ?? ""}
+                                onChange={(event) =>
+                                  setReplyDrafts((current) => ({
+                                    ...current,
+                                    [card.id]: event.target.value,
+                                  }))
+                                }
+                              />
+                              <button type="submit" data-answer-reply={card.id}>
+                                Reply
+                              </button>
+                            </form>
+                            {answerError?.id === card.id ? (
+                              <span
+                                className="needs-answer-error"
+                                role="alert"
+                                data-answer-error={card.id}
+                              >
+                                {answerError.message}
+                              </span>
+                            ) : null}
+                          </div>
                         ) : null}
                         {column.lane === "ready_to_merge" && card.ci_passed === true ? (
                           <button
                             type="button"
+                            className="btn-pass"
                             data-approve-merge={card.id}
                             onClick={() => void approveMerge(card.id)}
                           >

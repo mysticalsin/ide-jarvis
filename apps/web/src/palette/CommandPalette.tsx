@@ -39,6 +39,18 @@ export function CommandPalette({ project, search }: { project: string; search: s
   }, [surface, pending]);
 
   useEffect(() => {
+    const onOpen = () => {
+      setSurface("palette");
+      setQuery("");
+      setSelected(0);
+      setPendingId(null);
+      setResult(null);
+    };
+    window.addEventListener("jarvis-open-palette", onOpen);
+    return () => window.removeEventListener("jarvis-open-palette", onOpen);
+  }, []);
+
+  useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.altKey || event.repeat || event.isComposing) return;
       const paletteShortcut = COMMANDS.find((command) => command.id === "palette.open")?.shortcut;
