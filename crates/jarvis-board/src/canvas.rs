@@ -172,7 +172,7 @@ pub fn template_edges() -> Vec<CanvasEdge> {
     ]
 }
 
-fn role(lane: Lane) -> &'static str {
+pub fn role_name(lane: Lane) -> &'static str {
     match lane {
         Lane::Ideas => "intake",
         Lane::Specced => "spec writer",
@@ -211,7 +211,7 @@ pub fn project(board: &Board, now_ms: i64) -> FactoryCanvas {
             StageNode {
                 id: lane,
                 label: lane.label(),
-                role: role(lane),
+                role: role_name(lane),
                 state: stage_state(&cards),
                 elapsed_ms,
                 cards,

@@ -37,6 +37,7 @@ mod settings;
 mod sidecar;
 mod start;
 mod workflow;
+mod workflow_http;
 mod worktree_lifecycle;
 
 use axum::body::Body;
@@ -74,12 +75,12 @@ pub fn listen_addr(port: Option<u16>) -> SocketAddr {
 
 /// Routes served by the daemon with the default quota.
 ///
-/// Health, readiness, the command catalog, events, the enterprise audit read,
-/// the board, card start, terminals, lessons, mobile pairing, the plugin
-/// registry, the hired-agent registry, the model gateway, the secrets-vault
-/// flag, project settings, and worktree lifecycle. The binary passes
-/// [`router_with_rate_limit`] so `JARVIS_RATE_LIMIT` and
-/// `JARVIS_RATE_LIMIT_WINDOW_SECS` apply.
+/// Health, readiness, the command catalog, events, search, the enterprise audit
+/// read, the board, card start, terminals, lessons, mobile pairing, the plugin
+/// registry, the hired-agent registry, the model gateway, the harness studio,
+/// workflow graph edits, the secrets-vault flag, project settings, and worktree
+/// lifecycle. The binary passes [`router_with_rate_limit`] so
+/// `JARVIS_RATE_LIMIT` and `JARVIS_RATE_LIMIT_WINDOW_SECS` apply.
 pub fn router() -> Router {
     router_with_rate_limit(RateLimitPolicy::default())
 }
@@ -111,6 +112,7 @@ pub fn router_with_rate_limit(policy: RateLimitPolicy) -> Router {
         .merge(registry::router())
         .merge(control::router())
         .merge(workflow::router())
+        .merge(workflow_http::router())
         .merge(agent_registry::router())
         .merge(gateway::router())
         .merge(harness::router())

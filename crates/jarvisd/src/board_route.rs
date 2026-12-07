@@ -612,18 +612,21 @@ fn export_filename(project_id: &str) -> String {
     }
 }
 
-/// The factory canvas is the same board the event log already projected.
-/// This route does not append events.
-async fn get_factory(
-    State(app): State<Arc<App>>,
-    Path(project_id): Path<String>,
-) -> Json<FactoryResponse> {
+/// The 12-stage projection for `project_id`. Does not append events.
+pub(crate) fn factory_canvas(project_id: &str) -> jarvis_board::canvas::FactoryCanvas {
+    let app = app_state();
     let guard = app.lock();
     let empty = Board::default();
-    let board = guard.boards.get(&project_id).unwrap_or(&empty);
+    let board = guard.boards.get(project_id).unwrap_or(&empty);
+    jarvis_board::canvas::project(board, now_ms())
+}
+
+/// The factory canvas is the same board the event log already projected.
+/// This route does not append events.
+async fn get_factory(Path(project_id): Path<String>) -> Json<FactoryResponse> {
     Json(FactoryResponse {
-        project_id,
-        canvas: jarvis_board::canvas::project(board, now_ms()),
+        project_id: project_id.clone(),
+        canvas: factory_canvas(&project_id),
     })
 }
 
