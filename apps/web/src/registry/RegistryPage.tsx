@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { DaemonLinkBanner } from "../link/OfflineBanner";
+import { useDaemonLink } from "../link/useDaemonLink";
 import { ThemeSwitch } from "../theme/ThemeSwitch";
 
 type Capability = { capability: string };
@@ -89,6 +91,7 @@ async function readError(response: Response): Promise<string> {
 }
 
 export function RegistryPage() {
+  const link = useDaemonLink();
   const [catalog, setCatalog] = useState<Manifest[]>([]);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [logs, setLogs] = useState<Record<string, McpLog[]>>({});
@@ -180,7 +183,9 @@ export function RegistryPage() {
   const installed = new Set(entries.map((entry) => entry.manifest.id));
 
   return (
-    <main className="registry-page" data-page="runtime-registry" data-status={status}>
+    <>
+    <DaemonLinkBanner link={link} />
+    <main className="registry-page" data-page="runtime-registry" data-status={status} data-link-phase={link.state.phase}>
       <header className="registry-bar">
         <div>
           <h1>Runtime registry</h1>
@@ -537,5 +542,6 @@ export function RegistryPage() {
         ))}
       </section>
     </main>
+    </>
   );
 }

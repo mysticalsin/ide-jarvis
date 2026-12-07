@@ -151,7 +151,7 @@ export function App() {
     page = <HarnessStudio search={search} />;
   } else {
     page = (
-      <AppShell active={route} project={project}>
+      <AppShell active={route} project={project} link={route !== "board"}>
         {route === "home" ? (
           <Home prepHref={prepHref} />
         ) : route === "lessons" ? (

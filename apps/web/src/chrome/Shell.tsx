@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
-import { MockBadge } from "./MockBadge";
+import { ConnectedOfflineBanner } from "../link/OfflineBanner";
 import { ThemeSwitch } from "../theme/ThemeSwitch";
+import { MockBadge } from "./MockBadge";
 
 const WORK = [
   { id: "board", href: "/board", label: "Board" },
@@ -60,10 +61,12 @@ function ModeList({
 export function AppShell({
   active,
   project,
+  link = true,
   children,
 }: {
   active: string;
   project: string;
+  link?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -83,7 +86,10 @@ export function AppShell({
         <p className="rail-label">Editors</p>
         <ModeList modes={EDITORS} active={active} project={project} />
       </nav>
-      <div className="workspace">{children}</div>
+      <div className="workspace">
+        {link ? <ConnectedOfflineBanner /> : null}
+        {children}
+      </div>
     </div>
   );
 }

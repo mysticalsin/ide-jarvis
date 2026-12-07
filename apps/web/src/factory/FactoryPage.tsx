@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { familyLabel, formatMs, notRecordedIntel } from "../board/format";
 import { SignalRow } from "../board/MergeIntel";
 import { MockBadge } from "../chrome/MockBadge";
+import { DaemonLinkBanner } from "../link/OfflineBanner";
+import { useDaemonLink } from "../link/useDaemonLink";
 import { ThemeSwitch } from "../theme/ThemeSwitch";
 import type { FactoryResponse, StageNode } from "./types";
 import { WorkflowPanel } from "./WorkflowPanel";
@@ -33,6 +35,9 @@ function query(search: string): { project: string; stream: string | null } {
 
 function CanvasPage({ search }: FactoryPageProps) {
   const { project, stream: streamBase } = query(search);
+  const link = useDaemonLink();
+  const linkRef = useRef(link);
+  linkRef.current = link;
   const [canvas, setCanvas] = useState<FactoryResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [stream, setStream] = useState<"connecting" | "open" | "closed">("connecting");
@@ -75,24 +80,35 @@ function CanvasPage({ search }: FactoryPageProps) {
       ? `${streamBase.replace(/\/$/, "")}/v1/events/stream`
       : `${protocol}//${window.location.host}/v1/events/stream`;
     const socket = new WebSocket(socketUrl);
+    let intentional = false;
     socket.onopen = () => {
+      linkRef.current.noteStreamOpen();
       setStream("open");
       void reload();
     };
-    socket.onclose = () => setStream("closed");
+    socket.onclose = () => {
+      if (intentional) return;
+      setStream("closed");
+      linkRef.current.noteStreamClosed();
+    };
     socket.onmessage = () => {
       setStreamCount((count) => count + 1);
       void reload();
     };
-    return () => socket.close();
-  }, [reload, streamBase]);
+    return () => {
+      intentional = true;
+      socket.close();
+    };
+  }, [reload, streamBase, link.epoch]);
 
   const byId = new Map(canvas?.stages.map((stage) => [stage.id, stage]) ?? []);
   const selectedStage = canvas?.stages.find((stage) => stage.id === selected) ?? null;
   const sideStages = (canvas?.stages ?? []).filter((stage) => !MAIN_ROW.includes(stage.id));
 
   return (
-    <main className="factory-shell">
+    <div className="daemon-link-host">
+      <DaemonLinkBanner link={link} />
+    <main className="factory-shell" data-link-phase={link.state.phase}>
       <aside className="factory-rail">
         <a className="factory-brand" href="/">
           Jarvis
@@ -225,6 +241,7 @@ function CanvasPage({ search }: FactoryPageProps) {
         </p>
       </aside>
     </main>
+    </div>
   );
 }
 
