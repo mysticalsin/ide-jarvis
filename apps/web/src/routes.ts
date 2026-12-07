@@ -4,6 +4,7 @@ export type AppRouteKind =
   | "home"
   | "benchmark"
   | "board"
+  | "threads"
   | "code"
   | "fleet"
   | "factory"
@@ -68,6 +69,7 @@ export function cardShareHref(input: { search: string; cardId: string | null; ha
 }
 
 function kindFromPath(path: string): AppRouteKind {
+  if (path.endsWith("/threads")) return "threads";
   if (path.endsWith("/code")) return "code";
   if (path.endsWith("/fleet")) return "fleet";
   if (path.endsWith("/benchmark")) return "benchmark";

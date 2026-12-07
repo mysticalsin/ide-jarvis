@@ -84,6 +84,16 @@ export interface ProposedEdit {
   content: string;
 }
 
+export type PermissionMode = "plan" | "ask" | "auto_edit" | "full_auto";
+export type ThreadStatus = "active" | "settled";
+export type WorkspaceMode = "local" | "worktree";
+
+export interface FileCheckpoint {
+  path: string;
+  existed: boolean;
+  previous_content: string | null;
+}
+
 export interface ThreadTurn {
   id: string;
   role: "user" | "assistant" | string;
@@ -97,6 +107,11 @@ export interface ThreadTurn {
   harness_mode: string | null;
   provider_name: string | null;
   model: string | null;
+  handoff_from_model?: string | null;
+  permission_mode?: PermissionMode | string | null;
+  auto_applied?: boolean;
+  turn_diff?: string | null;
+  checkpoint_files?: FileCheckpoint[];
   latency_ms: number | null;
   scrubbed_secrets: number;
   edits: ProposedEdit[];
@@ -108,6 +123,11 @@ export interface CodeThread {
   title: string;
   card_id: string | null;
   workspace_root: string | null;
+  workspace_mode?: WorkspaceMode | string;
+  branch?: string | null;
+  permission_mode?: PermissionMode | string;
+  pinned?: boolean;
+  status?: ThreadStatus | string;
   created_at_ms: number;
   updated_at_ms: number;
   messages: ThreadTurn[];
@@ -118,6 +138,20 @@ export interface LlmModelChoice {
   provider_name: string;
   model: string;
   is_default: boolean;
+}
+
+export function countDiffStats(diff: string | null | undefined): {
+  additions: number;
+  deletions: number;
+} {
+  if (!diff) return { additions: 0, deletions: 0 };
+  let additions = 0;
+  let deletions = 0;
+  for (const line of diff.split("\n")) {
+    if (line.startsWith("+") && !line.startsWith("+++")) additions += 1;
+    else if (line.startsWith("-") && !line.startsWith("---")) deletions += 1;
+  }
+  return { additions, deletions };
 }
 
 export function fileAccentColor(name: string): string {

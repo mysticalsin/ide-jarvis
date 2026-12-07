@@ -27,6 +27,7 @@ interface NavItem {
 }
 
 type IconName =
+  | "threads"
   | "board"
   | "code"
   | "factory"
@@ -44,6 +45,7 @@ type IconName =
   | "benchmark";
 
 const WORKSPACE: readonly NavItem[] = [
+  { id: "threads", href: "/threads", label: "Threads", icon: "threads" },
   { id: "code", href: "/code", label: "Code", shortcut: "Mod+1", icon: "code" },
   { id: "board", href: "/board", label: "Board", shortcut: "Mod+2", icon: "board" },
   { id: "factory", href: "/factory", label: "Factory", shortcut: "Mod+3", icon: "factory" },
@@ -78,6 +80,7 @@ const PLATFORM: readonly NavItem[] = [
 ];
 
 const PROJECT_ROUTES = new Set([
+  "threads",
   "code",
   "board",
   "fleet",
@@ -153,7 +156,12 @@ function NavIcon({ name }: { name: IconName }) {
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      {name === "board" ? (
+      {name === "threads" ? (
+        <>
+          <path d="M2.5 4.2A1.7 1.7 0 0 1 4.2 2.5h7.6a1.7 1.7 0 0 1 1.7 1.7v5.6a1.7 1.7 0 0 1-1.7 1.7H6.5L3.2 14v-2.5h-.7a1.7 1.7 0 0 1-1.7-1.7V4.2Z" />
+          <path d="M5.2 6h5.6M5.2 8.4h3.6" />
+        </>
+      ) : name === "board" ? (
         <>
           <rect x="2" y="2.5" width="3.2" height="11" rx="0.8" />
           <rect x="6.4" y="2.5" width="3.2" height="7.5" rx="0.8" />

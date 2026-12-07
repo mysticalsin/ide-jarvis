@@ -814,6 +814,13 @@ export function CodeWorkspace({ search }: { search: string }) {
               {saveBanner}
             </span>
           ) : null}
+          <a
+            className="code-toggle-pill thr-ide-link"
+            href={`/threads?project=${encodeURIComponent(project)}`}
+            title="Switch to calm thread-first view"
+          >
+            Threads
+          </a>
           <button
             type="button"
             className={`code-toggle-pill ${explorerOpen ? "is-on" : ""}`}

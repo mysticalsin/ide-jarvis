@@ -294,3 +294,189 @@ fn workspace_code_files_git_terminal_inline_edit_and_composer_threads() {
 
     let _ = fs::remove_dir_all(&base);
 }
+
+#[test]
+fn thread_worktree_checkpoints_handoff_revert_and_commit() {
+    let base: PathBuf =
+        std::env::temp_dir().join(format!("jarvisd-threads-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&base);
+    let data = base.join("data");
+    let repo = base.join("repo");
+    fs::create_dir_all(&data).unwrap();
+    fs::create_dir_all(&repo).unwrap();
+    init_sample_repo(&repo);
+
+    let mock_llm = MockLlm::start();
+    let daemon = Daemon::spawn(&data, &repo);
+
+    // Connect mock provider with multiple models
+    let prov = json!({
+        "id": "mock-multi",
+        "name": "Mock Multi",
+        "protocol": "openai_compatible",
+        "base_url": format!("http://127.0.0.1:{}/v1", mock_llm.port),
+        "default_model": "gpt-5.4",
+        "models": ["gpt-5.4", "claude-sonnet-4-6"],
+        "auth_mode": "none",
+        "is_default": true
+    });
+    let (status, body) = daemon.http("POST", "/v1/llm/providers", Some(&prov.to_string()));
+    assert_eq!(status, 200, "{body}");
+
+    // 1. Create thread with real isolated Git worktree
+    let create_req = json!({
+        "project": "demo",
+        "title": "Isolate math fix",
+        "workspace_mode": "worktree",
+        "permission_mode": "auto_edit"
+    });
+    let (status, body) = daemon.http("POST", "/v1/code/threads", Some(&create_req.to_string()));
+    assert_eq!(status, 201, "{body}");
+    let thr: Value = serde_json::from_str(&body).unwrap();
+    let tid = thr["id"].as_str().unwrap().to_owned();
+    let wt_root = PathBuf::from(thr["workspace_root"].as_str().unwrap());
+    assert_eq!(thr["workspace_mode"], "worktree");
+    assert!(thr["branch"].as_str().unwrap().starts_with("jarvis/"));
+    assert!(wt_root.is_dir(), "worktree directory should exist");
+    assert_ne!(
+        fs::canonicalize(&wt_root).unwrap(),
+        fs::canonicalize(&repo).unwrap()
+    );
+
+    // 2. Pin, rename, and settle/reopen thread meta
+    let meta_req = json!({
+        "project": "demo",
+        "title": "Math hardening worktree",
+        "pinned": true,
+        "status": "settled"
+    });
+    let (status, body) = daemon.http(
+        "POST",
+        &format!("/v1/code/threads/{tid}/meta"),
+        Some(&meta_req.to_string()),
+    );
+    assert_eq!(status, 200, "{body}");
+    let updated_meta: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(updated_meta["title"], "Math hardening worktree");
+    assert_eq!(updated_meta["pinned"], true);
+    assert_eq!(updated_meta["status"], "settled");
+
+    // Reopen back to active
+    let reopen = json!({ "project": "demo", "status": "active" });
+    let (status, _) = daemon.http(
+        "POST",
+        &format!("/v1/code/threads/{tid}/meta"),
+        Some(&reopen.to_string()),
+    );
+    assert_eq!(status, 200);
+
+    // 3. Send turn 1 in auto_edit mode -> writes directly to worktree, captures checkpoint & turn_diff
+    let send1 = json!({
+        "project": "demo",
+        "prompt": "Fix overflow in src/math.rs",
+        "attached_files": ["src/math.rs"],
+        "model": "gpt-5.4",
+        "permission_mode": "auto_edit"
+    });
+    let (status, body) = daemon.http(
+        "POST",
+        &format!("/v1/code/threads/{tid}/send"),
+        Some(&send1.to_string()),
+    );
+    assert_eq!(status, 200, "{body}");
+    let sent1: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(sent1["reply"]["auto_applied"], true);
+    assert!(sent1["reply"]["turn_diff"]
+        .as_str()
+        .unwrap()
+        .contains("+    a.saturating_add(b)"));
+    assert_eq!(
+        sent1["reply"]["checkpoint_files"].as_array().unwrap().len(),
+        1
+    );
+    // Worktree file was updated, main checkout stayed completely clean
+    let wt_math = fs::read_to_string(wt_root.join("src/math.rs")).unwrap();
+    assert!(wt_math.contains("saturating_add"));
+    let main_math = fs::read_to_string(repo.join("src/math.rs")).unwrap();
+    assert!(main_math.contains("a + b"));
+
+    let turn1_user_id = sent1["thread"]["messages"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // 4. Mid-thread model handoff: switch to claude-sonnet-4-6 on turn 2
+    let send2 = json!({
+        "project": "demo",
+        "prompt": "Double check edge cases in plan mode",
+        "model": "claude-sonnet-4-6",
+        "permission_mode": "plan"
+    });
+    let (status, body) = daemon.http(
+        "POST",
+        &format!("/v1/code/threads/{tid}/send"),
+        Some(&send2.to_string()),
+    );
+    assert_eq!(status, 200, "{body}");
+    let sent2: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(sent2["reply"]["model"], "claude-sonnet-4-6");
+    assert_eq!(sent2["reply"]["handoff_from_model"], "gpt-5.4");
+    assert_eq!(sent2["reply"]["auto_applied"], false);
+    assert_eq!(sent2["thread"]["messages"].as_array().unwrap().len(), 4);
+
+    // 5. Time-travel revert back before turn 1 WITH restore_files: true
+    let rev_req = json!({
+        "project": "demo",
+        "turn_id": turn1_user_id,
+        "restore_files": true
+    });
+    let (status, body) = daemon.http(
+        "POST",
+        &format!("/v1/code/threads/{tid}/revert"),
+        Some(&rev_req.to_string()),
+    );
+    assert_eq!(status, 200, "{body}");
+    let rev: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(rev["reverted"], true);
+    assert_eq!(rev["removed_turns"], 4);
+    assert_eq!(rev["thread"]["messages"].as_array().unwrap().len(), 0);
+    assert_eq!(rev["restored_files"], json!(["src/math.rs"]));
+    let restored_math = fs::read_to_string(wt_root.join("src/math.rs")).unwrap();
+    assert!(
+        restored_math.contains("a + b") && !restored_math.contains("saturating_add"),
+        "expected original file bytes restored, got: {restored_math}"
+    );
+
+    // 6. Real 1-click git commit inside worktree & honest error on push with no remote
+    let write_req = json!({
+        "project": "demo",
+        "root": wt_root.display().to_string(),
+        "path": "src/math.rs",
+        "content": "pub fn add(a: i32, b: i32) -> i32 {\n    a.checked_add(b).unwrap_or(i32::MAX)\n}\n"
+    });
+    let (status, body) = daemon.http("POST", "/v1/code/file", Some(&write_req.to_string()));
+    assert_eq!(status, 200, "{body}");
+
+    let commit_req = json!({
+        "project": "demo",
+        "root": wt_root.display().to_string(),
+        "message": "feat: saturate math addition in worktree"
+    });
+    let (status, body) = daemon.http("POST", "/v1/code/git/commit", Some(&commit_req.to_string()));
+    assert_eq!(status, 200, "{body}");
+    let committed: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(committed["committed"], true);
+    assert!(!committed["sha"].as_str().unwrap().is_empty());
+
+    let push_req = json!({
+        "project": "demo",
+        "root": wt_root.display().to_string()
+    });
+    let (status, body) = daemon.http("POST", "/v1/code/git/push", Some(&push_req.to_string()));
+    assert_eq!(
+        status, 400,
+        "expected honest error when no remote exists: {body}"
+    );
+
+    let _ = fs::remove_dir_all(&base);
+}

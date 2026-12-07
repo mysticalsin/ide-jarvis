@@ -49,10 +49,15 @@ pub fn router() -> Router {
         .route("/v1/code/file", get(read_file).post(write_file))
         .route("/v1/code/git", get(git_status_and_diff))
         .route("/v1/code/git/revert", post(git_revert_file))
+        .route("/v1/code/git/commit", post(git_commit))
+        .route("/v1/code/git/push", post(git_push))
+        .route("/v1/code/git/pr", post(git_pr))
         .route("/v1/code/terminal", post(spawn_workspace_terminal))
         .route("/v1/code/inline-edit", post(inline_edit))
         .route("/v1/code/threads", get(list_threads).post(create_thread))
         .route("/v1/code/threads/{id}", delete(delete_thread))
+        .route("/v1/code/threads/{id}/meta", post(update_thread_meta))
+        .route("/v1/code/threads/{id}/revert", post(revert_thread))
         .route("/v1/code/threads/{id}/send", post(send_thread_message))
 }
 
@@ -109,6 +114,48 @@ struct GitRevertBody {
 }
 
 #[derive(Deserialize)]
+struct GitCommitBody {
+    #[serde(default = "default_project")]
+    project: String,
+    #[serde(default)]
+    root: Option<String>,
+    message: String,
+    #[serde(default = "default_true")]
+    stage_all: bool,
+    #[serde(default)]
+    files: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct GitPushBody {
+    #[serde(default = "default_project")]
+    project: String,
+    #[serde(default)]
+    root: Option<String>,
+    #[serde(default)]
+    remote: Option<String>,
+    #[serde(default)]
+    branch: Option<String>,
+    #[serde(default = "default_true")]
+    set_upstream: bool,
+}
+
+#[derive(Deserialize)]
+struct GitPrBody {
+    #[serde(default = "default_project")]
+    project: String,
+    #[serde(default)]
+    root: Option<String>,
+    title: String,
+    #[serde(default)]
+    body: Option<String>,
+    #[serde(default)]
+    base: Option<String>,
+    #[serde(default)]
+    draft: bool,
+}
+
+#[derive(Deserialize)]
 struct TerminalBody {
     #[serde(default = "default_project")]
     project: String,
@@ -150,6 +197,37 @@ struct CreateThreadBody {
     card_id: Option<String>,
     #[serde(default)]
     workspace_root: Option<String>,
+    #[serde(default)]
+    workspace_mode: Option<String>,
+    #[serde(default)]
+    branch_name: Option<String>,
+    #[serde(default)]
+    permission_mode: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct UpdateThreadMetaBody {
+    #[serde(default = "default_project")]
+    project: String,
+    #[serde(default)]
+    title: Option<String>,
+    #[serde(default)]
+    pinned: Option<bool>,
+    #[serde(default)]
+    status: Option<String>,
+    #[serde(default)]
+    permission_mode: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RevertThreadBody {
+    #[serde(default = "default_project")]
+    project: String,
+    #[serde(default)]
+    root: Option<String>,
+    turn_id: String,
+    #[serde(default)]
+    restore_files: bool,
 }
 
 #[derive(Deserialize)]
@@ -169,6 +247,8 @@ struct SendMessageBody {
     model: Option<String>,
     #[serde(default)]
     harness_id: Option<String>,
+    #[serde(default)]
+    permission_mode: Option<String>,
     #[serde(default = "default_true")]
     scrub_secrets: bool,
 }
@@ -179,6 +259,18 @@ fn default_project() -> String {
 
 fn default_true() -> bool {
     true
+}
+
+fn default_thread_status() -> String {
+    "active".to_owned()
+}
+
+fn default_workspace_mode() -> String {
+    "local".to_owned()
+}
+
+fn default_permission_mode() -> String {
+    "ask".to_owned()
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -230,6 +322,14 @@ struct ProposedEdit {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+struct FileCheckpoint {
+    path: String,
+    existed: bool,
+    #[serde(default)]
+    previous_content: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct ThreadTurn {
     id: String,
     role: String,
@@ -252,6 +352,16 @@ struct ThreadTurn {
     #[serde(default)]
     model: Option<String>,
     #[serde(default)]
+    handoff_from_model: Option<String>,
+    #[serde(default)]
+    permission_mode: Option<String>,
+    #[serde(default)]
+    auto_applied: bool,
+    #[serde(default)]
+    turn_diff: Option<String>,
+    #[serde(default)]
+    checkpoint_files: Vec<FileCheckpoint>,
+    #[serde(default)]
     latency_ms: Option<u64>,
     #[serde(default)]
     scrubbed_secrets: usize,
@@ -268,6 +378,16 @@ struct CodeThread {
     card_id: Option<String>,
     #[serde(default)]
     workspace_root: Option<String>,
+    #[serde(default = "default_workspace_mode")]
+    workspace_mode: String,
+    #[serde(default)]
+    branch: Option<String>,
+    #[serde(default = "default_permission_mode")]
+    permission_mode: String,
+    #[serde(default)]
+    pinned: bool,
+    #[serde(default = "default_thread_status")]
+    status: String,
     created_at_ms: i64,
     updated_at_ms: i64,
     #[serde(default)]
@@ -284,6 +404,23 @@ enum ThreadEvent {
         thread_id: String,
         title: Option<String>,
         turn: Box<ThreadTurn>,
+    },
+    MetaUpdated {
+        thread_id: String,
+        #[serde(default)]
+        title: Option<String>,
+        #[serde(default)]
+        pinned: Option<bool>,
+        #[serde(default)]
+        status: Option<String>,
+        #[serde(default)]
+        permission_mode: Option<String>,
+        updated_at_ms: i64,
+    },
+    Reverted {
+        thread_id: String,
+        keep_count: usize,
+        updated_at_ms: i64,
     },
     Deleted {
         thread_id: String,
@@ -508,6 +645,225 @@ async fn git_revert_file(Json(body): Json<GitRevertBody>) -> Response {
     }
 }
 
+async fn git_commit(Json(body): Json<GitCommitBody>) -> Response {
+    let project = safe_project(&body.project);
+    let message = body.message.trim().to_owned();
+    if message.is_empty() {
+        return err_resp(StatusCode::BAD_REQUEST, "commit message is required".into());
+    }
+    let root = match resolve_allowed_root(&project, body.root.as_deref()) {
+        Ok(path) => path,
+        Err((status, msg)) => return err_resp(status, msg),
+    };
+
+    if !body.files.is_empty() {
+        let mut clean_files = Vec::new();
+        for f in &body.files {
+            match safe_resolve_file(&root, f, true) {
+                Ok((_, rel)) => clean_files.push(rel),
+                Err((status, msg)) => return err_resp(status, msg),
+            }
+        }
+        let mut cmd = Command::new("git");
+        cmd.arg("-C").arg(&root).args(["add", "--"]);
+        for rel in &clean_files {
+            cmd.arg(rel);
+        }
+        match cmd.output() {
+            Ok(res) if res.status.success() => {}
+            Ok(res) => {
+                return err_resp(
+                    StatusCode::BAD_REQUEST,
+                    String::from_utf8_lossy(&res.stderr).trim().to_owned(),
+                );
+            }
+            Err(err) => return err_resp(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
+        }
+    } else if body.stage_all {
+        match Command::new("git")
+            .arg("-C")
+            .arg(&root)
+            .args(["add", "-A"])
+            .output()
+        {
+            Ok(res) if res.status.success() => {}
+            Ok(res) => {
+                return err_resp(
+                    StatusCode::BAD_REQUEST,
+                    String::from_utf8_lossy(&res.stderr).trim().to_owned(),
+                );
+            }
+            Err(err) => return err_resp(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
+        }
+    }
+
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(&root)
+        .args(["commit", "-m", &message])
+        .output();
+    match out {
+        Ok(res) if res.status.success() => {
+            let sha = Command::new("git")
+                .arg("-C")
+                .arg(&root)
+                .args(["rev-parse", "--short", "HEAD"])
+                .output()
+                .ok()
+                .filter(|o| o.status.success())
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+                .unwrap_or_default();
+            let branch = git_current_branch(&root);
+            let stdout = String::from_utf8_lossy(&res.stdout).trim().to_owned();
+            (
+                StatusCode::OK,
+                Json(json!({
+                    "committed": true,
+                    "sha": sha,
+                    "branch": branch,
+                    "message": message,
+                    "output": stdout,
+                })),
+            )
+                .into_response()
+        }
+        Ok(res) => {
+            let stderr = String::from_utf8_lossy(&res.stderr).trim().to_owned();
+            let stdout = String::from_utf8_lossy(&res.stdout).trim().to_owned();
+            let detail = if stderr.is_empty() { stdout } else { stderr };
+            err_resp(StatusCode::BAD_REQUEST, detail)
+        }
+        Err(err) => err_resp(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
+    }
+}
+
+async fn git_push(Json(body): Json<GitPushBody>) -> Response {
+    let project = safe_project(&body.project);
+    let root = match resolve_allowed_root(&project, body.root.as_deref()) {
+        Ok(path) => path,
+        Err((status, msg)) => return err_resp(status, msg),
+    };
+    let remote = body
+        .remote
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("origin")
+        .to_owned();
+    let branch = body
+        .branch
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToOwned::to_owned)
+        .unwrap_or_else(|| git_current_branch(&root));
+
+    let mut cmd = Command::new("git");
+    cmd.arg("-C")
+        .arg(&root)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .arg("push");
+    if body.set_upstream {
+        cmd.arg("-u");
+    }
+    cmd.arg(&remote).arg(&branch);
+
+    match cmd.output() {
+        Ok(res) if res.status.success() => {
+            let stdout = String::from_utf8_lossy(&res.stdout).trim().to_owned();
+            let stderr = String::from_utf8_lossy(&res.stderr).trim().to_owned();
+            let output = if stdout.is_empty() { stderr } else { stdout };
+            (
+                StatusCode::OK,
+                Json(json!({
+                    "pushed": true,
+                    "remote": remote,
+                    "branch": branch,
+                    "output": output,
+                })),
+            )
+                .into_response()
+        }
+        Ok(res) => {
+            let stderr = String::from_utf8_lossy(&res.stderr).trim().to_owned();
+            let stdout = String::from_utf8_lossy(&res.stdout).trim().to_owned();
+            err_resp(
+                StatusCode::BAD_REQUEST,
+                if stderr.is_empty() { stdout } else { stderr },
+            )
+        }
+        Err(err) => err_resp(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
+    }
+}
+
+async fn git_pr(Json(body): Json<GitPrBody>) -> Response {
+    let project = safe_project(&body.project);
+    let title = body.title.trim().to_owned();
+    if title.is_empty() {
+        return err_resp(StatusCode::BAD_REQUEST, "PR title is required".into());
+    }
+    let root = match resolve_allowed_root(&project, body.root.as_deref()) {
+        Ok(path) => path,
+        Err((status, msg)) => return err_resp(status, msg),
+    };
+
+    let pr_body = body
+        .body
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("Opened from IDE Jarvis Threads.")
+        .to_owned();
+
+    let mut cmd = Command::new("gh");
+    cmd.current_dir(&root)
+        .args(["pr", "create", "--title", &title, "--body", &pr_body]);
+    if let Some(base) = body
+        .base
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        cmd.args(["--base", base]);
+    }
+    if body.draft {
+        cmd.arg("--draft");
+    }
+
+    match cmd.output() {
+        Ok(res) if res.status.success() => {
+            let stdout = String::from_utf8_lossy(&res.stdout).trim().to_owned();
+            let url = stdout
+                .lines()
+                .rev()
+                .find(|l| l.starts_with("http://") || l.starts_with("https://"))
+                .unwrap_or(&stdout)
+                .to_owned();
+            (
+                StatusCode::OK,
+                Json(json!({
+                    "created": true,
+                    "url": url,
+                    "output": stdout,
+                })),
+            )
+                .into_response()
+        }
+        Ok(res) => {
+            let stderr = String::from_utf8_lossy(&res.stderr).trim().to_owned();
+            let stdout = String::from_utf8_lossy(&res.stdout).trim().to_owned();
+            err_resp(
+                StatusCode::BAD_REQUEST,
+                if stderr.is_empty() { stdout } else { stderr },
+            )
+        }
+        Err(err) => err_resp(
+            StatusCode::BAD_REQUEST,
+            format!("GitHub CLI `gh` unavailable: {err}"),
+        ),
+    }
+}
+
 async fn spawn_workspace_terminal(Json(body): Json<TerminalBody>) -> Response {
     let project = safe_project(&body.project);
     let root = match resolve_allowed_root(&project, body.root.as_deref()) {
@@ -722,20 +1078,88 @@ async fn create_thread(Json(body): Json<CreateThreadBody>) -> Response {
         Err(msg) => return err_resp(StatusCode::INTERNAL_SERVER_ERROR, msg),
     };
     let now = now_ms();
-    let id = format!("thr-{now}");
+    let seq = next_seq();
+    let id = format!("thr-{now}-{seq}");
     let title = body
         .title
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .unwrap_or("New composer thread")
+        .unwrap_or("New thread")
         .to_owned();
+    let workspace_mode = match body.workspace_mode.as_deref().map(str::trim) {
+        Some("worktree") => "worktree".to_owned(),
+        _ => "local".to_owned(),
+    };
+    let permission_mode = normalize_permission_mode(body.permission_mode.as_deref());
+
+    let (workspace_root, branch) = if workspace_mode == "worktree" {
+        let main_root = primary_workspace_root();
+        let raw_slug = body
+            .branch_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&title);
+        let slug = format!("{}-{seq}", slugify_branch(raw_slug));
+        let branch_name = format!("jarvis/{slug}");
+        let wt_parent = main_root
+            .parent()
+            .unwrap_or(&main_root)
+            .join(".jarvis-worktrees");
+        if let Err(err) = fs::create_dir_all(&wt_parent) {
+            return err_resp(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("failed to prepare worktree directory: {err}"),
+            );
+        }
+        let wt_dir = wt_parent.join(&slug);
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(&main_root)
+            .args(["worktree", "add", "-b", &branch_name])
+            .arg(&wt_dir)
+            .arg("HEAD")
+            .output();
+        match out {
+            Ok(res) if res.status.success() => {
+                let canonical = fs::canonicalize(&wt_dir).unwrap_or(wt_dir);
+                (Some(canonical.display().to_string()), Some(branch_name))
+            }
+            Ok(res) => {
+                let stderr = String::from_utf8_lossy(&res.stderr).trim().to_owned();
+                return err_resp(
+                    StatusCode::BAD_REQUEST,
+                    format!("git worktree add failed: {stderr}"),
+                );
+            }
+            Err(err) => {
+                return err_resp(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    format!("git worktree add failed: {err}"),
+                );
+            }
+        }
+    } else {
+        let resolved = match resolve_allowed_root(&project, body.workspace_root.as_deref()) {
+            Ok(p) => p,
+            Err((status, msg)) => return err_resp(status, msg),
+        };
+        let br = git_current_branch(&resolved);
+        (Some(resolved.display().to_string()), Some(br))
+    };
+
     let thread = CodeThread {
         id,
         project: project.clone(),
         title,
         card_id: body.card_id,
-        workspace_root: body.workspace_root,
+        workspace_root,
+        workspace_mode,
+        branch,
+        permission_mode,
+        pinned: false,
+        status: "active".to_owned(),
         created_at_ms: now,
         updated_at_ms: now,
         messages: Vec::new(),
@@ -752,6 +1176,170 @@ async fn create_thread(Json(body): Json<CreateThreadBody>) -> Response {
         return err_resp(StatusCode::INTERNAL_SERVER_ERROR, msg);
     }
     (StatusCode::CREATED, Json(thread)).into_response()
+}
+
+async fn update_thread_meta(
+    AxumPath(thread_id): AxumPath<String>,
+    Json(body): Json<UpdateThreadMetaBody>,
+) -> Response {
+    let project = safe_project(&body.project);
+    let data_dir = match board_route::data_dir() {
+        Ok(dir) => dir,
+        Err(msg) => return err_resp(StatusCode::INTERNAL_SERVER_ERROR, msg),
+    };
+    let clean_title = body
+        .title
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.chars().take(120).collect::<String>());
+    let clean_status = body.status.as_deref().map(normalize_thread_status);
+    let clean_perm = body
+        .permission_mode
+        .as_deref()
+        .map(|m| normalize_permission_mode(Some(m)));
+    let now = now_ms();
+
+    let updated = with_thread_lock(|| -> Result<Option<CodeThread>, String> {
+        let threads = load_threads(&data_dir, &project)?;
+        if !threads.iter().any(|t| t.id == thread_id) {
+            return Ok(None);
+        }
+        append_thread_event(
+            &data_dir,
+            &project,
+            &ThreadEvent::MetaUpdated {
+                thread_id: thread_id.clone(),
+                title: clean_title.clone(),
+                pinned: body.pinned,
+                status: clean_status.clone(),
+                permission_mode: clean_perm.clone(),
+                updated_at_ms: now,
+            },
+        )?;
+        Ok(load_threads(&data_dir, &project)?
+            .into_iter()
+            .find(|t| t.id == thread_id))
+    });
+
+    match updated {
+        Ok(Some(thread)) => (StatusCode::OK, Json(thread)).into_response(),
+        Ok(None) => err_resp(
+            StatusCode::NOT_FOUND,
+            format!("thread not found: {thread_id}"),
+        ),
+        Err(msg) => err_resp(StatusCode::INTERNAL_SERVER_ERROR, msg),
+    }
+}
+
+async fn revert_thread(
+    AxumPath(thread_id): AxumPath<String>,
+    Json(body): Json<RevertThreadBody>,
+) -> Response {
+    let project = safe_project(&body.project);
+    let data_dir = match board_route::data_dir() {
+        Ok(dir) => dir,
+        Err(msg) => return err_resp(StatusCode::INTERNAL_SERVER_ERROR, msg),
+    };
+
+    let thread = match with_thread_lock(|| load_threads(&data_dir, &project)) {
+        Ok(list) => match list.into_iter().find(|t| t.id == thread_id) {
+            Some(t) => t,
+            None => {
+                return err_resp(
+                    StatusCode::NOT_FOUND,
+                    format!("thread not found: {thread_id}"),
+                );
+            }
+        },
+        Err(msg) => return err_resp(StatusCode::INTERNAL_SERVER_ERROR, msg),
+    };
+
+    let Some(idx) = thread.messages.iter().position(|m| m.id == body.turn_id) else {
+        return err_resp(
+            StatusCode::NOT_FOUND,
+            format!("turn not found: {}", body.turn_id),
+        );
+    };
+
+    let dropped = &thread.messages[idx..];
+    let removed_turns = dropped.len();
+    let mut restored_files: Vec<String> = Vec::new();
+
+    if body.restore_files {
+        let root_req = body.root.as_deref().or(thread.workspace_root.as_deref());
+        let root = match resolve_allowed_root(&project, root_req) {
+            Ok(p) => p,
+            Err((status, msg)) => return err_resp(status, msg),
+        };
+        let mut seen = BTreeSet::new();
+        // Walk dropped turns newest -> oldest so earliest pre-turn snapshot wins.
+        for turn in dropped.iter().rev() {
+            for cp in turn.checkpoint_files.iter().rev() {
+                if let Ok((abs, rel)) = safe_resolve_file(&root, &cp.path, true) {
+                    if cp.existed {
+                        if let Some(ref prev) = cp.previous_content {
+                            if let Some(parent) = abs.parent() {
+                                let _ = fs::create_dir_all(parent);
+                            }
+                            if let Err(err) = fs::write(&abs, prev.as_bytes()) {
+                                return err_resp(
+                                    StatusCode::INTERNAL_SERVER_ERROR,
+                                    format!("failed to restore {rel}: {err}"),
+                                );
+                            }
+                            if seen.insert(rel.clone()) {
+                                restored_files.push(rel);
+                            }
+                        }
+                    } else {
+                        if abs.exists() {
+                            if let Err(err) = fs::remove_file(&abs) {
+                                return err_resp(
+                                    StatusCode::INTERNAL_SERVER_ERROR,
+                                    format!("failed to remove {rel}: {err}"),
+                                );
+                            }
+                        }
+                        if seen.insert(rel.clone()) {
+                            restored_files.push(rel);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let now = now_ms();
+    let updated = match with_thread_lock(|| -> Result<CodeThread, String> {
+        append_thread_event(
+            &data_dir,
+            &project,
+            &ThreadEvent::Reverted {
+                thread_id: thread_id.clone(),
+                keep_count: idx,
+                updated_at_ms: now,
+            },
+        )?;
+        load_threads(&data_dir, &project)?
+            .into_iter()
+            .find(|t| t.id == thread_id)
+            .ok_or_else(|| "thread missing after revert".to_owned())
+    }) {
+        Ok(t) => t,
+        Err(msg) => return err_resp(StatusCode::INTERNAL_SERVER_ERROR, msg),
+    };
+
+    (
+        StatusCode::OK,
+        Json(json!({
+            "reverted": true,
+            "removed_turns": removed_turns,
+            "restored_files": restored_files,
+            "thread": updated,
+        })),
+    )
+        .into_response()
 }
 
 async fn delete_thread(
@@ -794,24 +1382,30 @@ async fn send_thread_message(
         Ok(dir) => dir,
         Err(msg) => return err_resp(StatusCode::INTERNAL_SERVER_ERROR, msg),
     };
-    let root = match resolve_allowed_root(&project, body.root.as_deref()) {
+
+    // Ensure thread exists (auto-create if first message targets a new id)
+    let fallback_root = match resolve_allowed_root(&project, body.root.as_deref()) {
         Ok(path) => path,
         Err((status, msg)) => return err_resp(status, msg),
     };
-
-    // Ensure thread exists (auto-create if first message targets a new id)
     let existing = match with_thread_lock(|| -> Result<CodeThread, String> {
         let threads = load_threads(&data_dir, &project)?;
         if let Some(found) = threads.into_iter().find(|t| t.id == thread_id) {
             Ok(found)
         } else {
             let now = now_ms();
+            let br = git_current_branch(&fallback_root);
             let thread = CodeThread {
                 id: thread_id.clone(),
                 project: project.clone(),
                 title: derive_thread_title(&prompt),
                 card_id: None,
-                workspace_root: Some(root.display().to_string()),
+                workspace_root: Some(fallback_root.display().to_string()),
+                workspace_mode: "local".to_owned(),
+                branch: Some(br),
+                permission_mode: normalize_permission_mode(body.permission_mode.as_deref()),
+                pinned: false,
+                status: "active".to_owned(),
                 created_at_ms: now,
                 updated_at_ms: now,
                 messages: Vec::new(),
@@ -829,6 +1423,24 @@ async fn send_thread_message(
         Ok(t) => t,
         Err(msg) => return err_resp(StatusCode::INTERNAL_SERVER_ERROR, msg),
     };
+
+    let root_req = body.root.as_deref().or(existing.workspace_root.as_deref());
+    let root = match resolve_allowed_root(&project, root_req) {
+        Ok(path) => path,
+        Err((status, msg)) => return err_resp(status, msg),
+    };
+
+    let permission_mode = normalize_permission_mode(
+        body.permission_mode
+            .as_deref()
+            .or(Some(existing.permission_mode.as_str())),
+    );
+    let prev_assistant_model = existing
+        .messages
+        .iter()
+        .rev()
+        .find(|m| m.role == "assistant" && m.model.is_some())
+        .and_then(|m| m.model.clone());
 
     // Auto-select the best harness for this prompt + attached file paths
     let harness_pick = select_project_harness(
@@ -908,9 +1520,22 @@ async fn send_thread_message(
         })
         .unwrap_or_else(|| "You are IDE Jarvis, an expert coding assistant.".to_owned());
 
+    let handoff_note = match (&prev_assistant_model, body.model.as_deref()) {
+        (Some(prev), Some(next)) if !next.trim().is_empty() && next.trim() != prev => format!(
+            "\nHandoff context: You are taking over this thread mid-conversation from model `{prev}`. Continue smoothly from prior context without duplicating earlier work."
+        ),
+        _ => String::new(),
+    };
+
+    let permission_note = match permission_mode.as_str() {
+        "plan" => "\nPermission mode: PLAN ONLY. Return a concise architectural plan and checklist. Do NOT emit ```edit:...``` blocks.",
+        "auto_edit" | "full_auto" => "\nPermission mode: AUTO-EDIT. Any ```edit:relative/path/to/file.ext``` blocks you emit will be applied immediately to this thread's workspace with an automatic checkpoint.",
+        _ => "\nPermission mode: ASK. Propose complete file updates inside ```edit:relative/path/to/file.ext``` blocks for 1-click user review and approval.",
+    };
+
     let system = format!(
-        "{harness_header}\n\
-        When proposing complete file changes the user can apply with 1 click, wrap the full updated file inside:\n\
+        "{harness_header}{handoff_note}{permission_note}\n\
+        When proposing complete file changes, wrap the full updated file inside:\n\
         ```edit:relative/path/to/file.ext\n<full file content>\n```\n\
         Keep explanations crisp and grounded in the provided workspace context."
     );
@@ -931,10 +1556,80 @@ async fn send_thread_message(
         Err((status, message)) => return err_resp(status, message),
     };
 
-    let edits = extract_proposed_edits(&outcome.text);
+    let handoff_from_model = prev_assistant_model
+        .as_ref()
+        .filter(|prev| prev.as_str() != outcome.model.as_str())
+        .cloned();
+
+    let edits = if permission_mode == "plan" {
+        Vec::new()
+    } else {
+        extract_proposed_edits(&outcome.text)
+    };
+
+    let mut checkpoint_files: Vec<FileCheckpoint> = Vec::new();
+    let mut auto_applied = false;
+    let mut diff_pairs: Vec<(String, Option<String>, String)> = Vec::new();
+
+    if matches!(permission_mode.as_str(), "auto_edit" | "full_auto") && !edits.is_empty() {
+        let mut seen_paths = BTreeSet::new();
+        for edit in &edits {
+            if edit.content.len() as u64 > MAX_FILE_BYTES {
+                continue;
+            }
+            if let Ok((abs, rel)) = safe_resolve_file(&root, &edit.path, true) {
+                let existed = abs.exists();
+                let previous_content = if existed {
+                    fs::read_to_string(&abs).ok()
+                } else {
+                    None
+                };
+                if seen_paths.insert(rel.clone()) {
+                    checkpoint_files.push(FileCheckpoint {
+                        path: rel.clone(),
+                        existed,
+                        previous_content: previous_content.clone(),
+                    });
+                }
+                if let Some(parent) = abs.parent() {
+                    let _ = fs::create_dir_all(parent);
+                }
+                if fs::write(&abs, edit.content.as_bytes()).is_ok() {
+                    auto_applied = true;
+                    diff_pairs.push((rel, previous_content, edit.content.clone()));
+                }
+            }
+        }
+    } else if !edits.is_empty() {
+        // Preview diff for proposed edits even in `ask` mode
+        for edit in &edits {
+            if let Ok((abs, rel)) = safe_resolve_file(&root, &edit.path, true) {
+                let previous_content = if abs.exists() {
+                    fs::read_to_string(&abs).ok()
+                } else {
+                    None
+                };
+                diff_pairs.push((rel, previous_content, edit.content.clone()));
+            }
+        }
+    }
+
+    let turn_diff = if diff_pairs.is_empty() {
+        None
+    } else {
+        let rendered = build_turn_diff(&diff_pairs);
+        if rendered.trim().is_empty() {
+            None
+        } else {
+            Some(rendered)
+        }
+    };
+
     let now = now_ms();
+    let seq_u = next_seq();
+    let seq_a = next_seq();
     let user_turn = ThreadTurn {
-        id: format!("u-{now}"),
+        id: format!("u-{now}-{seq_u}"),
         role: "user".to_owned(),
         content: prompt.clone(),
         ts_ms: now,
@@ -946,12 +1641,17 @@ async fn send_thread_message(
         harness_mode: harness_pick.as_ref().map(|h| h.selection_mode.clone()),
         provider_name: None,
         model: None,
+        handoff_from_model: None,
+        permission_mode: Some(permission_mode.clone()),
+        auto_applied: false,
+        turn_diff: None,
+        checkpoint_files: Vec::new(),
         latency_ms: None,
         scrubbed_secrets: 0,
         edits: Vec::new(),
     };
     let assistant_turn = ThreadTurn {
-        id: format!("a-{}", now + 1),
+        id: format!("a-{}-{seq_a}", now + 1),
         role: "assistant".to_owned(),
         content: outcome.text,
         ts_ms: now + 1,
@@ -963,18 +1663,43 @@ async fn send_thread_message(
         harness_mode: harness_pick.as_ref().map(|h| h.selection_mode.clone()),
         provider_name: Some(outcome.provider_name),
         model: Some(outcome.model),
+        handoff_from_model,
+        permission_mode: Some(permission_mode.clone()),
+        auto_applied,
+        turn_diff,
+        checkpoint_files,
         latency_ms: Some(outcome.latency_ms),
         scrubbed_secrets: outcome.scrubbed_secrets,
         edits,
     };
 
-    let updated_title = if existing.messages.is_empty() && existing.title == "New composer thread" {
+    let updated_title = if existing.messages.is_empty()
+        && matches!(
+            existing.title.as_str(),
+            "New composer thread" | "New thread"
+        ) {
         Some(derive_thread_title(&prompt))
     } else {
         None
     };
 
+    let perm_changed = existing.permission_mode != permission_mode;
+
     let updated_thread = match with_thread_lock(|| -> Result<CodeThread, String> {
+        if perm_changed {
+            append_thread_event(
+                &data_dir,
+                &project,
+                &ThreadEvent::MetaUpdated {
+                    thread_id: thread_id.clone(),
+                    title: None,
+                    pinned: None,
+                    status: None,
+                    permission_mode: Some(permission_mode.clone()),
+                    updated_at_ms: now,
+                },
+            )?;
+        }
         append_thread_event(
             &data_dir,
             &project,
@@ -1821,14 +2546,172 @@ fn load_threads(data_dir: &Path, project: &str) -> Result<Vec<CodeThread>, Strin
                     thread.messages.push(*turn);
                 }
             }
+            ThreadEvent::MetaUpdated {
+                thread_id,
+                title,
+                pinned,
+                status,
+                permission_mode,
+                updated_at_ms,
+            } => {
+                if let Some(thread) = map.get_mut(&thread_id) {
+                    if let Some(t) = title {
+                        thread.title = t;
+                    }
+                    if let Some(p) = pinned {
+                        thread.pinned = p;
+                    }
+                    if let Some(s) = status {
+                        thread.status = s;
+                    }
+                    if let Some(m) = permission_mode {
+                        thread.permission_mode = m;
+                    }
+                    thread.updated_at_ms = updated_at_ms;
+                }
+            }
+            ThreadEvent::Reverted {
+                thread_id,
+                keep_count,
+                updated_at_ms,
+            } => {
+                if let Some(thread) = map.get_mut(&thread_id) {
+                    thread.messages.truncate(keep_count);
+                    thread.updated_at_ms = updated_at_ms;
+                }
+            }
             ThreadEvent::Deleted { thread_id } => {
                 map.remove(&thread_id);
             }
         }
     }
     let mut list: Vec<CodeThread> = map.into_values().collect();
-    list.sort_by_key(|a| std::cmp::Reverse(a.updated_at_ms));
+    list.sort_by(|a, b| {
+        b.pinned
+            .cmp(&a.pinned)
+            .then_with(|| b.updated_at_ms.cmp(&a.updated_at_ms))
+    });
     Ok(list)
+}
+
+fn normalize_permission_mode(raw: Option<&str>) -> String {
+    match raw.map(str::trim) {
+        Some("plan") => "plan".to_owned(),
+        Some("auto_edit") => "auto_edit".to_owned(),
+        Some("full_auto") => "full_auto".to_owned(),
+        _ => "ask".to_owned(),
+    }
+}
+
+fn normalize_thread_status(raw: &str) -> String {
+    match raw.trim() {
+        "settled" => "settled".to_owned(),
+        _ => "active".to_owned(),
+    }
+}
+
+fn slugify_branch(raw: &str) -> String {
+    let mut slug = String::new();
+    let mut prev_dash = false;
+    for ch in raw.chars() {
+        if ch.is_ascii_alphanumeric() {
+            slug.push(ch.to_ascii_lowercase());
+            prev_dash = false;
+        } else if !prev_dash && !slug.is_empty() {
+            slug.push('-');
+            prev_dash = true;
+        }
+        if slug.len() >= 32 {
+            break;
+        }
+    }
+    let trimmed = slug.trim_matches('-').to_owned();
+    if trimmed.is_empty() {
+        "thread".to_owned()
+    } else {
+        trimmed
+    }
+}
+
+fn next_seq() -> u64 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SEQ: AtomicU64 = AtomicU64::new(1);
+    SEQ.fetch_add(1, Ordering::Relaxed)
+}
+
+fn build_turn_diff(pairs: &[(String, Option<String>, String)]) -> String {
+    let mut out = String::new();
+    for (rel, old_opt, new_text) in pairs {
+        let new_lines: Vec<&str> = new_text.lines().collect();
+        match old_opt {
+            None => {
+                out.push_str(&format!(
+                    "--- /dev/null\n+++ b/{rel}\n@@ -0,0 +1,{} @@\n",
+                    new_lines.len()
+                ));
+                for line in &new_lines {
+                    out.push('+');
+                    out.push_str(line);
+                    out.push('\n');
+                }
+            }
+            Some(old_text) => {
+                if old_text == new_text {
+                    continue;
+                }
+                let old_lines: Vec<&str> = old_text.lines().collect();
+                let mut prefix = 0usize;
+                while prefix < old_lines.len()
+                    && prefix < new_lines.len()
+                    && old_lines[prefix] == new_lines[prefix]
+                {
+                    prefix += 1;
+                }
+                let mut suffix = 0usize;
+                while suffix + prefix < old_lines.len()
+                    && suffix + prefix < new_lines.len()
+                    && old_lines[old_lines.len() - 1 - suffix]
+                        == new_lines[new_lines.len() - 1 - suffix]
+                {
+                    suffix += 1;
+                }
+                let ctx_start = prefix.saturating_sub(3);
+                let old_end = (old_lines.len() - suffix + 3).min(old_lines.len());
+                let new_end = (new_lines.len() - suffix + 3).min(new_lines.len());
+                let old_count = old_end.saturating_sub(ctx_start);
+                let new_count = new_end.saturating_sub(ctx_start);
+                out.push_str(&format!(
+                    "--- a/{rel}\n+++ b/{rel}\n@@ -{},{} +{},{} @@\n",
+                    ctx_start + 1,
+                    old_count,
+                    ctx_start + 1,
+                    new_count
+                ));
+                for line in &old_lines[ctx_start..prefix] {
+                    out.push(' ');
+                    out.push_str(line);
+                    out.push('\n');
+                }
+                for line in &old_lines[prefix..old_lines.len() - suffix] {
+                    out.push('-');
+                    out.push_str(line);
+                    out.push('\n');
+                }
+                for line in &new_lines[prefix..new_lines.len() - suffix] {
+                    out.push('+');
+                    out.push_str(line);
+                    out.push('\n');
+                }
+                let tail_start = old_lines.len() - suffix;
+                for line in &old_lines[tail_start..old_end] {
+                    out.push(' ');
+                    out.push_str(line);
+                    out.push('\n');
+                }
+            }
+        }
+    }
+    out
 }
 
 fn derive_thread_title(prompt: &str) -> String {
