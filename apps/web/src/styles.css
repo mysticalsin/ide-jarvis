@@ -1024,6 +1024,13 @@ button:disabled {
   align-items: stretch;
   min-height: 100%;
   outline: none;
+  background: var(--bg);
+  color: var(--ink);
+  --sky-fold: var(--brain-fold);
+}
+
+.sky-shell[data-mode="universe"] {
+  background: var(--universe-canvas);
 }
 
 .sky-shell:focus {
@@ -1115,10 +1122,145 @@ button:disabled {
 
 .sky-center tr[data-selected="yes"] {
   background: var(--panel);
+  box-shadow: inset 2px 0 0 var(--accent);
 }
 
 .sky-center ul {
   padding-left: 1.1rem;
+}
+
+.sky-repo {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+
+.sky-arms {
+  margin: 4px 0 0;
+  padding-left: 1rem;
+}
+
+.sky-legend-wrap h2 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sky-center ul.sky-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.sky-legend li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.sky-swatch {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.sky-swatch[data-token="universe-canvas"] { background: var(--universe-canvas); }
+.sky-swatch[data-token="universe-star"] { background: var(--universe-star); }
+.sky-swatch[data-token="universe-filament"] { background: var(--universe-filament); }
+.sky-swatch[data-token="universe-comet-read"] { background: var(--universe-comet-read); }
+.sky-swatch[data-token="universe-comet-write"] { background: var(--universe-comet-write); }
+.sky-swatch[data-token="universe-needs-you"] { background: var(--universe-needs-you); }
+.sky-swatch[data-token="universe-gate-fail"] { background: var(--universe-gate-fail); }
+.sky-swatch[data-token="universe-overlap"] { background: var(--universe-overlap); }
+.sky-swatch[data-token="brain-lobe"] { background: var(--brain-lobe); }
+.sky-swatch[data-token="brain-neuron"] { background: var(--brain-neuron); }
+.sky-swatch[data-token="brain-lesson"] { background: var(--brain-lesson); }
+.sky-swatch[data-token="brain-lesson-dim"] { background: var(--brain-lesson-dim); }
+.sky-swatch[data-token="brain-synapse"] { background: var(--brain-synapse); }
+.sky-swatch[data-token="brain-spark"] { background: var(--brain-spark); }
+
+.sky-star-mark {
+  display: inline-block;
+  height: 0.7rem;
+  margin-right: 6px;
+  vertical-align: middle;
+  border-radius: var(--radius);
+  background: var(--universe-star);
+}
+
+.sky-neuron-mark {
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  margin-right: 6px;
+  vertical-align: middle;
+  border-radius: 50%;
+  background: var(--brain-neuron);
+}
+
+.sky-filament,
+[data-synapse-kind="link"],
+[data-synapse-kind="recall"] {
+  color: var(--ink);
+}
+
+.sky-rail [data-lobe] {
+  background: var(--brain-lobe);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 4px 6px;
+}
+
+[data-paint="brain-lesson"] {
+  color: var(--brain-lesson);
+}
+
+[data-paint="brain-lesson-dim"] {
+  color: var(--brain-lesson-dim);
+}
+
+.sky-plot-wrap {
+  margin: 0 0 12px;
+}
+
+.sky-plot-wrap figcaption {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.sky-plot {
+  display: block;
+  width: 100%;
+  height: 9rem;
+  background: var(--universe-canvas);
+  border: 1px solid var(--universe-filament);
+  border-radius: var(--radius);
+}
+
+.sky-plot-filament {
+  stroke: var(--universe-filament);
+  stroke-width: 0.8;
+  fill: none;
+}
+
+.sky-plot-star {
+  fill: var(--universe-star);
+}
+
+.sky-plot-comet[data-plot-comet-action="read"] {
+  fill: var(--universe-comet-read);
+}
+
+.sky-plot-comet[data-plot-comet-action="write"] {
+  fill: var(--universe-comet-write);
 }
 
 .merge-intel {
@@ -1188,11 +1330,11 @@ button:disabled {
 }
 
 [data-comet-action="read"] {
-  color: var(--accent);
+  color: var(--universe-comet-read);
 }
 
 [data-comet-action="write"] {
-  color: var(--star);
+  color: var(--universe-comet-write);
 }
 
 @media (max-width: 980px) {
