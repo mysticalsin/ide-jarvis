@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { navigateSpa } from "../chrome/Shell";
 import { CodeEditorPane } from "../code/CodeEditorPane";
 import { CodeTerminalDrawer } from "../code/CodeTerminalDrawer";
 import {
@@ -22,6 +23,7 @@ import {
   type HarnessProfile,
   type TaskSelectionResult,
 } from "../studio/types";
+import { ParsedDiffView, RichMessage, StudioIcon } from "./ThreadFormatting";
 
 type InspectorTab = "diff" | "files" | "terminal" | "preview";
 type DiffScope = "turn" | "unstaged";
@@ -81,39 +83,6 @@ function shortTime(ts: number): string {
   }
 }
 
-function UnifiedDiffView({ diff, emptyMessage }: { diff: string; emptyMessage: string }) {
-  if (!diff.trim()) {
-    return (
-      <div className="thr-diff-empty" data-thr-diff-empty="">
-        <p>{emptyMessage}</p>
-      </div>
-    );
-  }
-  const lines = diff.split("\n");
-  return (
-    <div className="code-diff-view mono" data-thr-diff-view="">
-      {lines.map((line, index) => {
-        const cls =
-          line.startsWith("+++") || line.startsWith("---")
-            ? "diff-meta"
-            : line.startsWith("@@")
-              ? "diff-hunk"
-              : line.startsWith("+")
-                ? "diff-add"
-                : line.startsWith("-")
-                  ? "diff-del"
-                  : "diff-ctx";
-        return (
-          <div key={index} className={`code-diff-line ${cls}`}>
-            <span className="code-diff-ln">{index + 1}</span>
-            <span className="code-diff-code">{line || " "}</span>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 export function ThreadsWorkspace({ search }: { search: string }) {
   const { project, initialThreadId } = parseQuery(search);
 
@@ -137,6 +106,7 @@ export function ThreadsWorkspace({ search }: { search: string }) {
     kind: "settled";
   } | null>(null);
   const undoTimerRef = useRef<number | null>(null);
+  const attachRef = useRef<HTMLDivElement>(null);
 
   // Inline title rename
   const [editingTitle, setEditingTitle] = useState(false);
@@ -162,7 +132,7 @@ export function ThreadsWorkspace({ search }: { search: string }) {
   const [attachSearch, setAttachSearch] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
-  const [appliedEditKey, setAppliedEditKey] = useState<string | null>(null);
+  const [appliedEditKeys, setAppliedEditKeys] = useState<Set<string>>(() => new Set());
   const [revertMenuTurnId, setRevertMenuTurnId] = useState<string | null>(null);
   const [reverting, setReverting] = useState(false);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
@@ -170,6 +140,7 @@ export function ThreadsWorkspace({ search }: { search: string }) {
   // Right Inspector (Diff | Files | Terminal | Preview)
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>("diff");
+  const [terminalActivated, setTerminalActivated] = useState(false);
   const [diffScope, setDiffScope] = useState<DiffScope>("unstaged");
   const [selectedDiffTurnId, setSelectedDiffTurnId] = useState<string | null>(null);
 
@@ -421,6 +392,68 @@ export function ThreadsWorkspace({ search }: { search: string }) {
     showBanner(`Restored "${target.title}"`);
   }, [undoToast, updateThreadMeta, showBanner]);
 
+  // Sync active thread to URL cleanly for reload/share continuity
+  useEffect(() => {
+    if (typeof window === "undefined" || window.location.hash.startsWith("#/")) return;
+    const params = new URLSearchParams(window.location.search);
+    params.set("project", project);
+    if (activeThreadId) params.set("thread", activeThreadId);
+    else params.delete("thread");
+    const nextUrl = `/threads?${params.toString()}`;
+    if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
+      window.history.replaceState(null, "", nextUrl);
+    }
+  }, [project, activeThreadId]);
+
+  // Dismiss @file popover on outside click or Escape
+  useEffect(() => {
+    if (!attachMenuOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (attachRef.current && !attachRef.current.contains(event.target as Node)) {
+        setAttachMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setAttachMenuOpen(false);
+    };
+    window.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [attachMenuOpen]);
+
+  // Studio keyboard ergonomics: Mod+B (sidebar), Mod+J (inspector), Mod+Shift+E (flip to /code)
+  const codeLensHref = useMemo(() => {
+    const params = new URLSearchParams();
+    params.set("project", project);
+    if (activeThreadId) params.set("thread", activeThreadId);
+    if (activeRoot) params.set("root", activeRoot);
+    if (openTab?.path) params.set("file", openTab.path);
+    return `/code?${params.toString()}`;
+  }, [project, activeThreadId, activeRoot, openTab?.path]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const mod = event.metaKey || event.ctrlKey;
+      if (!mod || event.altKey) return;
+      const lower = event.key.toLowerCase();
+      if (lower === "b" && !event.shiftKey) {
+        event.preventDefault();
+        setSidebarOpen((v) => !v);
+      } else if (lower === "j" && !event.shiftKey) {
+        event.preventDefault();
+        setInspectorOpen((v) => !v);
+      } else if (lower === "e" && event.shiftKey) {
+        event.preventDefault();
+        navigateSpa(codeLensHref);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [codeLensHref]);
+
   // Global Mod+Z shortcut for Undo toast
   useEffect(() => {
     if (!undoToast) return;
@@ -449,9 +482,10 @@ export function ThreadsWorkspace({ search }: { search: string }) {
     }
   };
 
-  // Start fresh Hero Draft
+  // Start fresh Hero Draft (resetting permission mode so Plan doesn't trap next thread)
   const handleStartDraft = () => {
     setActiveThreadId(null);
+    setPermissionMode("ask");
     setSendError(null);
     setRevertMenuTurnId(null);
     setSelectedDiffTurnId(null);
@@ -631,7 +665,11 @@ export function ThreadsWorkspace({ search }: { search: string }) {
       }),
     });
     if (!res.ok) return;
-    setAppliedEditKey(`${turnId}:${edit.path}`);
+    setAppliedEditKeys((prev) => {
+      const next = new Set(prev);
+      next.add(`${turnId}:${edit.path}`);
+      return next;
+    });
     showBanner(`Applied ${edit.path}`);
     await refreshWorkspace(activeRoot);
   };
@@ -1002,7 +1040,7 @@ export function ThreadsWorkspace({ search }: { search: string }) {
               void updateThreadMeta(t.id, { pinned: !t.pinned });
             }}
           >
-            ★
+            <StudioIcon name="star" size={12} />
           </button>
           <button
             type="button"
@@ -1015,7 +1053,7 @@ export function ThreadsWorkspace({ search }: { search: string }) {
               void handleSettleToggle(t);
             }}
           >
-            {isSettled ? "↺" : "✓"}
+            <StudioIcon name={isSettled ? "undo" : "check"} size={12} />
           </button>
           <button
             type="button"
@@ -1028,7 +1066,7 @@ export function ThreadsWorkspace({ search }: { search: string }) {
               void handleDeleteThread(t.id);
             }}
           >
-            ×
+            <StudioIcon name="close" size={12} />
           </button>
         </div>
       </div>
@@ -1053,7 +1091,8 @@ export function ThreadsWorkspace({ search }: { search: string }) {
               data-new-thread=""
               onClick={handleStartDraft}
             >
-              + New
+              <StudioIcon name="plus" size={11} />
+              <span>New</span>
             </button>
           </div>
 
@@ -1075,14 +1114,16 @@ export function ThreadsWorkspace({ search }: { search: string }) {
               </section>
             ) : null}
 
-            <section className="thr-group" data-thread-group="active">
-              <p className="thr-group-label">Active · {activeThreads.length}</p>
-              {activeThreads.length === 0 ? (
-                <p className="thr-empty-hint">No active threads yet. Start one in the composer.</p>
-              ) : (
-                activeThreads.map(renderSidebarItem)
-              )}
-            </section>
+            {(activeThreads.length > 0 || pinnedThreads.length === 0) ? (
+              <section className="thr-group" data-thread-group="active">
+                <p className="thr-group-label">Active · {activeThreads.length}</p>
+                {activeThreads.length === 0 ? (
+                  <p className="thr-empty-hint">No threads yet. Start one below.</p>
+                ) : (
+                  activeThreads.map(renderSidebarItem)
+                )}
+              </section>
+            ) : null}
 
             {settledThreads.length > 0 ? (
               <section className="thr-group" data-thread-group="settled">
@@ -1102,7 +1143,7 @@ export function ThreadsWorkspace({ search }: { search: string }) {
 
           {undoToast ? (
             <div className="thr-undo-toast" data-undo-toast="" role="status">
-              <span>Settled “{undoToast.title.slice(0, 26)}”</span>
+              <span>Settled “{undoToast.title.slice(0, 24)}”</span>
               <button
                 type="button"
                 className="thr-undo-btn"
@@ -1122,11 +1163,12 @@ export function ThreadsWorkspace({ search }: { search: string }) {
           <div className="thr-topbar-left">
             <button
               type="button"
-              className="code-toggle-pill"
+              className="thr-ghost-icon"
               onClick={() => setSidebarOpen((v) => !v)}
-              title="Toggle thread sidebar"
+              title="Toggle threads sidebar (Ctrl+B)"
+              aria-label="Toggle threads sidebar"
             >
-              {sidebarOpen ? "◂" : "▸"} Threads
+              <StudioIcon name="sidebar" size={14} />
             </button>
 
             {activeThread ? (
@@ -1147,6 +1189,12 @@ export function ThreadsWorkspace({ search }: { search: string }) {
                     value={titleDraft}
                     autoFocus
                     onChange={(e) => setTitleDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") {
+                        e.preventDefault();
+                        setEditingTitle(false);
+                      }
+                    }}
                     onBlur={() => {
                       const clean = titleDraft.trim();
                       setEditingTitle(false);
@@ -1175,11 +1223,12 @@ export function ThreadsWorkspace({ search }: { search: string }) {
             )}
 
             <span
-              className={`thr-branch-pill mono ${activeIsoMode === "worktree" ? "is-wt" : ""}`}
+              className={`thr-branch-inline mono ${activeIsoMode === "worktree" ? "is-wt" : ""}`}
               data-active-branch={activeBranchLabel}
-              title={activeRoot || "Primary workspace"}
+              title={`${activeBranchLabel} (${activeIsoMode}) — ${activeRoot || "Primary workspace"}`}
             >
-              ⎇ {activeBranchLabel} · {activeIsoMode}
+              <StudioIcon name="branch" size={12} />
+              <span className="thr-branch-text">{activeBranchLabel}</span>
             </span>
           </div>
 
@@ -1200,21 +1249,31 @@ export function ThreadsWorkspace({ search }: { search: string }) {
               </button>
             ) : null}
 
-            <a
-              className="code-toggle-pill thr-ide-link"
-              href={`/code?project=${encodeURIComponent(project)}`}
-              title="Open 3-pane split Code IDE"
-            >
-              Split IDE
-            </a>
+            <div className="studio-lens-switch" role="group" aria-label="Studio lens">
+              <span className="studio-lens-btn is-active">Threads</span>
+              <a
+                className="studio-lens-btn"
+                href={codeLensHref}
+                title="Switch to Split Code IDE preserving active thread & worktree (Ctrl+Shift+E)"
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  navigateSpa(codeLensHref);
+                }}
+              >
+                Code
+              </a>
+            </div>
 
             <button
               type="button"
-              className={`code-toggle-pill ${inspectorOpen ? "is-on" : ""}`}
+              className={`thr-ghost-icon ${inspectorOpen ? "is-on" : ""}`}
               data-toggle-inspector=""
+              title="Toggle inspector (Ctrl+J)"
+              aria-label="Toggle inspector"
               onClick={() => setInspectorOpen((v) => !v)}
             >
-              Inspector
+              <StudioIcon name="inspector" size={14} />
             </button>
           </div>
         </header>
@@ -1438,26 +1497,26 @@ export function ThreadsWorkspace({ search }: { search: string }) {
                       ) : (
                         <div className="thr-assistant-card">
                           <div className="thr-assistant-meta">
-                            <span className="thr-model-pill mono">
-                              {turn.provider_name ? `${turn.provider_name} · ` : ""}
+                            <span className="thr-model-label mono">
                               {turn.model || "assistant"}
                             </span>
 
-                            {turn.handoff_from_model ? (
-                              <span className="thr-handoff-badge mono" data-turn-handoff="">
-                                ⇄ Handed off from {turn.handoff_from_model}
-                              </span>
-                            ) : null}
-
                             {turn.harness_name ? (
-                              <span className="thr-harness-pill">
+                              <span className="thr-meta-inline">
+                                <span className="thr-meta-sep" aria-hidden="true">·</span>
                                 <span
                                   className="thr-harness-dot"
                                   style={{ backgroundColor: harnessAccentColor(turn.harness_accent) }}
                                   aria-hidden="true"
                                 />
-                                {turn.harness_name}
-                                {turn.harness_mode ? ` (${turn.harness_mode})` : ""}
+                                <span>{turn.harness_name}</span>
+                              </span>
+                            ) : null}
+
+                            {turn.handoff_from_model ? (
+                              <span className="thr-handoff-badge mono" data-turn-handoff="">
+                                <StudioIcon name="handoff" size={11} />
+                                <span>Handed off from {turn.handoff_from_model}</span>
                               </span>
                             ) : null}
 
@@ -1474,7 +1533,7 @@ export function ThreadsWorkspace({ search }: { search: string }) {
                             ) : null}
                           </div>
 
-                          {cleanBody ? <div className="thr-turn-text">{cleanBody}</div> : null}
+                          {cleanBody ? <RichMessage text={cleanBody} /> : null}
 
                           {turn.turn_diff ? (
                             <button
@@ -1502,7 +1561,7 @@ export function ThreadsWorkspace({ search }: { search: string }) {
                             <div className="thr-edit-list">
                               {turn.edits.map((edit) => {
                                 const editKey = `${turn.id}:${edit.path}`;
-                                const applied = Boolean(turn.auto_applied) || appliedEditKey === editKey;
+                                const applied = Boolean(turn.auto_applied) || appliedEditKeys.has(editKey);
                                 return (
                                   <div key={editKey} className="thr-edit-card" data-thr-edit-card={edit.path}>
                                     <div className="thr-edit-info">
@@ -1562,7 +1621,7 @@ export function ThreadsWorkspace({ search }: { search: string }) {
 
             {/* Context Attachment Bar */}
             <div className="thr-attach-bar">
-              <div className="thr-attach-popover-wrap">
+              <div className="thr-attach-popover-wrap" ref={attachRef}>
                 <button
                   type="button"
                   className="thr-chip-btn"
@@ -1664,7 +1723,7 @@ export function ThreadsWorkspace({ search }: { search: string }) {
               <div className="thr-composer-controls">
                 <select
                   aria-label="Model"
-                  className="thr-select mono"
+                  className="thr-select thr-select-model mono"
                   data-threads-model-select=""
                   value={selectedModelKey}
                   onChange={(e) => setSelectedModelKey(e.target.value)}
@@ -1676,7 +1735,7 @@ export function ThreadsWorkspace({ search }: { search: string }) {
                       const key = `${m.provider_id}::${m.model}`;
                       return (
                         <option key={key} value={key}>
-                          {m.provider_name} · {m.model}
+                          {m.model}
                         </option>
                       );
                     })
@@ -1710,7 +1769,7 @@ export function ThreadsWorkspace({ search }: { search: string }) {
                   value={harnessOverride}
                   onChange={(e) => setHarnessOverride(e.target.value)}
                 >
-                  <option value="auto">Harness: Auto</option>
+                  <option value="auto">Auto harness</option>
                   {harnesses.map((h) => (
                     <option key={h.id} value={h.id}>
                       {h.name}
@@ -1755,7 +1814,10 @@ export function ThreadsWorkspace({ search }: { search: string }) {
                 aria-selected={inspectorTab === tab.id}
                 className={`thr-insp-tab ${inspectorTab === tab.id ? "is-active" : ""}`}
                 data-inspector-tab={tab.id}
-                onClick={() => setInspectorTab(tab.id)}
+                onClick={() => {
+                  setInspectorTab(tab.id);
+                  if (tab.id === "terminal") setTerminalActivated(true);
+                }}
               >
                 <span>{tab.label}</span>
                 {tab.count > 0 ? <span className="thr-tab-badge">{tab.count}</span> : null}
@@ -1816,13 +1878,15 @@ export function ThreadsWorkspace({ search }: { search: string }) {
 
               <div className="thr-diff-scroll">
                 {diffScope === "turn" ? (
-                  <UnifiedDiffView
+                  <ParsedDiffView
                     diff={selectedTurn?.turn_diff || ""}
+                    dataAttr="thr"
                     emptyMessage="No file diff recorded for this turn yet. Send an Auto-Edit or Ask turn to inspect its per-turn diff."
                   />
                 ) : (
-                  <UnifiedDiffView
+                  <ParsedDiffView
                     diff={git?.diff || ""}
+                    dataAttr="thr"
                     emptyMessage={`Working tree on ${activeBranchLabel} is clean.`}
                   />
                 )}
@@ -2017,12 +2081,16 @@ export function ThreadsWorkspace({ search }: { search: string }) {
             </div>
           ) : null}
 
-          {inspectorTab === "terminal" ? (
-            <div className="thr-insp-body thr-term-panel" data-inspector-panel="terminal">
+          {terminalActivated ? (
+            <div
+              className="thr-insp-body thr-term-panel"
+              data-inspector-panel="terminal"
+              style={{ display: inspectorTab === "terminal" ? "flex" : "none" }}
+            >
               <CodeTerminalDrawer
                 project={project}
                 workspaceRoot={activeRoot}
-                open={inspectorOpen && inspectorTab === "terminal"}
+                open={inspectorOpen && terminalActivated}
                 onClose={() => setInspectorTab("diff")}
               />
             </div>

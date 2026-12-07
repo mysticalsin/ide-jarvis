@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { basicSetup } from "codemirror";
 import { EditorState } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
+import { ParsedDiffView } from "../threads/ThreadFormatting";
 import type { InlineEditProposal, OpenFileTab } from "./types";
 
 interface Props {
@@ -62,35 +63,13 @@ const ideEditorTheme = EditorView.theme({
 });
 
 function DiffViewer({ diff, path }: { diff: string; path: string }) {
-  if (!diff.trim()) {
-    return (
-      <div className="code-diff-empty" data-code-diff-empty="">
-        <p>No uncommitted Git changes in <span className="mono">{path}</span>.</p>
-        <p className="muted">Edit the file and press Save (Ctrl+S) to see live line diffs here.</p>
-      </div>
-    );
-  }
-  const lines = diff.split("\n");
   return (
-    <div className="code-diff-view mono" data-code-diff-view={path}>
-      {lines.map((line, index) => {
-        const cls = line.startsWith("+++") || line.startsWith("---")
-          ? "diff-meta"
-          : line.startsWith("@@")
-            ? "diff-hunk"
-            : line.startsWith("+")
-              ? "diff-add"
-              : line.startsWith("-")
-                ? "diff-del"
-                : "diff-ctx";
-        return (
-          <div key={index} className={`code-diff-line ${cls}`}>
-            <span className="code-diff-ln">{index + 1}</span>
-            <span className="code-diff-code">{line || " "}</span>
-          </div>
-        );
-      })}
-    </div>
+    <ParsedDiffView
+      diff={diff}
+      dataAttr="code"
+      dataValue={path}
+      emptyMessage={`No uncommitted Git changes in ${path}. Edit and Save to see live diffs.`}
+    />
   );
 }
 

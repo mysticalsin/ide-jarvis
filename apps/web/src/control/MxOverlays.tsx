@@ -861,6 +861,8 @@ export function ControlRoomBusPanel({
 
 export function HostTelemetryHud({ telemetry }: { telemetry: HostTelemetry | null }) {
   if (!telemetry) return null;
+  const ports = telemetry.listening_ports;
+  const portTitle = ports.length > 0 ? `Listening TCP ports: ${ports.map((p) => `:${p}`).join(", ")}` : undefined;
   return (
     <footer className="mx-telemetry-hud mono" data-mx-telemetry="">
       <span>
@@ -875,9 +877,9 @@ export function HostTelemetryHud({ telemetry }: { telemetry: HostTelemetry | nul
       <span>
         <strong>UP</strong> {formatUptime(telemetry.uptime_secs)}
       </span>
-      {telemetry.listening_ports.length > 0 ? (
-        <span className="mx-ports-list">
-          <strong>PORTS</strong> {telemetry.listening_ports.slice(0, 8).map((p) => `:${p}`).join(" ")}
+      {ports.length > 0 ? (
+        <span className="mx-ports-list" title={portTitle}>
+          <strong>PORTS</strong> {ports.length} listening
         </span>
       ) : null}
     </footer>

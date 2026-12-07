@@ -415,7 +415,13 @@ export function ControlRoom({ search }: { search: string }) {
                   data-archived={session.archived ? "true" : "false"}
                 >
                   <header>
-                    <button type="button" data-inspect={session.id} onClick={() => setSelected(session.id)}>
+                    <button
+                      type="button"
+                      className="mx-tile-title-btn"
+                      data-inspect={session.id}
+                      title={`${session.project_id || "no project"} · ${session.card_id || session.id} · ${session.agent_id || "shell"} (${session.owner})`}
+                      onClick={() => setSelected(session.id)}
+                    >
                       <span
                         className={
                           session.needs_input
@@ -426,10 +432,11 @@ export function ControlRoom({ search }: { search: string }) {
                         }
                         aria-hidden="true"
                       />
-                      <span>{session.project_id || "no project"}</span>
-                      <span>{session.card_id || "no card"}</span>
-                      <span>{session.agent_id || "shell"}</span>
-                      <span>{session.owner}</span>
+                      <span className="mx-tile-primary">{session.card_id || session.id}</span>
+                      <span className="mx-tile-sub">
+                        {session.agent_id || "shell"}
+                        {session.project_id ? ` · ${session.project_id}` : ""}
+                      </span>
                     </button>
                     {session.needs_input ? <span data-waiting-label>waiting for input</span> : null}
                     {session.archived ? <span data-archived-label>archived</span> : null}

@@ -31,6 +31,25 @@ export function inLaneMs(card: Card, nowMs: number): number {
   return visit ? nowMs - visit.entered_ms : 0;
 }
 
+const WALL_CLOCK_FLOOR_MS = 1_000_000_000_000;
+
+/** Epoch-safe elapsed time for UI badges; ignores logical-clock fixtures vs Date.now(). */
+export function inLaneUiMs(card: Card, nowMs: number): number | null {
+  const visit = card.history[card.history.length - 1];
+  if (!visit || visit.entered_ms <= 0) return null;
+  if (nowMs >= WALL_CLOCK_FLOOR_MS && visit.entered_ms < WALL_CLOCK_FLOOR_MS) return null;
+  return Math.max(0, nowMs - visit.entered_ms);
+}
+
+/** Human-calm duration for UI badges, matching formatMs under 48h and hiding bogus multi-year ages. */
+export function formatUiMs(ms: number | null): string {
+  if (ms == null || !Number.isFinite(ms) || ms < 0) return "";
+  const seconds = Math.trunc(ms / 1000);
+  if (seconds < 172_800) return formatMs(ms);
+  if (seconds < 86_400 * 365) return `${Math.floor(seconds / 86_400)}d`;
+  return "";
+}
+
 export function familyLabel(family: Card["author_family"]): string {
   if (family == null) return "—";
   if (typeof family === "string") return family;

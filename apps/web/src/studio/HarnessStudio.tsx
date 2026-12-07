@@ -983,7 +983,8 @@ export function HarnessStudio({ search }: { search: string }) {
                     <button
                       type="button"
                       className="btn-ghost-xs"
-                      title="Bump patch"
+                      title="Bump patch version (x.y.Z+1)"
+                      aria-label="Bump patch version"
                       onClick={() =>
                         setDraft((prev) => ({
                           ...prev,
@@ -991,12 +992,13 @@ export function HarnessStudio({ search }: { search: string }) {
                         }))
                       }
                     >
-                      +p
+                      +patch
                     </button>
                     <button
                       type="button"
                       className="btn-ghost-xs"
-                      title="Bump minor"
+                      title="Bump minor version (x.Y+1.0)"
+                      aria-label="Bump minor version"
                       onClick={() =>
                         setDraft((prev) => ({
                           ...prev,
@@ -1004,7 +1006,7 @@ export function HarnessStudio({ search }: { search: string }) {
                         }))
                       }
                     >
-                      +m
+                      +minor
                     </button>
                   </div>
                 </label>

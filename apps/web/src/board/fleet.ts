@@ -1,4 +1,4 @@
-import { familyLabel, inLaneMs } from "./format";
+import { familyLabel, inLaneMs, inLaneUiMs } from "./format";
 import type { BoardResponse, Card } from "./types";
 
 export type CardTone = "pass" | "fail" | "wait" | "idle";
@@ -28,6 +28,15 @@ export function laneCount(board: BoardResponse, lane: string): number {
 export function longestWaitMs(cards: Card[], nowMs: number): number | null {
   if (cards.length === 0) return null;
   return cards.reduce((max, card) => Math.max(max, inLaneMs(card, nowMs)), 0);
+}
+
+export function longestUiWaitMs(cards: Card[], nowMs: number): number | null {
+  let max: number | null = null;
+  for (const card of cards) {
+    const ms = inLaneUiMs(card, nowMs);
+    if (ms != null && (max == null || ms > max)) max = ms;
+  }
+  return max;
 }
 
 function agentLane(board: BoardResponse, id: string): string {

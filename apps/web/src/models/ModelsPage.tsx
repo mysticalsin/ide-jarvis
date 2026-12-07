@@ -93,6 +93,38 @@ function protocolLabel(protocol: LlmProtocol): string {
   }
 }
 
+function familyDisplay(family: string): string {
+  switch (family) {
+    case "open_ai":
+      return "OpenAI";
+    case "anthropic":
+      return "Anthropic";
+    case "google":
+      return "Google";
+    case "local":
+      return "Local";
+    case "other":
+      return "Other";
+    default:
+      return family;
+  }
+}
+
+function credentialSourceDisplay(source: string): string {
+  switch (source) {
+    case "keychain":
+      return "OS Keychain";
+    case "session_memory":
+      return "Session memory";
+    case "env_var":
+      return "Env var";
+    case "none":
+      return "Local (no key)";
+    default:
+      return source.replace(/_/g, " ");
+  }
+}
+
 export function ModelsPage({ search }: { search: string }) {
   const project = projectFromSearch(search);
   const [status, setStatus] = useState<"loading" | "ready" | "unavailable">("loading");
@@ -102,6 +134,7 @@ export function ModelsPage({ search }: { search: string }) {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   // Form state
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [id, setId] = useState("openai");
   const [name, setName] = useState("OpenAI");
   const [protocol, setProtocol] = useState<LlmProtocol>("openai_compatible");
@@ -178,6 +211,7 @@ export function ModelsPage({ search }: { search: string }) {
   }, [activeChatProvider]);
 
   function applyPreset(preset: LlmPreset) {
+    setEditingId(null);
     setId(preset.id);
     setName(preset.name);
     setProtocol(preset.protocol);
@@ -194,6 +228,7 @@ export function ModelsPage({ search }: { search: string }) {
   }
 
   function editProvider(provider: LlmProvider) {
+    setEditingId(provider.id);
     setId(provider.id);
     setName(provider.name);
     setProtocol(provider.protocol);
@@ -207,6 +242,18 @@ export function ModelsPage({ search }: { search: string }) {
     setIsDefault(provider.is_default);
     setSaveError(null);
     setSaveMessage(null);
+  }
+
+  function cancelEdit() {
+    setEditingId(null);
+    const first = presets[0];
+    if (first) {
+      applyPreset(first);
+    } else {
+      setId("openai");
+      setName("OpenAI");
+      setApiKey("");
+    }
   }
 
   async function onSave(event: FormEvent) {
@@ -242,6 +289,7 @@ export function ModelsPage({ search }: { search: string }) {
         return;
       }
       setApiKey("");
+      setEditingId(null);
       setSaveMessage(
         `Connected "${body.provider.name}" (${body.provider.default_model}) — available in Playground, Agent Builder, and Factory Studio.`,
       );
@@ -303,6 +351,7 @@ export function ModelsPage({ search }: { search: string }) {
       method: "DELETE",
     });
     if (response.ok) {
+      if (editingId === providerId) setEditingId(null);
       setTestResults((current) => {
         const next = { ...current };
         delete next[providerId];
@@ -312,9 +361,8 @@ export function ModelsPage({ search }: { search: string }) {
     }
   }
 
-  async function onChat(event: FormEvent) {
-    event.preventDefault();
-    if (!chatProviderId || !chatPrompt.trim()) return;
+  async function submitChat() {
+    if (!chatProviderId || !chatPrompt.trim() || chatLoading) return;
     setChatLoading(true);
     setChatError(null);
     setChatReply(null);
@@ -343,6 +391,11 @@ export function ModelsPage({ search }: { search: string }) {
     }
   }
 
+  async function onChat(event: FormEvent) {
+    event.preventDefault();
+    await submitChat();
+  }
+
   return (
     <main className="models-page" data-page="models" data-status={status}>
       <header className="agent-roster-bar">
@@ -350,7 +403,7 @@ export function ModelsPage({ search }: { search: string }) {
           <h1>Models &amp; LLMs</h1>
           <p className="muted">
             Connect any LLM via OpenAI-compatible API, Anthropic, Google Gemini, or local Ollama. API keys stay in your{" "}
-            <span className="mono">{keychainLabel === "os" ? "OS keychain" : "session memory / env"}</span> and are never saved in plaintext.
+            <span className="mono">{keychainLabel === "os" ? "OS Keychain" : "session memory / env"}</span> and are never saved in plaintext.
           </p>
         </div>
         <div className="agent-roster-actions">
@@ -373,12 +426,12 @@ export function ModelsPage({ search }: { search: string }) {
         <>
           <section className="models-presets-bar" aria-label="LLM provider presets">
             <span className="agent-dock-title">1-click presets — connect any provider</span>
-            <div className="builder-presets">
+            <div className="builder-presets models-preset-grid">
               {presets.map((preset) => (
                 <button
                   key={preset.id}
                   type="button"
-                  className={id === preset.id ? "preset-chip preset-chip-on" : "preset-chip"}
+                  className={!editingId && id === preset.id ? "preset-chip preset-chip-on" : "preset-chip"}
                   data-llm-preset={preset.id}
                   title={preset.note}
                   onClick={() => applyPreset(preset)}
@@ -393,11 +446,16 @@ export function ModelsPage({ search }: { search: string }) {
             <div className="builder-column">
               <div className="builder-head">
                 <div>
-                  <h2>Connect an LLM provider</h2>
+                  <h2>{editingId ? `Editing ${name || editingId}` : "Connect an LLM provider"}</h2>
                   <p className="muted">
                     Works with hosted APIs, OpenRouter, LiteLLM, vLLM, Azure, LM Studio, Ollama, or any custom endpoint.
                   </p>
                 </div>
+                {editingId ? (
+                  <button type="button" className="btn-ghost-xs" onClick={cancelEdit}>
+                    Cancel edit
+                  </button>
+                ) : null}
               </div>
 
               <form className="builder-form" data-llm-form="" onSubmit={(event) => void onSave(event)}>
@@ -450,7 +508,7 @@ export function ModelsPage({ search }: { search: string }) {
                     >
                       {FAMILIES.map((fam) => (
                         <option key={fam} value={fam}>
-                          {fam}
+                          {familyDisplay(fam)}
                         </option>
                       ))}
                     </select>
@@ -539,8 +597,13 @@ export function ModelsPage({ search }: { search: string }) {
 
                 <div className="builder-submit-row">
                   <button type="submit" className="btn-accent" data-llm-save="" disabled={saving}>
-                    {saving ? "Saving…" : "Save LLM connection"}
+                    {saving ? "Saving…" : editingId ? "Update connection" : "Save LLM connection"}
                   </button>
+                  {editingId ? (
+                    <button type="button" onClick={cancelEdit}>
+                      Cancel
+                    </button>
+                  ) : null}
                   {saveMessage ? (
                     <p className="builder-ok" data-llm-saved="">
                       {saveMessage}
@@ -573,7 +636,7 @@ export function ModelsPage({ search }: { search: string }) {
                     return (
                       <article
                         key={provider.id}
-                        className="hired-card"
+                        className={editingId === provider.id ? "hired-card is-editing" : "hired-card"}
                         data-llm-provider={provider.id}
                         data-llm-protocol={provider.protocol}
                         data-llm-ready={provider.has_credential ? "true" : "false"}
@@ -590,7 +653,7 @@ export function ModelsPage({ search }: { search: string }) {
                               ) : null}
                             </h3>
                             <span className="mono hired-meta">
-                              {protocolLabel(provider.protocol)} · {provider.family} · {provider.base_url}
+                              {protocolLabel(provider.protocol)} · {familyDisplay(provider.family)} · {provider.base_url}
                             </span>
                           </div>
                           <span
@@ -636,7 +699,7 @@ export function ModelsPage({ search }: { search: string }) {
 
                         <footer className="hired-card-foot">
                           <span className="mono muted">
-                            auth: {provider.credential_source}
+                            {credentialSourceDisplay(provider.credential_source)}
                           </span>
                           <div className="llm-card-actions">
                             <button
@@ -738,9 +801,15 @@ export function ModelsPage({ search }: { search: string }) {
                 <textarea
                   rows={3}
                   data-playground-prompt=""
-                  placeholder="Ask your connected LLM anything to verify end-to-end completion…"
+                  placeholder="Ask your connected LLM anything to verify end-to-end completion… (⌘↵ to send)"
                   value={chatPrompt}
                   onChange={(event) => setChatPrompt(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                      event.preventDefault();
+                      void submitChat();
+                    }
+                  }}
                 />
               </label>
 

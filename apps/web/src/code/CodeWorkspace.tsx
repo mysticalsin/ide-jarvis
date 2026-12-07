@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { navigateSpa } from "../chrome/Shell";
+import { RichMessage } from "../threads/ThreadFormatting";
 import { CodeEditorPane } from "./CodeEditorPane";
 import { CodeTerminalDrawer } from "./CodeTerminalDrawer";
 import {
@@ -23,12 +25,16 @@ function parseQuery(search: string): {
   project: string;
   cardId: string | null;
   initialFile: string | null;
+  initialThreadId: string | null;
+  initialRoot: string | null;
 } {
   const params = new URLSearchParams(search);
   return {
     project: params.get("project") || "jarvis",
     cardId: params.get("card") || null,
     initialFile: params.get("file") || null,
+    initialThreadId: params.get("thread") || null,
+    initialRoot: params.get("root") || null,
   };
 }
 
@@ -69,11 +75,17 @@ function buildHierarchy(entries: TreeEntry[]): TreeNode[] {
 }
 
 export function CodeWorkspace({ search }: { search: string }) {
-  const { project, cardId: queryCardId, initialFile } = parseQuery(search);
+  const {
+    project,
+    cardId: queryCardId,
+    initialFile,
+    initialThreadId,
+    initialRoot,
+  } = parseQuery(search);
 
-  // Workspaces (Orca worktree switching)
+  // Workspaces (worktree switching)
   const [workspaces, setWorkspaces] = useState<WorkspaceEntry[]>([]);
-  const [activeRoot, setActiveRoot] = useState<string>("");
+  const [activeRoot, setActiveRoot] = useState<string>(initialRoot || "");
   const [ready, setReady] = useState(false);
 
   // Left Explorer state
@@ -111,13 +123,13 @@ export function CodeWorkspace({ search }: { search: string }) {
   // Right Thread-First AI Composer (Ctrl+I)
   const [composerOpen, setComposerOpen] = useState(true);
   const [threads, setThreads] = useState<CodeThread[]>([]);
-  const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
+  const [activeThreadId, setActiveThreadId] = useState<string | null>(initialThreadId);
   const [composerPrompt, setComposerPrompt] = useState("");
   const [attachedFiles, setAttachedFiles] = useState<string[]>([]);
   const [includeDiff, setIncludeDiff] = useState(false);
   const [composerBusy, setComposerBusy] = useState(false);
   const [composerError, setComposerError] = useState<string | null>(null);
-  const [appliedEditKey, setAppliedEditKey] = useState<string | null>(null);
+  const [appliedEditKeys, setAppliedEditKeys] = useState<Set<string>>(() => new Set());
   const [boardPromoted, setBoardPromoted] = useState<string | null>(null);
 
   // Connected LLMs & Harnesses
@@ -151,16 +163,38 @@ export function CodeWorkspace({ search }: { search: string }) {
         ),
         fetchHarnessCatalog(project),
       ]);
+      let wsList: WorkspaceEntry[] = [];
       if (wsRes.ok) {
         const wsBody = (await wsRes.json()) as { workspaces: WorkspaceEntry[] };
-        setWorkspaces(wsBody.workspaces || []);
+        wsList = wsBody.workspaces || [];
+        setWorkspaces(wsList);
+      }
+      let pickedThread: CodeThread | null = null;
+      if (threadRes && threadRes.ok) {
+        const tBody = (await threadRes.json()) as { threads?: CodeThread[] };
+        const list = Array.isArray(tBody.threads) ? tBody.threads : [];
+        setThreads(list);
+        pickedThread =
+          (initialThreadId ? list.find((t) => t.id === initialThreadId) : null) ??
+          list[0] ??
+          null;
+        setActiveThreadId((prev) => {
+          if (prev && list.some((t) => t.id === prev)) return prev;
+          return pickedThread?.id ?? null;
+        });
+      }
+      if (wsList.length > 0) {
         setActiveRoot((prev) => {
-          if (prev && wsBody.workspaces.some((w) => w.path === prev)) return prev;
+          if (initialRoot && wsList.some((w) => w.path === initialRoot)) return initialRoot;
+          if (prev && wsList.some((w) => w.path === prev)) return prev;
           if (queryCardId) {
-            const matched = wsBody.workspaces.find((w) => w.card_id === queryCardId);
+            const matched = wsList.find((w) => w.card_id === queryCardId);
             if (matched) return matched.path;
           }
-          return wsBody.workspaces[0]?.path || "";
+          if (initialThreadId && pickedThread?.workspace_root && wsList.some((w) => w.path === pickedThread!.workspace_root)) {
+            return pickedThread.workspace_root;
+          }
+          return wsList[0]?.path || "";
         });
       }
       if (llmRes && llmRes.ok) {
@@ -175,22 +209,13 @@ export function CodeWorkspace({ search }: { search: string }) {
           });
         }
       }
-      if (threadRes && threadRes.ok) {
-        const tBody = (await threadRes.json()) as { threads?: CodeThread[] };
-        const list = Array.isArray(tBody.threads) ? tBody.threads : [];
-        setThreads(list);
-        setActiveThreadId((prev) => {
-          if (prev && list.some((t) => t.id === prev)) return prev;
-          return list[0]?.id ?? null;
-        });
-      }
       if (cat) {
         setHarnesses(cat.profiles);
       }
     } finally {
       setReady(true);
     }
-  }, [project, queryCardId]);
+  }, [project, queryCardId, initialThreadId, initialRoot]);
 
   useEffect(() => {
     void loadMeta();
@@ -635,7 +660,11 @@ export function CodeWorkspace({ search }: { search: string }) {
       git_diff: string;
     };
     const key = `${turnId}:${edit.path}`;
-    setAppliedEditKey(key);
+    setAppliedEditKeys((prev) => {
+      const next = new Set(prev);
+      next.add(key);
+      return next;
+    });
     const name = edit.path.split("/").pop() || edit.path;
     setTabs((prev) => {
       const exists = prev.some((t) => t.path === edit.path);
@@ -814,13 +843,23 @@ export function CodeWorkspace({ search }: { search: string }) {
               {saveBanner}
             </span>
           ) : null}
-          <a
-            className="code-toggle-pill thr-ide-link"
-            href={`/threads?project=${encodeURIComponent(project)}`}
-            title="Switch to calm thread-first view"
-          >
-            Threads
-          </a>
+          <div className="studio-lens-switch" role="group" aria-label="Studio lens">
+            <a
+              className="studio-lens-btn"
+              href={`/threads?project=${encodeURIComponent(project)}${activeThreadId ? `&thread=${encodeURIComponent(activeThreadId)}` : ""}`}
+              title="Switch to calm thread-first view preserving active thread"
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                e.preventDefault();
+                navigateSpa(
+                  `/threads?project=${encodeURIComponent(project)}${activeThreadId ? `&thread=${encodeURIComponent(activeThreadId)}` : ""}`,
+                );
+              }}
+            >
+              Threads
+            </a>
+            <span className="studio-lens-btn is-active">Code</span>
+          </div>
           <button
             type="button"
             className={`code-toggle-pill ${explorerOpen ? "is-on" : ""}`}
@@ -840,7 +879,7 @@ export function CodeWorkspace({ search }: { search: string }) {
               setInlineProposal(null);
               setInlineError(null);
             }}
-            title="Cursor-style Inline AI Edit (Alt+K)"
+            title="Inline AI Edit (Alt+K)"
           >
             Inline Edit <kbd>Alt+K</kbd>
           </button>
@@ -860,12 +899,6 @@ export function CodeWorkspace({ search }: { search: string }) {
           >
             Composer <kbd>Ctrl+I</kbd>
           </button>
-          <a
-            className="code-toggle-pill code-board-link"
-            href={`/board?project=${encodeURIComponent(project)}`}
-          >
-            Board →
-          </a>
         </div>
       </header>
 
@@ -1110,7 +1143,20 @@ export function CodeWorkspace({ search }: { search: string }) {
                   aria-label="Active composer thread"
                   data-composer-thread-select=""
                   value={activeThreadId ?? ""}
-                  onChange={(event) => setActiveThreadId(event.target.value || null)}
+                  onChange={(event) => {
+                    const nextId = event.target.value || null;
+                    setActiveThreadId(nextId);
+                    const picked = threads.find((t) => t.id === nextId);
+                    if (
+                      picked?.workspace_root &&
+                      workspaces.some((w) => w.path === picked.workspace_root) &&
+                      picked.workspace_root !== activeRoot
+                    ) {
+                      setActiveRoot(picked.workspace_root);
+                      setTabs([]);
+                      setActivePath(null);
+                    }
+                  }}
                 >
                   {threads.length === 0 ? (
                     <option value="">New composer thread</option>
@@ -1146,7 +1192,7 @@ export function CodeWorkspace({ search }: { search: string }) {
                       </span>
                     </>
                   ) : (
-                    <span className="muted">Harness: auto-selected per task</span>
+                    <span className="muted">Auto harness</span>
                   )}
                 </span>
                 <select
@@ -1190,8 +1236,8 @@ export function CodeWorkspace({ search }: { search: string }) {
                     data-composer-turn={turn.role}
                   >
                     <div className="code-turn-head">
-                      <strong>{turn.role === "user" ? "You" : turn.provider_name || "Jarvis"}</strong>
-                      {turn.harness_name ? (
+                      <strong>{turn.role === "user" ? "You" : turn.model || turn.provider_name || "Jarvis"}</strong>
+                      {turn.role === "assistant" && turn.harness_name ? (
                         <span className="code-turn-harness">
                           <span
                             className={`hb-dot hb-dot-${turn.harness_accent || "blue"}`}
@@ -1200,11 +1246,13 @@ export function CodeWorkspace({ search }: { search: string }) {
                           {turn.harness_name}
                         </span>
                       ) : null}
-                      {turn.model ? (
-                        <span className="mono muted code-turn-meta">
-                          {turn.model}
-                          {turn.latency_ms !== null ? ` · ${turn.latency_ms}ms` : ""}
+                      {turn.handoff_from_model ? (
+                        <span className="thr-handoff-badge mono">
+                          Handed off from {turn.handoff_from_model}
                         </span>
+                      ) : null}
+                      {turn.latency_ms !== null ? (
+                        <span className="mono muted code-turn-meta">{turn.latency_ms}ms</span>
                       ) : null}
                     </div>
                     {turn.attached_files.length > 0 || turn.include_diff ? (
@@ -1220,15 +1268,19 @@ export function CodeWorkspace({ search }: { search: string }) {
                       </div>
                     ) : null}
                     <div className="code-turn-body">
-                      {turn.edits.length > 0
-                        ? turn.content.replace(/```edit:[^\n]*\n[\s\S]*?```/g, "").trim()
-                        : turn.content}
+                      <RichMessage
+                        text={
+                          turn.edits.length > 0
+                            ? turn.content.replace(/```edit:[^\n]*\n[\s\S]*?```/g, "").trim()
+                            : turn.content
+                        }
+                      />
                     </div>
                     {turn.edits.length > 0 ? (
                       <div className="code-turn-edits">
                         {turn.edits.map((edit) => {
                           const key = `${turn.id}:${edit.path}`;
-                          const applied = appliedEditKey === key;
+                          const applied = Boolean(turn.auto_applied) || appliedEditKeys.has(key);
                           return (
                             <div
                               key={key}
@@ -1239,7 +1291,6 @@ export function CodeWorkspace({ search }: { search: string }) {
                                 <span className="mono">{edit.path}</span>
                                 <span className="muted">{edit.summary}</span>
                               </div>
-                              <pre className="code-edit-preview mono">{edit.content}</pre>
                               <div className="code-edit-card-actions">
                                 <button
                                   type="button"
@@ -1316,11 +1367,11 @@ export function CodeWorkspace({ search }: { search: string }) {
               <textarea
                 rows={3}
                 data-composer-input=""
-                placeholder="Ask Jarvis to explain, fix, or edit files… (Enter+Ctrl to send)"
+                placeholder="Ask Jarvis to explain, fix, or edit files… (Enter to send, Shift+Enter for newline)"
                 value={composerPrompt}
                 onChange={(event) => setComposerPrompt(event.target.value)}
                 onKeyDown={(event) => {
-                  if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+                  if (event.key === "Enter" && !event.shiftKey) {
                     event.preventDefault();
                     void handleSendComposer(event);
                   }
@@ -1339,7 +1390,7 @@ export function CodeWorkspace({ search }: { search: string }) {
                   ) : null}
                   {models.map((m) => (
                     <option key={`${m.provider_id}::${m.model}`} value={`${m.provider_id}::${m.model}`}>
-                      {m.provider_name} · {m.model}
+                      {m.model}
                     </option>
                   ))}
                 </select>

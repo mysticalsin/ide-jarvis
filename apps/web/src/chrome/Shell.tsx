@@ -31,6 +31,7 @@ type IconName =
   | "board"
   | "code"
   | "factory"
+  | "fleet"
   | "terminal"
   | "roster"
   | "models"
@@ -43,6 +44,16 @@ type IconName =
   | "settings"
   | "crash"
   | "benchmark";
+
+export function navigateSpa(href: string) {
+  if (typeof window === "undefined") return;
+  if (window.location.hash.startsWith("#/")) {
+    window.location.assign(href);
+    return;
+  }
+  window.history.pushState(null, "", href);
+  window.dispatchEvent(new PopStateEvent("popstate"));
+}
 
 const WORKSPACE: readonly NavItem[] = [
   { id: "threads", href: "/threads", label: "Threads", icon: "threads" },
@@ -57,7 +68,7 @@ const WORKSPACE: readonly NavItem[] = [
     icon: "terminal",
     controlEntry: true,
   },
-  { id: "fleet", href: "/fleet", label: "Fleet & Autopilot", icon: "universe" },
+  { id: "fleet", href: "/fleet", label: "Fleet & Autopilot", icon: "fleet" },
   { id: "roster", href: "/roster", label: "Agent roster", icon: "roster" },
 ];
 
@@ -180,6 +191,12 @@ function NavIcon({ name }: { name: IconName }) {
           <circle cx="12.5" cy="11.5" r="1.8" />
           <path d="M5.3 7.4 10.7 5.1M5.3 8.6 10.7 10.9" />
         </>
+      ) : name === "fleet" ? (
+        <>
+          <path d="M8 2.2 13.8 5.2 8 8.2 2.2 5.2 8 2.2Z" />
+          <path d="m2.2 8.2 5.8 3 5.8-3" />
+          <path d="m2.2 11.2 5.8 3 5.8-3" />
+        </>
       ) : name === "terminal" ? (
         <>
           <rect x="1.8" y="2.5" width="12.4" height="11" rx="1.5" />
@@ -270,12 +287,26 @@ function ModeList({
           <li key={mode.id}>
             <a
               href={href}
+              title={mode.label}
               aria-current={isCurrent ? "page" : undefined}
               data-control-room-entry={mode.controlEntry ? "" : undefined}
+              onClick={(event) => {
+                if (
+                  event.metaKey ||
+                  event.ctrlKey ||
+                  event.shiftKey ||
+                  event.altKey ||
+                  event.button !== 0
+                ) {
+                  return;
+                }
+                event.preventDefault();
+                navigateSpa(href);
+              }}
             >
               <span className="rail-item-main">
                 <NavIcon name={mode.icon} />
-                <span>{mode.label}</span>
+                <span className="rail-item-label">{mode.label}</span>
               </span>
               {mode.shortcut ? <kbd className="rail-kbd">{formatShortcut(mode.shortcut)}</kbd> : null}
             </a>
@@ -480,10 +511,23 @@ export function AppShell({
   const intelligenceItems = universeEnabled ? [...INTELLIGENCE, ...SKY_MODES] : INTELLIGENCE;
   const [threads, setThreads] = useState<RailThread[]>(() => readCachedThreads(project));
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
+  const [railCollapsed, setRailCollapsed] = useState(false);
 
   useEffect(() => {
     setThreads(readCachedThreads(project));
   }, [project]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const mod = event.metaKey || event.ctrlKey;
+      if (mod && !event.shiftKey && !event.altKey && event.key === "\\") {
+        event.preventDefault();
+        setRailCollapsed((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   useEffect(() => {
     const onSync = (event: Event) => {
@@ -513,17 +557,57 @@ export function AppShell({
     });
   const visibleThreads = orderedThreads.slice(0, 7);
   const needsCount = orderedThreads.filter((thread) => thread.lane === "needs_you").length;
+  const showBoardCardsInRail =
+    active !== "threads" && (visibleThreads.length > 0 || active === "board" || active === "home");
 
   return (
-    <div className="app-shell" data-app-shell="">
+    <div
+      className={`app-shell ${railCollapsed ? "is-rail-collapsed" : ""}`}
+      data-app-shell=""
+      data-rail-collapsed={railCollapsed ? "yes" : "no"}
+    >
       <nav className="rail" data-rail="" aria-label="Workspace">
         <div className="rail-brand">
-          <a href="/" className="rail-brand-link" aria-label="Jarvis IDE Home">
+          <a
+            href="/"
+            className="rail-brand-link"
+            aria-label="Jarvis IDE Home"
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+              e.preventDefault();
+              navigateSpa("/");
+            }}
+          >
             <span className="mark" aria-hidden="true" />
             <span className="rail-brand-title">Jarvis</span>
             <span className="rail-brand-tag">IDE</span>
           </a>
-          <ThemeSwitch />
+          <div className="rail-brand-actions">
+            <ThemeSwitch />
+            <button
+              type="button"
+              className="rail-collapse-btn"
+              data-rail-collapse=""
+              title={railCollapsed ? "Expand sidebar (Ctrl+\\)" : "Collapse sidebar (Ctrl+\\)"}
+              aria-label={railCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              onClick={() => setRailCollapsed((v) => !v)}
+            >
+              <svg
+                viewBox="0 0 16 16"
+                width="13"
+                height="13"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="2" y="2.5" width="12" height="11" rx="1.6" />
+                <path d="M5.8 2.5v11" />
+              </svg>
+            </button>
+          </div>
         </div>
         <div className="rail-context">
           <p className="rail-label">Project</p>
@@ -556,64 +640,68 @@ export function AppShell({
           <p className="rail-label">Workspace</p>
           <ModeList modes={WORKSPACE} active={active} project={project} />
 
-          <div className="rail-section-head">
-            <p className="rail-label">Threads</p>
-            {needsCount > 0 ? (
-              <span className="rail-badge rail-badge-wait" title={`${needsCount} waiting on you`}>
-                {needsCount} waiting
-              </span>
-            ) : orderedThreads.length > 0 ? (
-              <span className="rail-badge">{orderedThreads.length}</span>
-            ) : null}
-          </div>
-          {visibleThreads.length === 0 ? (
-            <p className="rail-empty-threads">Press N to capture an idea</p>
-          ) : (
-            <ul className="rail-threads" data-rail-threads="">
-              {visibleThreads.map((thread) => {
-                const href = `/board/cards/${encodeURIComponent(thread.id)}?project=${encodeURIComponent(project)}`;
-                const isSelected = (active === "board" || active === "home") && activeCardId === thread.id;
-                const tone = threadDotTone(thread);
-                return (
-                  <li key={thread.id}>
-                    <a
-                      href={href}
-                      className={isSelected ? "rail-thread rail-thread-active" : "rail-thread"}
-                      data-rail-thread={thread.id}
-                      data-thread-tone={tone}
-                      title={`${thread.title}${thread.agent ? ` · ${thread.agent}` : ""}`}
-                      onClick={(event) => {
-                        if (
-                          event.metaKey ||
-                          event.ctrlKey ||
-                          event.shiftKey ||
-                          event.altKey ||
-                          event.button !== 0
-                        ) {
-                          return;
-                        }
-                        if (active === "board" || active === "home") {
-                          event.preventDefault();
-                          window.dispatchEvent(
-                            new CustomEvent("jarvis-select-card", { detail: { cardId: thread.id } }),
-                          );
-                        } else if (active === "code") {
-                          event.preventDefault();
-                          window.dispatchEvent(
-                            new CustomEvent("jarvis-code-select-card", { detail: { cardId: thread.id } }),
-                          );
-                        }
-                      }}
-                    >
-                      <span className={`thread-dot thread-dot-${tone}`} aria-hidden="true" />
-                      <span className="rail-thread-title">{thread.title}</span>
-                      {thread.agent ? <span className="rail-thread-agent">{thread.agent}</span> : null}
-                    </a>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+          {showBoardCardsInRail ? (
+            <>
+              <div className="rail-section-head">
+                <p className="rail-label">Active Cards</p>
+                {needsCount > 0 ? (
+                  <span className="rail-badge rail-badge-wait" title={`${needsCount} waiting on you`}>
+                    {needsCount} waiting
+                  </span>
+                ) : orderedThreads.length > 0 ? (
+                  <span className="rail-badge">{orderedThreads.length}</span>
+                ) : null}
+              </div>
+              {visibleThreads.length === 0 ? (
+                <p className="rail-empty-threads">Press N to capture an idea</p>
+              ) : (
+                <ul className="rail-threads" data-rail-threads="">
+                  {visibleThreads.map((thread) => {
+                    const href = `/board/cards/${encodeURIComponent(thread.id)}?project=${encodeURIComponent(project)}`;
+                    const isSelected = (active === "board" || active === "home") && activeCardId === thread.id;
+                    const tone = threadDotTone(thread);
+                    return (
+                      <li key={thread.id}>
+                        <a
+                          href={href}
+                          className={isSelected ? "rail-thread rail-thread-active" : "rail-thread"}
+                          data-rail-thread={thread.id}
+                          data-thread-tone={tone}
+                          title={`${thread.title}${thread.agent ? ` · ${thread.agent}` : ""}`}
+                          onClick={(event) => {
+                            if (
+                              event.metaKey ||
+                              event.ctrlKey ||
+                              event.shiftKey ||
+                              event.altKey ||
+                              event.button !== 0
+                            ) {
+                              return;
+                            }
+                            if (active === "board" || active === "home") {
+                              event.preventDefault();
+                              window.dispatchEvent(
+                                new CustomEvent("jarvis-select-card", { detail: { cardId: thread.id } }),
+                              );
+                            } else if (active === "code") {
+                              event.preventDefault();
+                              window.dispatchEvent(
+                                new CustomEvent("jarvis-code-select-card", { detail: { cardId: thread.id } }),
+                              );
+                            }
+                          }}
+                        >
+                          <span className={`thread-dot thread-dot-${tone}`} aria-hidden="true" />
+                          <span className="rail-thread-title">{thread.title}</span>
+                          {thread.agent ? <span className="rail-thread-agent">{thread.agent}</span> : null}
+                        </a>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </>
+          ) : null}
 
           <p className="rail-label">Intelligence</p>
           <ModeList modes={intelligenceItems} active={active} project={project} />

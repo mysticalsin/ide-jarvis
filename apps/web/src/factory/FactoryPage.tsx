@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { familyLabel, formatMs, notRecordedIntel } from "../board/format";
+import { familyLabel, formatUiMs, notRecordedIntel } from "../board/format";
 import { PresenceMark } from "../chrome/PresenceMark";
 import { SignalRow } from "../board/MergeIntel";
 import { DaemonLinkBanner } from "../link/OfflineBanner";
@@ -195,7 +195,7 @@ function CanvasPage({ search }: FactoryPageProps) {
             <h2 data-inspector-stage={selectedStage.id}>{selectedStage.label}</h2>
             <p data-inspector-state={selectedStage.state}>{selectedStage.state}</p>
             <p data-inspector-elapsed={selectedStage.elapsed_ms}>
-              Elapsed {formatMs(selectedStage.elapsed_ms)}
+              Elapsed {formatUiMs(selectedStage.elapsed_ms) || "—"}
             </p>
             {selectedStage.cards.length === 0 ? (
               <p className="empty-state empty-inline">No cards in this stage.</p>
@@ -263,7 +263,7 @@ function StageButton({
       <span className="state-pill" data-state={stage.state}>
         {stage.state}
       </span>
-      <span className="stage-elapsed">{formatMs(stage.elapsed_ms)}</span>
+      <span className="stage-elapsed">{formatUiMs(stage.elapsed_ms) || "—"}</span>
       <ul className="stage-cards">
         {stage.cards.map((card) => (
           <li key={card.id} data-card-id={card.id} data-card-state={card.state}>

@@ -9,12 +9,13 @@ import {
   type ReactNode,
 } from "react";
 import { PresenceMark } from "../chrome/PresenceMark";
-import { cardTone, fleetRoster, laneCount, longestWaitMs } from "./fleet";
+import { cardTone, fleetRoster, laneCount, longestUiWaitMs } from "./fleet";
 import {
   familyLabel,
   formatBoardLines,
   formatMs,
-  inLaneMs,
+  formatUiMs,
+  inLaneUiMs,
   intelOf,
   LANE_LABEL,
   lastMessage,
@@ -144,7 +145,8 @@ function FleetStrip({
   const review = laneCount(board, "review");
   const ready = laneCount(board, "ready_to_merge");
   const needsCards = board.lanes.find((column) => column.lane === "needs_you")?.cards ?? [];
-  const longest = longestWaitMs(needsCards, nowMs);
+  const longest = longestUiWaitMs(needsCards, nowMs);
+  const longestText = formatUiMs(longest);
   const active = [
     ["needs_you", needs, "Needs you"],
     ["working", working, "Working"],
@@ -157,7 +159,7 @@ function FleetStrip({
     <div className="fleet" data-fleet="">
       <div className="fleet-counts">
         {active.map(([lane, count, label]) => {
-          const wait = lane === "needs_you" && longest != null ? ` · ${formatMs(longest)}` : "";
+          const wait = lane === "needs_you" && longestText ? ` · ${longestText}` : "";
           const pillClass =
             lane === "needs_you" && count > 0
               ? "pill pill-wait"
@@ -174,7 +176,7 @@ function FleetStrip({
               data-fleet-lane={lane}
               data-fleet-needs={lane === "needs_you" ? needs : undefined}
               data-fleet-working={lane === "working" ? working : undefined}
-              data-fleet-longest={lane === "needs_you" ? (longest == null ? "" : formatMs(longest)) : undefined}
+              data-fleet-longest={lane === "needs_you" ? longestText : undefined}
               onClick={() => {
                 if (viewMode === "board") focusLane(lane);
                 else if (lane === "needs_you") onTriage(triage === "needs_you" ? "all" : "needs_you");
@@ -310,19 +312,20 @@ function BoardListView({
   return (
     <div className="list-view" data-list-view="open" role="region" aria-label="Card list">
       {groups.map((group) => {
-        const longest = group.lane === "needs_you" ? longestWaitMs(group.cards, nowMs) : null;
+        const longest = group.lane === "needs_you" ? longestUiWaitMs(group.cards, nowMs) : null;
+        const longestText = formatUiMs(longest);
         return (
           <section key={group.lane} className="list-group" data-list-lane={group.lane}>
             <header className="list-group-head">
               <span className={`fleet-dot fleet-dot-${group.lane}`} aria-hidden="true" />
               <h2>{LANE_LABEL[group.lane] ?? group.lane}</h2>
               <span className="list-group-count">{group.cards.length}</span>
-              {longest != null ? <span className="lane-wait">longest {formatMs(longest)}</span> : null}
+              {longestText ? <span className="lane-wait">longest {longestText}</span> : null}
             </header>
             <div className="list-rows">
               {group.cards.map((card) => {
                 const tone = cardTone(group.lane, card);
-                const waited = formatMs(inLaneMs(card, nowMs));
+                const waited = formatUiMs(inLaneUiMs(card, nowMs));
                 const family = familyLabel(card.author_family);
                 const message = lastMessage(card, streamed[card.id]);
                 const intel = intelOf(card);
@@ -365,7 +368,7 @@ function BoardListView({
                         </span>
                       ) : null}
                     </span>
-                    <span className="wait-badge">{waited}</span>
+                    {waited ? <span className="wait-badge">{waited}</span> : null}
                     <div className="list-row-actions" onClick={(event) => event.stopPropagation()}>
                       {group.lane === "needs_you" ? (
                         <>
@@ -479,7 +482,7 @@ function BoardCard({
       ? `${card.eta.samples} samples. Waiting-on-you time is excluded.`
       : "not enough history. Waiting-on-you time is excluded.";
   const message = lastMessage(card, streamed);
-  const waited = formatMs(inLaneMs(card, nowMs));
+  const waited = formatUiMs(inLaneUiMs(card, nowMs));
   const tone = cardTone(lane, card);
   const family = familyLabel(card.author_family);
   const metaParts = [card.agent_id, family === "—" ? null : family, card.branch].filter(
@@ -538,7 +541,11 @@ function BoardCard({
             <span data-proposed-lane={proposed}> {LANE_LABEL[proposed] ?? proposed}</span>
           ) : null}
         </button>
-        <span className="wait-badge" data-in-lane={waited} data-wait={waited}>
+        <span
+          className={waited ? "wait-badge" : "wait-badge is-empty"}
+          data-in-lane={waited}
+          data-wait={waited}
+        >
           {waited}
         </span>
       </div>
@@ -1453,7 +1460,8 @@ export function BoardPage({ search }: BoardPageProps) {
                 Arrow keys move between cards. Enter opens a card. Escape closes it. Question mark lists shortcuts.
               </p>
             {board.lanes.map((column) => {
-              const longest = column.lane === "needs_you" ? longestWaitMs(column.cards, nowMs) : null;
+              const longest = column.lane === "needs_you" ? longestUiWaitMs(column.cards, nowMs) : null;
+              const longestText = formatUiMs(longest);
               const hinted =
                 dragging && hoverLane === column.lane
                   ? (dropHint(laneDrag(dragging.fromLane, column.lane)) ?? undefined)
@@ -1503,9 +1511,9 @@ export function BoardPage({ search }: BoardPageProps) {
                     {LANE_LABEL[column.lane] ?? column.lane}
                   </button>
                   <span>{column.cards.length}</span>
-                  {longest != null ? (
-                    <em className="lane-wait" data-longest-wait={formatMs(longest)}>
-                      longest {formatMs(longest)}
+                  {longestText ? (
+                    <em className="lane-wait" data-longest-wait={longestText}>
+                      longest {longestText}
                     </em>
                   ) : null}
                 </h2>

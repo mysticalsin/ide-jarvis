@@ -700,10 +700,12 @@ function AgentBuilderStudio({
                   <div className="hired-title-wrap">
                     <h3>{agent.name}</h3>
                     <span className="mono hired-meta">
-                      {agent.runtime} · {agent.model} → {agent.fallback_model}
+                      {RUNTIMES.find((r) => r.value === agent.runtime)?.label ?? agent.runtime} · {agent.model} → {agent.fallback_model}
                     </span>
                   </div>
-                  <span className="badge badge-pass">{agent.workspace_type}</span>
+                  <span className="badge badge-pass">
+                    {WORKSPACES.find((w) => w.value === agent.workspace_type)?.label ?? agent.workspace_type}
+                  </span>
                 </header>
                 <p className="hired-role">{agent.role}</p>
                 <div className="hired-chips">
@@ -738,6 +740,21 @@ function AgentBuilderStudio({
   );
 }
 
+function formatAgentFamily(family: string): string {
+  switch (family) {
+    case "open_ai":
+      return "OpenAI";
+    case "anthropic":
+      return "Anthropic";
+    case "google":
+      return "Google";
+    case "local":
+      return "Local";
+    default:
+      return family;
+  }
+}
+
 function RosterLists({ roster }: { roster: Roster }) {
   return (
     <div className="roster-live-grid">
@@ -754,7 +771,7 @@ function RosterLists({ roster }: { roster: Roster }) {
           >
             <div>
               <h3>{agent.id}</h3>
-              <p className="mono">{agent.family}</p>
+              <p className="mono muted">{formatAgentFamily(agent.family)}</p>
             </div>
             <span className={agent.active ? "badge badge-pass" : "badge"}>
               {agent.active ? "Active" : "No session"}
