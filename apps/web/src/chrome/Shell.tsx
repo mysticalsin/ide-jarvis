@@ -17,10 +17,11 @@ const EDITORS = [
   { id: "roster", href: "/roster", label: "Agent roster" },
   { id: "codemirror", href: "/codemirror", label: "CodeMirror 6" },
   { id: "monaco", href: "/monaco", label: "Monaco" },
+  { id: "crash-bundle", href: "/crash-bundle", label: "Crash report" },
 ] as const;
 
 function modeHref(id: string, href: string, project: string): string {
-  if (id === "board" || id === "control" || id === "factory" || id === "lessons" || id === "settings") {
+  if (id === "board" || id === "control" || id === "factory" || id === "lessons" || id === "settings" || id === "crash-bundle") {
     return `${href}?project=${encodeURIComponent(project)}`;
   }
   return href;

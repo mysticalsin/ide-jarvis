@@ -83,7 +83,7 @@ fn run(project: Option<&str>, query: &str) -> Response {
     let project = project.filter(|id| !id.is_empty());
     match board_route::with_log(|boards, store| {
         let events = match project {
-            Some(id) => store.read_project(id)?,
+            Some(id) => store.read_project_events(id)?,
             None => store.read_all()?,
         };
         Ok(collect(project, query, boards, &events))

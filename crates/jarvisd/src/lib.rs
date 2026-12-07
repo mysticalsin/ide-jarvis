@@ -10,6 +10,7 @@ mod agent_registry;
 mod board_route;
 mod commands;
 mod control;
+mod crash_bundle;
 mod ensure;
 mod enterprise;
 mod events;
@@ -48,6 +49,7 @@ use axum::response::Response;
 use axum::routing::get;
 use axum::{extract::Request, Router};
 
+pub use crash_bundle::install_crash_note_hook;
 pub use ensure::{default_port, ensure_daemon, DaemonSession};
 pub use healthz::{readiness, Readiness, ReadinessCheck};
 pub use qa::{events_from_qa_observations, map_qa_signal};
@@ -78,10 +80,11 @@ pub fn listen_addr(port: Option<u16>) -> SocketAddr {
 ///
 /// Health, readiness, the command catalog, events, search, the enterprise audit
 /// read, the board, card start, terminals, lessons, mobile pairing, the plugin
-/// registry, the hired-agent registry, the model gateway, the harness studio,
-/// workflow graph edits, the secrets-vault flag, project settings, and worktree
-/// lifecycle. The binary passes [`router_with_rate_limit`] so
-/// `JARVIS_RATE_LIMIT` and `JARVIS_RATE_LIMIT_WINDOW_SECS` apply.
+/// registry, the hired-agent registry, live roster, the model gateway, the
+/// harness studio, workflow graph edits, the secrets-vault flag, project
+/// settings, worktree lifecycle, and crash-report export. The binary passes
+/// [`router_with_rate_limit`] so `JARVIS_RATE_LIMIT` and
+/// `JARVIS_RATE_LIMIT_WINDOW_SECS` apply.
 pub fn router() -> Router {
     router_with_rate_limit(RateLimitPolicy::default())
 }
@@ -121,6 +124,7 @@ pub fn router_with_rate_limit(policy: RateLimitPolicy) -> Router {
         .merge(lessons::router())
         .merge(settings::router())
         .merge(worktree_lifecycle::router())
+        .merge(crash_bundle::router())
         .merge(jarvis_pty::router(start::pty_manager()))
         .layer(middleware::from_fn_with_state(limiter, rate_limit::apply))
         .layer(middleware::from_fn(allow_desktop_webview))

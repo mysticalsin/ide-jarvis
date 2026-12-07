@@ -358,6 +358,18 @@ pub(crate) fn card_events(card_id: &str) -> Result<Vec<Envelope>, String> {
     guard.store.read(card_id).map_err(|err| err.to_string())
 }
 
+/// Events stored for one org and project, in `(ts_ms, card_id, seq)` order.
+pub(crate) fn project_events(org_id: &str, project_id: &str) -> Result<Vec<Envelope>, String> {
+    let app = APP
+        .get()
+        .ok_or_else(|| "data directory was not initialized".to_owned())?;
+    let guard = app.lock();
+    guard
+        .store
+        .read_project(org_id, project_id)
+        .map_err(|err| err.to_string())
+}
+
 /// `org_id` from the card's first stored event.
 pub(crate) fn card_org(card_id: &str) -> Result<Option<String>, String> {
     let app = APP

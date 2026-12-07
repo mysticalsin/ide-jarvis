@@ -38,6 +38,7 @@ async fn run() -> Result<(), Failure> {
         jarvisd::RateLimitPolicy::from_env().map_err(|message| Failure { code: 2, message })?;
     let data_dir = args.data_dir.unwrap_or_else(default_data_dir);
     jarvisd::init(data_dir.clone()).map_err(|message| Failure { code: 1, message })?;
+    jarvisd::install_crash_note_hook(data_dir.clone());
     let addr = jarvisd::listen_addr(args.port);
     let listener = match TcpListener::bind(addr).await {
         Ok(listener) => listener,

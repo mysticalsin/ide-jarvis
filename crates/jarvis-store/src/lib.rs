@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS events (
     body JSON NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS events_card_id_seq ON events (card_id, seq);
+CREATE INDEX IF NOT EXISTS events_org_project ON events (org_id, project_id, ts_ms);
 ";
 
 const INSERT_EVENT: &str = "
@@ -42,7 +43,13 @@ const SELECT_CARD_IDS: &str = "
 SELECT DISTINCT card_id FROM events ORDER BY card_id ASC
 ";
 
-const SELECT_PROJECT: &str = "
+const SELECT_ORG_PROJECT: &str = "
+SELECT body FROM events
+WHERE org_id = ?1 AND project_id = ?2
+ORDER BY ts_ms ASC, card_id ASC, seq ASC
+";
+
+const SELECT_PROJECT_EVENTS: &str = "
 SELECT body FROM events WHERE project_id = ?1 ORDER BY card_id ASC, seq ASC
 ";
 
@@ -186,6 +193,15 @@ impl EventStore {
         Ok(events)
     }
 
+    /// Events for one org and project, in `(ts_ms, card_id, seq)` order.
+    ///
+    /// Callers that build a projection, including the crash-report bundle,
+    /// use this instead of scanning every card. Rows for any other org or
+    /// project are not returned.
+    pub fn read_project(&self, org_id: &str, project_id: &str) -> Result<Vec<Envelope>> {
+        self.bodies(SELECT_ORG_PROJECT, params![org_id, project_id])
+    }
+
     /// Distinct card ids, in ascending order.
     ///
     /// A process that restarts can call [`EventStore::read`] once per id and
@@ -200,9 +216,9 @@ impl EventStore {
         Ok(ids)
     }
 
-    /// Events for one project, in card id then `seq` order.
-    pub fn read_project(&self, project_id: &str) -> Result<Vec<Envelope>> {
-        self.bodies(SELECT_PROJECT, params![project_id])
+    /// Events for one project across orgs, in card id then `seq` order.
+    pub fn read_project_events(&self, project_id: &str) -> Result<Vec<Envelope>> {
+        self.bodies(SELECT_PROJECT_EVENTS, params![project_id])
     }
 
     /// Every stored event, in project id, card id, then `seq` order.
