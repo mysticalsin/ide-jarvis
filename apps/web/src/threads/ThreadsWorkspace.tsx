@@ -27,6 +27,7 @@ import { AgentToolTraceList, LiveAgentRunCard, type LiveAgentState } from "./Age
 import { runAutonomousAgentStream } from "./agentStream";
 import { ParsedDiffView, RichMessage, StudioIcon } from "./ThreadFormatting";
 import { ProjectVmModal, ProjectVmPill, type ProjectVmResponse } from "../vm/ProjectVmModal";
+import { FIRST_TASKS } from "../onboarding/WelcomeFlow";
 
 type InspectorTab = "diff" | "files" | "terminal" | "preview";
 type DiffScope = "turn" | "unstaged";
@@ -42,17 +43,25 @@ const PERMISSION_MODES: ReadonlyArray<{
   { id: "full_auto", label: "Full Auto", hint: "Autonomous multi-file edits with checkpoints" },
 ];
 
-const STARTER_PROMPTS = [
-  "Audit recent diff and harden edge cases",
-  "Add unit tests covering the core logic",
-  "Explain architecture and highlight hotspots",
-];
+/** P0-4 starter templates: the label is shown, the full prompt fills the composer (never auto-sent). */
+const STARTER_PROMPTS = FIRST_TASKS;
 
-function parseQuery(search: string): { project: string; initialThreadId: string | null } {
+function focusThreadPrompt() {
+  const field = document.querySelector<HTMLTextAreaElement>("[data-threads-prompt]");
+  field?.focus();
+  field?.setSelectionRange(field.value.length, field.value.length);
+}
+
+function parseQuery(search: string): {
+  project: string;
+  initialThreadId: string | null;
+  initialPrompt: string;
+} {
   const params = new URLSearchParams(search);
   return {
     project: params.get("project") || "jarvis",
     initialThreadId: params.get("thread") || null,
+    initialPrompt: (params.get("prompt") ?? "").slice(0, 4000),
   };
 }
 
@@ -87,7 +96,7 @@ function shortTime(ts: number): string {
 }
 
 export function ThreadsWorkspace({ search }: { search: string }) {
-  const { project, initialThreadId } = parseQuery(search);
+  const { project, initialThreadId, initialPrompt } = parseQuery(search);
 
   // Core data
   const [ready, setReady] = useState(false);
@@ -128,7 +137,7 @@ export function ThreadsWorkspace({ search }: { search: string }) {
   const [parallelKeys, setParallelKeys] = useState<string[]>([]);
 
   // Composer input, autonomous VM agent & context attachments
-  const [prompt, setPrompt] = useState("");
+  const [prompt, setPrompt] = useState(initialPrompt);
   const [attachedFiles, setAttachedFiles] = useState<string[]>([]);
   const [includeDiff, setIncludeDiff] = useState(false);
   const [agentMode, setAgentMode] = useState(false);
@@ -416,6 +425,7 @@ export function ThreadsWorkspace({ search }: { search: string }) {
     if (typeof window === "undefined" || window.location.hash.startsWith("#/")) return;
     const params = new URLSearchParams(window.location.search);
     params.set("project", project);
+    params.delete("prompt");
     if (activeThreadId) params.set("thread", activeThreadId);
     else params.delete("thread");
     const nextUrl = `/threads?${params.toString()}`;
@@ -1228,7 +1238,17 @@ export function ThreadsWorkspace({ search }: { search: string }) {
               <section className="thr-group" data-thread-group="active">
                 <p className="thr-group-label">Active · {activeThreads.length}</p>
                 {activeThreads.length === 0 ? (
-                  <p className="thr-empty-hint">No threads yet. Start one below.</p>
+                  <div className="thr-empty-hint" data-threads-empty="">
+                    <p>No threads yet.</p>
+                    <button
+                      type="button"
+                      className="btn-accent"
+                      data-threads-empty-start=""
+                      onClick={focusThreadPrompt}
+                    >
+                      Start your first thread
+                    </button>
+                  </div>
                 ) : (
                   activeThreads.map(renderSidebarItem)
                 )}
@@ -1517,12 +1537,17 @@ export function ThreadsWorkspace({ search }: { search: string }) {
                 <div className="thr-starters">
                   {STARTER_PROMPTS.map((starter) => (
                     <button
-                      key={starter}
+                      key={starter.id}
                       type="button"
                       className="thr-starter-pill"
-                      onClick={() => setPrompt(starter)}
+                      data-threads-starter={starter.id}
+                      title={starter.prompt}
+                      onClick={() => {
+                        setPrompt(starter.prompt);
+                        window.requestAnimationFrame(focusThreadPrompt);
+                      }}
                     >
-                      {starter}
+                      {starter.label}
                     </button>
                   ))}
                 </div>

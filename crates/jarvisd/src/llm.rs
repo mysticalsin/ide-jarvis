@@ -1683,6 +1683,36 @@ pub(crate) fn providers_snapshot() -> Vec<Value> {
         .collect()
 }
 
+/// Preset provider API-key env vars that are set and non-empty on this host.
+///
+/// Reports the variable *name* and the preset it belongs to. The value is never read
+/// into the response.
+pub(crate) fn preset_env_keys_present() -> Vec<Value> {
+    PRESETS
+        .iter()
+        .filter(|preset| !preset.api_key_env.is_empty())
+        .filter(|preset| {
+            std::env::var_os(preset.api_key_env)
+                .map(|v| !v.is_empty())
+                .unwrap_or(false)
+        })
+        .map(|preset| {
+            json!({
+                "kind": "env_key",
+                "id": preset.id,
+                "name": preset.name,
+                "env": preset.api_key_env,
+                "protocol": preset.protocol,
+                "family": preset.family,
+                "default_model": preset.default_model,
+                "base_url": preset.base_url,
+                "available": true,
+                "configured": false,
+            })
+        })
+        .collect()
+}
+
 pub(crate) fn token_meter_summary() -> Value {
     let Ok(data_dir) = board_route::data_dir() else {
         return json!({

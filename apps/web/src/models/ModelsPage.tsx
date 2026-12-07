@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { showToast } from "../chrome/Toast";
+import { openWelcome, PROVIDERS_CHANGED_EVENT } from "../onboarding/WelcomeFlow";
 
 type LlmProtocol = "openai_compatible" | "anthropic" | "google_gemini" | "ollama";
 type AuthMode = "keychain" | "env_var" | "none";
@@ -59,6 +61,9 @@ const PROTOCOLS: ReadonlyArray<{ value: LlmProtocol; label: string }> = [
 ];
 
 const FAMILIES = ["open_ai", "anthropic", "google", "local", "other"] as const;
+
+/** P0-4: presets offered as one-click form fills in the "no provider" empty state. */
+const EMPTY_STATE_PRESETS = ["openai", "anthropic", "google-gemini", "ollama"] as const;
 
 function projectFromSearch(search: string): string {
   return new URLSearchParams(search).get("project") || "jarvis";
@@ -194,6 +199,9 @@ export function ModelsPage({ search }: { search: string }) {
 
   useEffect(() => {
     void load();
+    const reload = () => void load();
+    window.addEventListener(PROVIDERS_CHANGED_EVENT, reload);
+    return () => window.removeEventListener(PROVIDERS_CHANGED_EVENT, reload);
   }, [load]);
 
   const activeChatProvider = providers.find((p) => p.id === chatProviderId) ?? null;
@@ -347,18 +355,60 @@ export function ModelsPage({ search }: { search: string }) {
   }
 
   async function onDelete(providerId: string) {
+    const removed = providers.find((p) => p.id === providerId) ?? null;
     const response = await fetch(`/v1/llm/providers/${encodeURIComponent(providerId)}`, {
       method: "DELETE",
     });
-    if (response.ok) {
-      if (editingId === providerId) setEditingId(null);
-      setTestResults((current) => {
-        const next = { ...current };
-        delete next[providerId];
-        return next;
-      });
-      await load();
+    if (!response.ok) {
+      showToast({ message: `Could not delete ${removed?.name ?? providerId} (${response.status})`, tone: "error", kind: "llm-provider-delete" });
+      return;
     }
+    if (removed) {
+      showToast({
+        message: `Deleted ${removed.name}`,
+        kind: "llm-provider-delete",
+        detail:
+          removed.auth_mode === "keychain"
+            ? "Undo restores the connection settings, not the secret. A key kept in session memory must be re-entered."
+            : undefined,
+        undo: {
+          run: async () => {
+            // Re-upsert the saved config. The API key is never sent back to the browser,
+            // so it cannot be restored from here.
+            const restore = await fetch("/v1/llm/providers", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({
+                id: removed.id,
+                name: removed.name,
+                protocol: removed.protocol,
+                family: removed.family,
+                base_url: removed.base_url,
+                default_model: removed.default_model,
+                models: removed.models,
+                auth_mode: removed.auth_mode,
+                api_key_env: removed.api_key_env,
+                headers: removed.headers,
+                is_default: removed.is_default,
+              }),
+            });
+            const body = (await restore.json().catch(() => ({}))) as { provider?: LlmProvider; error?: string };
+            if (!restore.ok || !body.provider) throw new Error(body.error ?? `Restore failed (${restore.status})`);
+            await load();
+            return body.provider.has_credential || body.provider.auth_mode === "none"
+              ? `Restored ${body.provider.name}`
+              : `Restored ${body.provider.name} — re-enter its API key`;
+          },
+        },
+      });
+    }
+    if (editingId === providerId) setEditingId(null);
+    setTestResults((current) => {
+      const next = { ...current };
+      delete next[providerId];
+      return next;
+    });
+    await load();
   }
 
   async function submitChat() {
@@ -626,9 +676,41 @@ export function ModelsPage({ search }: { search: string }) {
                 </span>
               </div>
               {providers.length === 0 ? (
-                <p className="settings-empty" data-llm-empty="">
-                  No LLM connected yet. Pick any preset on the left — OpenAI, Anthropic, Gemini, OpenRouter, Ollama, or your own custom endpoint — and save.
-                </p>
+                <div className="settings-empty llm-empty" data-llm-empty="">
+                  <p>
+                    No LLM connected yet. Pick any preset on the left — OpenAI, Anthropic, Gemini, OpenRouter, Ollama, or your own custom endpoint — and save.
+                  </p>
+                  <button type="button" className="btn-accent" data-llm-empty-setup="" onClick={openWelcome}>
+                    Auto-detect &amp; set up
+                  </button>
+                  <div className="empty-templates" data-empty-templates="models">
+                    <span className="empty-templates-label">Or fill the form for</span>
+                    {EMPTY_STATE_PRESETS.map((presetId) => {
+                      const preset = presets.find((item) => item.id === presetId);
+                      if (!preset) return null;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          className="empty-template"
+                          data-llm-empty-preset={preset.id}
+                          onClick={() => {
+                            applyPreset(preset);
+                            window.requestAnimationFrame(() => {
+                              const target =
+                                preset.auth_mode === "keychain"
+                                  ? document.querySelector<HTMLInputElement>("[data-llm-api-key]")
+                                  : document.querySelector<HTMLInputElement>("[data-llm-default-model]");
+                              target?.focus();
+                            });
+                          }}
+                        >
+                          {preset.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               ) : (
                 <div className="hired-cards">
                   {providers.map((provider) => {

@@ -31,6 +31,7 @@ mod memory;
 mod merge_pr;
 mod mobile;
 mod needs_input;
+mod onboarding;
 mod projects;
 mod qa;
 mod rate_limit;
@@ -133,6 +134,7 @@ pub fn router_with_rate_limit(policy: RateLimitPolicy) -> Router {
         .merge(harness::router())
         .merge(lessons::router())
         .merge(settings::router())
+        .merge(onboarding::router())
         .merge(workspace_code::router())
         .merge(code_intel::router())
         .merge(agent_loop::router())

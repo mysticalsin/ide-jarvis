@@ -26,6 +26,7 @@ import {
   type HarnessProfile,
   type TaskSelectionResult,
 } from "../studio/types";
+import { showToast } from "../chrome/Toast";
 
 function parseQuery(search: string): {
   project: string;
@@ -682,6 +683,22 @@ export function CodeWorkspace({ search }: { search: string }) {
   const handleRevertHunk = useCallback(
     async (relPath: string, hunkPatch: string) => {
       if (!activeRoot) return;
+      // P0-5: no checkpoint API covers a single hunk, so snapshot the file's on-disk
+      // text before and after; Undo writes the "before" text back only if the file is
+      // still exactly as the revert left it.
+      const root = activeRoot;
+      const readDisk = async (): Promise<string | null> => {
+        try {
+          const params = new URLSearchParams({ project, root, path: relPath });
+          const response = await fetch(`/v1/code/file?${params.toString()}`, { cache: "no-store" });
+          if (!response.ok) return null;
+          const body = (await response.json()) as { content?: unknown };
+          return typeof body.content === "string" ? body.content : null;
+        } catch {
+          return null;
+        }
+      };
+      const before = await readDisk();
       const res = await fetch("/v1/code/git/revert-hunk", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -692,11 +709,39 @@ export function CodeWorkspace({ search }: { search: string }) {
           hunk_patch: hunkPatch,
         }),
       });
-      if (!res.ok) return;
+      if (!res.ok) {
+        const text = await res.text().catch(() => "");
+        showToast({ message: `Could not revert hunk in ${relPath}`, detail: text || undefined, tone: "error", kind: "hunk-revert" });
+        return;
+      }
       await reloadOpenTabFromDisk(relPath);
-      void refreshWorkspaceFiles(activeRoot);
+      void refreshWorkspaceFiles(root);
       setSaveBanner(`Reverted hunk in ${relPath}`);
       window.setTimeout(() => setSaveBanner(null), 2200);
+      const after = await readDisk();
+      const canUndo = before !== null && after !== null && before !== after;
+      showToast({
+        message: `Reverted hunk in ${relPath}`,
+        kind: "hunk-revert",
+        detail: canUndo ? undefined : "Undo unavailable: the file could not be snapshotted.",
+        undo: canUndo
+          ? {
+              run: async () => {
+                const now = await readDisk();
+                if (now !== after) throw new Error("File changed since the revert; not overwriting newer edits.");
+                const write = await fetch("/v1/code/file", {
+                  method: "POST",
+                  headers: { "content-type": "application/json" },
+                  body: JSON.stringify({ project, root, path: relPath, content: before }),
+                });
+                if (!write.ok) throw new Error(`Restore failed (${write.status})`);
+                await reloadOpenTabFromDisk(relPath);
+                void refreshWorkspaceFiles(root);
+                return "Hunk restored";
+              },
+            }
+          : undefined,
+      });
     },
     [activeRoot, project, reloadOpenTabFromDisk, refreshWorkspaceFiles],
   );
@@ -1655,6 +1700,18 @@ export function CodeWorkspace({ search }: { search: string }) {
             onLookupHover={handleLookupHover}
             onJumpToLocation={(p, l) => void handleJumpToLocation(p, l)}
             onRevertHunk={handleRevertHunk}
+            emptyActions={{
+              onQuickOpen: (query) => {
+                setQuickOpen(true);
+                setQuickQuery(query ?? "");
+                setQuickIdx(0);
+              },
+              onSearch: (query) => {
+                setExplorerOpen(true);
+                setExplorerTab("search");
+                setSearchQuery(query);
+              },
+            }}
           />
 
           <CodeTerminalDrawer

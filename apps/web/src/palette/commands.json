@@ -193,6 +193,15 @@
       "one_way_door": true,
       "availability": "mock",
       "effect": "one_way"
+    },
+    {
+      "id": "welcome.open",
+      "title": "Open welcome",
+      "group": "Help",
+      "phrases": ["setup jarvis", "welcome tour"],
+      "one_way_door": false,
+      "availability": "live",
+      "effect": "dispatch"
     }
   ]
 }

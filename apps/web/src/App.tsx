@@ -3,6 +3,7 @@ import { AuditLogPage } from "./audit/AuditLogPage";
 import { BoardPage } from "./board/BoardPage";
 import { PresenceMark } from "./chrome/PresenceMark";
 import { AppShell } from "./chrome/Shell";
+import { ToastHost } from "./chrome/Toast";
 import { ControlRoom } from "./control/ControlRoom";
 import { ControlRoomStub } from "./control/ControlRoomStub";
 import { CrashBundlePage } from "./crash/CrashBundlePage";
@@ -11,6 +12,7 @@ import { FactoryPage } from "./factory/FactoryPage";
 import { FleetPage } from "./fleet/FleetPage";
 import { LessonStudio } from "./lessons/LessonStudio";
 import { ModelsPage } from "./models/ModelsPage";
+import { WelcomeHost } from "./onboarding/WelcomeFlow";
 import { CommandPalette } from "./palette/CommandPalette";
 import { RegistryPage } from "./registry/RegistryPage";
 import { RosterPage } from "./roster/RosterPage";
@@ -214,6 +216,8 @@ export function App() {
         {content}
       </AppShell>
       <CommandPalette project={project} search={search} />
+      <WelcomeHost project={project} />
+      <ToastHost />
     </>
   );
 }
