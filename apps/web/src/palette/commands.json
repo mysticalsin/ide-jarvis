@@ -1,0 +1,198 @@
+{
+  "commands": [
+    {
+      "id": "mode.code",
+      "title": "Open Code",
+      "group": "Modes",
+      "shortcut": "Mod+1",
+      "mode_index": 1,
+      "phrases": ["open code", "code mode"],
+      "one_way_door": false,
+      "availability": "live",
+      "effect": "navigate",
+      "href": "/codemirror"
+    },
+    {
+      "id": "mode.board",
+      "title": "Open Board",
+      "group": "Modes",
+      "shortcut": "Mod+2",
+      "mode_index": 2,
+      "phrases": ["open board", "show the board"],
+      "one_way_door": false,
+      "availability": "live",
+      "effect": "navigate",
+      "href": "/board"
+    },
+    {
+      "id": "mode.factory",
+      "title": "Open Factory",
+      "group": "Modes",
+      "shortcut": "Mod+3",
+      "mode_index": 3,
+      "phrases": ["open factory", "factory canvas"],
+      "one_way_door": false,
+      "availability": "live",
+      "effect": "navigate",
+      "href": "/factory"
+    },
+    {
+      "id": "mode.control",
+      "title": "Open Control Room",
+      "group": "Modes",
+      "shortcut": "Mod+4",
+      "mode_index": 4,
+      "phrases": ["open control room", "terminal wall"],
+      "one_way_door": false,
+      "availability": "live",
+      "effect": "navigate",
+      "href": "/control-room"
+    },
+    {
+      "id": "mode.memory",
+      "title": "Open Memory",
+      "group": "Modes",
+      "shortcut": "Mod+5",
+      "mode_index": 5,
+      "phrases": ["open memory", "memory mode"],
+      "one_way_door": false,
+      "availability": "mock",
+      "effect": "navigate",
+      "href": "/memory"
+    },
+    {
+      "id": "mode.studio",
+      "title": "Open Studio",
+      "group": "Modes",
+      "shortcut": "Mod+6",
+      "mode_index": 6,
+      "phrases": ["open studio", "harness studio"],
+      "one_way_door": false,
+      "availability": "mock",
+      "effect": "navigate",
+      "href": "/studio"
+    },
+    {
+      "id": "mode.universe",
+      "title": "Open Universe",
+      "group": "Modes",
+      "shortcut": "Mod+7",
+      "mode_index": 7,
+      "phrases": ["open universe", "universe mode"],
+      "one_way_door": false,
+      "availability": "live",
+      "effect": "navigate",
+      "href": "/universe"
+    },
+    {
+      "id": "mode.brain",
+      "title": "Open Brain",
+      "group": "Modes",
+      "shortcut": "Mod+8",
+      "mode_index": 8,
+      "phrases": ["open brain", "brain mode"],
+      "one_way_door": false,
+      "availability": "live",
+      "effect": "navigate",
+      "href": "/brain"
+    },
+    {
+      "id": "palette.open",
+      "title": "Command palette",
+      "group": "Palette",
+      "shortcut": "Mod+K",
+      "phrases": ["command palette", "open commands"],
+      "one_way_door": false,
+      "availability": "live",
+      "effect": "palette"
+    },
+    {
+      "id": "hotkeys.show",
+      "title": "Hotkey hub",
+      "group": "Palette",
+      "shortcut": "Mod+/",
+      "phrases": ["hotkey hub", "show hotkeys", "keyboard shortcuts"],
+      "one_way_door": false,
+      "availability": "live",
+      "effect": "hotkeys"
+    },
+    {
+      "id": "idea.new",
+      "title": "New idea",
+      "group": "Actions",
+      "shortcut": "N",
+      "phrases": ["new idea", "capture an idea"],
+      "one_way_door": false,
+      "availability": "live",
+      "effect": "dispatch"
+    },
+    {
+      "id": "audit.open",
+      "title": "Open audit",
+      "group": "Actions",
+      "phrases": ["open audit", "show rejections"],
+      "one_way_door": false,
+      "availability": "live",
+      "effect": "dispatch"
+    },
+    {
+      "id": "route.registry",
+      "title": "Open runtime registry",
+      "group": "Navigate",
+      "phrases": ["open registry", "runtime registry"],
+      "one_way_door": false,
+      "availability": "live",
+      "effect": "navigate",
+      "href": "/registry"
+    },
+    {
+      "id": "route.monaco",
+      "title": "Open Monaco benchmark",
+      "group": "Navigate",
+      "phrases": ["open monaco", "monaco benchmark"],
+      "one_way_door": false,
+      "availability": "live",
+      "effect": "navigate",
+      "href": "/monaco"
+    },
+    {
+      "id": "route.home",
+      "title": "Open editor benchmark",
+      "group": "Navigate",
+      "phrases": ["editor benchmark", "open home"],
+      "one_way_door": false,
+      "availability": "live",
+      "effect": "navigate",
+      "href": "/"
+    },
+    {
+      "id": "merge.approve",
+      "title": "Approve merge",
+      "group": "Actions",
+      "phrases": ["approve merge", "approve the merge"],
+      "one_way_door": true,
+      "needs_card": true,
+      "availability": "live",
+      "effect": "one_way"
+    },
+    {
+      "id": "card.drop",
+      "title": "Drop card",
+      "group": "Actions",
+      "phrases": ["drop card", "drop this card"],
+      "one_way_door": true,
+      "needs_card": true,
+      "availability": "live",
+      "effect": "one_way"
+    },
+    {
+      "id": "deploy.start",
+      "title": "Deploy",
+      "group": "Actions",
+      "phrases": ["deploy", "start deploy"],
+      "one_way_door": true,
+      "availability": "mock",
+      "effect": "one_way"
+    }
+  ]
+}

@@ -5,6 +5,7 @@ members = [
     "crates/jarvis-log",
     "crates/jarvis-board",
     "crates/jarvis-codegraph",
+    "crates/jarvis-commands",
     "crates/jarvis-harness",
     "crates/jarvis-store",
     "crates/jarvis-pty",

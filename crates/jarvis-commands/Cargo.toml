@@ -1,0 +1,13 @@
+[package]
+name = "jarvis-commands"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Shared command catalog for the palette, hotkeys, and voice phrase resolve"
+publish = false
+
+# serde and serde_json are the workspace pins. Checked 2026-12-06.
+# This crate reads the committed catalog. It does not open sockets or write events.
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true

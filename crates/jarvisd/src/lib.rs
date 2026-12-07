@@ -8,6 +8,7 @@ use std::path::PathBuf;
 
 mod agent_registry;
 mod board_route;
+mod commands;
 mod control;
 mod ensure;
 mod enterprise;
@@ -72,11 +73,12 @@ pub fn listen_addr(port: Option<u16>) -> SocketAddr {
 
 /// Routes served by the daemon with the default quota.
 ///
-/// Health, readiness, events, the enterprise audit read, the board, card start,
-/// terminals, lessons, mobile pairing, the plugin registry, the hired-agent
-/// registry, the model gateway, the secrets-vault flag, project settings, and
-/// worktree lifecycle. The binary passes [`router_with_rate_limit`] so
-/// `JARVIS_RATE_LIMIT` and `JARVIS_RATE_LIMIT_WINDOW_SECS` apply.
+/// Health, readiness, the command catalog, events, the enterprise audit read,
+/// the board, card start, terminals, lessons, mobile pairing, the plugin
+/// registry, the hired-agent registry, the model gateway, the secrets-vault
+/// flag, project settings, and worktree lifecycle. The binary passes
+/// [`router_with_rate_limit`] so `JARVIS_RATE_LIMIT` and
+/// `JARVIS_RATE_LIMIT_WINDOW_SECS` apply.
 pub fn router() -> Router {
     router_with_rate_limit(RateLimitPolicy::default())
 }
@@ -91,6 +93,7 @@ pub fn router_with_rate_limit(policy: RateLimitPolicy) -> Router {
     Router::new()
         .route("/v1/health", get(health))
         .route("/healthz", get(healthz::handle))
+        .merge(commands::router())
         .merge(events::router())
         .merge(enterprise::router())
         .merge(secrets::router())

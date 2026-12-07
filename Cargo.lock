@@ -1812,6 +1812,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "jarvis-commands"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "jarvis-control"
 version = "0.1.0"
 dependencies = [
@@ -1975,6 +1983,7 @@ dependencies = [
  "hex",
  "jarvis-agents",
  "jarvis-board",
+ "jarvis-commands",
  "jarvis-control",
  "jarvis-events",
  "jarvis-gateway",
