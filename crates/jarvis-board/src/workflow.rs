@@ -148,6 +148,24 @@ pub enum Op {
         x: i32,
         y: i32,
     },
+    PlaceCustomAgent {
+        agent_id: String,
+        name: String,
+        role_prompt: String,
+        model: String,
+        skills: Vec<String>,
+        tools: Vec<String>,
+        x: i32,
+        y: i32,
+    },
+    MoveNode {
+        id: String,
+        x: i32,
+        y: i32,
+    },
+    RemoveNode {
+        id: String,
+    },
     SetNode {
         id: String,
         name: String,
@@ -160,6 +178,9 @@ pub enum Op {
         from: String,
         to: String,
         kind: FlowKind,
+    },
+    Disconnect {
+        edge_id: String,
     },
     Group {
         node_ids: Vec<String>,
@@ -512,6 +533,62 @@ pub fn apply(workflow: &Workflow, op: Op) -> Result<OpOutput, Fault> {
             result.added_id = Some(id);
             Ok(result)
         }
+        Op::PlaceCustomAgent {
+            agent_id,
+            name,
+            role_prompt,
+            model,
+            skills,
+            tools,
+            x,
+            y,
+        } => {
+            if agent_id.trim().is_empty() {
+                return Err(fault("unknown_agent", "", "agent id is empty"));
+            }
+            let id = alloc_node_id(&mut next);
+            let label = if name.trim().is_empty() {
+                agent_id.clone()
+            } else {
+                name
+            };
+            let mut node = new_node(&id, NodeKind::Agent, &label, x, y);
+            node.role_prompt = if role_prompt.trim().is_empty() {
+                default_prompt(NodeKind::Agent).to_owned()
+            } else {
+                role_prompt
+            };
+            node.model = model;
+            node.skills = skills;
+            node.tools = tools;
+            node.agent_id = Some(agent_id);
+            next.nodes.push(node);
+            let mut result = output(next);
+            result.added_id = Some(id);
+            Ok(result)
+        }
+        Op::MoveNode { id, x, y } => {
+            let Some(node) = next.nodes.iter_mut().find(|node| node.id == id) else {
+                return Err(fault("unknown_node", &id, format!("unknown node {id}")));
+            };
+            node.x = x;
+            node.y = y;
+            Ok(output(next))
+        }
+        Op::RemoveNode { id } => {
+            let before = next.nodes.len();
+            next.nodes.retain(|node| node.id != id);
+            if next.nodes.len() == before {
+                return Err(fault("unknown_node", &id, format!("unknown node {id}")));
+            }
+            next.edges.retain(|edge| edge.from != id && edge.to != id);
+            for node in &mut next.nodes {
+                if node.group.as_deref() == Some(id.as_str()) {
+                    node.group = None;
+                }
+            }
+            Ok(output(next))
+        }
         Op::SetNode {
             id,
             name,
@@ -554,6 +631,18 @@ pub fn apply(workflow: &Workflow, op: Op) -> Result<OpOutput, Fault> {
             let mut result = output(next);
             result.added_id = Some(id);
             Ok(result)
+        }
+        Op::Disconnect { edge_id } => {
+            let before = next.edges.len();
+            next.edges.retain(|edge| edge.id != edge_id);
+            if next.edges.len() == before {
+                return Err(fault(
+                    "unknown_edge",
+                    &edge_id,
+                    format!("unknown edge {edge_id}"),
+                ));
+            }
+            Ok(output(next))
         }
         Op::Group { node_ids, name } => {
             if node_ids.is_empty() {
@@ -1802,5 +1891,88 @@ mod tests {
                 },
             ),
         );
+    }
+
+    #[test]
+    fn move_node_disconnect_remove_node_and_place_custom_agent_mutate_graph_cleanly() {
+        let workflow = Workflow::blank("visual");
+        let custom = apply(
+            &workflow,
+            Op::PlaceCustomAgent {
+                agent_id: "qa-ninja".into(),
+                name: "QA Ninja".into(),
+                role_prompt: "Verify acceptance criteria in a real browser.".into(),
+                model: "gpt-5.4".into(),
+                skills: vec!["playwright".into()],
+                tools: vec!["browser".into()],
+                x: 80,
+                y: 120,
+            },
+        )
+        .expect("place custom agent");
+        let first_id = custom.added_id.clone().expect("added id");
+        assert_eq!(custom.workflow.nodes[0].name, "QA Ninja");
+        assert_eq!(
+            custom.workflow.nodes[0].agent_id.as_deref(),
+            Some("qa-ninja")
+        );
+
+        let moved = apply(
+            &custom.workflow,
+            Op::MoveNode {
+                id: first_id.clone(),
+                x: 340,
+                y: 220,
+            },
+        )
+        .expect("move node");
+        assert_eq!(moved.workflow.nodes[0].x, 340);
+        assert_eq!(moved.workflow.nodes[0].y, 220);
+
+        let second = apply(
+            &moved.workflow,
+            Op::AddNode {
+                kind: NodeKind::Review,
+                x: 600,
+                y: 220,
+            },
+        )
+        .expect("add review");
+        let second_id = second.added_id.clone().expect("second id");
+
+        let connected = apply(
+            &second.workflow,
+            Op::Connect {
+                from: first_id.clone(),
+                to: second_id.clone(),
+                kind: FlowKind::Success,
+            },
+        )
+        .expect("connect");
+        let edge_id = connected.added_id.clone().expect("edge id");
+        assert_eq!(connected.workflow.edges.len(), 1);
+
+        let disconnected =
+            apply(&connected.workflow, Op::Disconnect { edge_id }).expect("disconnect");
+        assert!(disconnected.workflow.edges.is_empty());
+
+        let reconnected = apply(
+            &disconnected.workflow,
+            Op::Connect {
+                from: first_id.clone(),
+                to: second_id.clone(),
+                kind: FlowKind::Success,
+            },
+        )
+        .expect("reconnect");
+        let removed = apply(
+            &reconnected.workflow,
+            Op::RemoveNode {
+                id: first_id.clone(),
+            },
+        )
+        .expect("remove node");
+        assert_eq!(removed.workflow.nodes.len(), 1);
+        assert!(removed.workflow.edges.is_empty());
     }
 }

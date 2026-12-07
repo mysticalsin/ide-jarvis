@@ -63,6 +63,9 @@ export interface PaletteAgent {
   model: string;
   skills: string[];
   tools: string[];
+  source?: "builtin" | "hired";
+  runtime?: string;
+  avatar?: string;
 }
 
 export interface TemplateInfo {

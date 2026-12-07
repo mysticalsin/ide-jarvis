@@ -96,12 +96,72 @@ async fn library(Query(query): Query<SearchQuery>) -> Json<Value> {
     Json(json!({ "entries": entries }))
 }
 
-async fn agents() -> Json<Value> {
-    Json(json!({ "agents": workflow::palette() }))
+#[derive(Deserialize)]
+struct PaletteQuery {
+    org_id: Option<String>,
+    project_id: Option<String>,
+}
+
+async fn agents(Query(query): Query<PaletteQuery>) -> Json<Value> {
+    let mut entries: Vec<Value> = workflow::palette()
+        .iter()
+        .map(|agent| {
+            json!({
+                "id": agent.id,
+                "label": agent.label,
+                "role_prompt": agent.role_prompt,
+                "model": agent.model,
+                "skills": agent.skills,
+                "tools": agent.tools,
+                "source": "builtin",
+            })
+        })
+        .collect();
+    if let Some(project_id) = query
+        .project_id
+        .as_deref()
+        .filter(|id| !id.trim().is_empty())
+    {
+        let org_id = query.org_id.as_deref().unwrap_or("amaris");
+        for hired in crate::agent_registry::list_hired(org_id, project_id) {
+            entries.push(json!({
+                "id": hired.id,
+                "label": hired.name,
+                "role_prompt": hired.role,
+                "model": hired.model,
+                "skills": hired.skills,
+                "tools": hired.mcp_tools,
+                "runtime": hired.runtime,
+                "avatar": hired.avatar,
+                "source": "hired",
+            }));
+        }
+    }
+    Json(json!({ "agents": entries }))
 }
 
 async fn ops(Json(body): Json<OpRequest>) -> impl IntoResponse {
-    match workflow::apply(&body.workflow, body.action) {
+    let action = match body.action {
+        Op::PlaceAgent { agent_id, x, y }
+            if !workflow::palette().iter().any(|agent| agent.id == agent_id) =>
+        {
+            match crate::agent_registry::find_hired(&agent_id) {
+                Some(hired) => Op::PlaceCustomAgent {
+                    agent_id: hired.id,
+                    name: hired.name,
+                    role_prompt: hired.role,
+                    model: hired.model,
+                    skills: hired.skills,
+                    tools: hired.mcp_tools,
+                    x,
+                    y,
+                },
+                None => Op::PlaceAgent { agent_id, x, y },
+            }
+        }
+        other => other,
+    };
+    match workflow::apply(&body.workflow, action) {
         Ok(output) => (StatusCode::OK, Json(output)).into_response(),
         Err(fault) => fault_response(StatusCode::BAD_REQUEST, fault),
     }

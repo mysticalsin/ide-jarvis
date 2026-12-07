@@ -77,6 +77,7 @@ const PLATFORM: readonly NavItem[] = [
 const PROJECT_ROUTES = new Set([
   "board",
   "factory",
+  "roster",
   "studio",
   "lessons",
   "settings",

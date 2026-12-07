@@ -72,6 +72,16 @@ struct ScopeQuery {
     project_id: String,
 }
 
+pub(crate) fn list_hired(org_id: &str, project_id: &str) -> Vec<jarvis_agents::HiredAgent> {
+    with_registry(|registry| Ok(registry.agents(org_id, project_id))).unwrap_or_default()
+}
+
+pub(crate) fn find_hired(agent_id: &str) -> Option<jarvis_agents::HiredAgent> {
+    with_registry(|registry| Ok(registry.agent(agent_id).cloned()))
+        .ok()
+        .flatten()
+}
+
 async fn list_agents(Query(scope): Query<ScopeQuery>) -> Response {
     match with_registry(|registry| Ok(registry.agents(&scope.org_id, &scope.project_id))) {
         Ok(agents) => json_status(StatusCode::OK, json!({ "agents": agents })),

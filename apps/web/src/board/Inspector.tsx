@@ -70,6 +70,8 @@ export function Inspector({
   onAnswerCard,
   onMarkReady,
   onApproveMerge,
+  onApproveSpec,
+  onDropCard,
   intel,
   permalink,
 }: {
@@ -84,6 +86,8 @@ export function Inspector({
   onAnswerCard?: (cardId: string, action: "approve" | "deny" | "reply", text?: string) => void;
   onMarkReady?: (cardId: string) => void;
   onApproveMerge?: (cardId: string) => void;
+  onApproveSpec?: (cardId: string, specRef: string, size: string, touchedPaths: string[]) => void;
+  onDropCard?: (cardId: string) => void;
   intel?: MergeIntel;
   permalink?: string;
 }) {
@@ -94,6 +98,9 @@ export function Inspector({
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
   const [replyText, setReplyText] = useState("");
+  const [specRef, setSpecRef] = useState("");
+  const [specSize, setSpecSize] = useState("M");
+  const [touchedDraft, setTouchedDraft] = useState("");
   const closeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -103,6 +110,9 @@ export function Inspector({
   useEffect(() => {
     setCopied(false);
     setReplyText("");
+    setSpecRef("");
+    setSpecSize("M");
+    setTouchedDraft("");
   }, [cardId]);
 
   useEffect(() => {
@@ -270,6 +280,62 @@ export function Inspector({
             <button type="button" onClick={() => onStartAgent(card.id, "codex")}>
               Start Codex
             </button>
+          </div>
+        ) : null}
+
+        {card && lane === "ideas" && onApproveSpec && onDropCard ? (
+          <div className="inspector-action-card" data-inspector-idea-actions={card.id}>
+            <div className="idea-spec-grid">
+              <div className="idea-spec-row">
+                <input
+                  data-inspector-spec-ref={card.id}
+                  placeholder="openspec/changes/…"
+                  value={specRef}
+                  onChange={(event) => setSpecRef(event.target.value)}
+                />
+                <select
+                  data-inspector-spec-size={card.id}
+                  aria-label="Spec size"
+                  value={specSize}
+                  onChange={(event) => setSpecSize(event.target.value)}
+                >
+                  <option>S</option>
+                  <option>M</option>
+                  <option>L</option>
+                </select>
+              </div>
+              <input
+                data-inspector-touched-paths={card.id}
+                placeholder="Touched paths (src/a.rs, src/b.rs)"
+                aria-label="Touched paths"
+                value={touchedDraft}
+                onChange={(event) => setTouchedDraft(event.target.value)}
+              />
+              <div className="idea-spec-buttons">
+                <button
+                  type="button"
+                  className="btn-accent"
+                  data-inspector-approve-spec={card.id}
+                  onClick={() => {
+                    const paths = touchedDraft
+                      .split(/[\s,]+/)
+                      .map((p) => p.trim())
+                      .filter((p) => p.length > 0);
+                    onApproveSpec(card.id, specRef, specSize, paths);
+                  }}
+                >
+                  Approve spec
+                </button>
+                <button
+                  type="button"
+                  className="btn-ghost-danger"
+                  data-inspector-drop={card.id}
+                  onClick={() => onDropCard(card.id)}
+                >
+                  Drop
+                </button>
+              </div>
+            </div>
           </div>
         ) : null}
 

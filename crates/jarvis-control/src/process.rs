@@ -137,7 +137,14 @@ fn child_pids(proc_root: &Path, parent: u32) -> Result<Vec<u32>, ControlError> {
         let status_path = entry.path().join("status");
         let status = match fs::read_to_string(&status_path) {
             Ok(status) => status,
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(err)
+                if matches!(
+                    err.kind(),
+                    std::io::ErrorKind::NotFound | std::io::ErrorKind::PermissionDenied
+                ) || err.raw_os_error() == Some(3) =>
+            {
+                continue;
+            }
             Err(err) => return Err(ControlError::io(&status_path, err)),
         };
         if status_field(&status, "PPid").and_then(|value| value.parse::<u32>().ok()) == Some(parent)

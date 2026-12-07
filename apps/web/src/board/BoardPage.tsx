@@ -110,8 +110,9 @@ function focusLane(lane: string) {
 }
 
 type BoardViewMode = "board" | "list";
-type TriageFilter = "all" | "needs_you" | "active";
+type TriageFilter = "all" | "backlog" | "active" | "needs_you";
 
+const BACKLOG_LANES = new Set(["ideas", "specced", "ready"]);
 const ACTIVE_LANES = new Set(["ready", "working", "needs_you", "review", "qa", "ready_to_merge"]);
 
 function FleetStrip({
@@ -135,6 +136,8 @@ function FleetStrip({
   onAgentFilter: (agentId: string | null) => void;
   viewMode: BoardViewMode;
 }) {
+  const backlog =
+    laneCount(board, "ideas") + laneCount(board, "specced") + laneCount(board, "ready");
   const needs = laneCount(board, "needs_you");
   const working = laneCount(board, "working");
   const review = laneCount(board, "review");
@@ -187,6 +190,7 @@ function FleetStrip({
         {(
           [
             ["all", "All"],
+            ["backlog", `Backlog ${backlog}`],
             ["active", "Active"],
             ["needs_you", "Needs me"],
           ] as const
@@ -197,7 +201,10 @@ function FleetStrip({
             className={triage === id ? "triage-btn triage-btn-on" : "triage-btn"}
             data-triage={id}
             aria-pressed={triage === id}
-            onClick={() => onTriage(id)}
+            onClick={() => {
+              onTriage(id);
+              if (id === "backlog" && viewMode === "board") focusLane("ideas");
+            }}
           >
             {label}
           </button>
@@ -260,6 +267,7 @@ function BoardListView({
   onAnswerCard,
   onMarkReady,
   onApproveMerge,
+  onDropCard,
 }: {
   board: BoardResponse;
   nowMs: number;
@@ -274,11 +282,13 @@ function BoardListView({
   onAnswerCard: (cardId: string, action: "approve" | "deny" | "reply", text?: string) => void;
   onMarkReady: (cardId: string) => void;
   onApproveMerge: (cardId: string) => void;
+  onDropCard: (cardId: string) => void;
 }) {
   const groups = board.lanes
     .map((column) => ({
       lane: column.lane,
       cards: column.cards.filter((card) => {
+        if (triage === "backlog" && !BACKLOG_LANES.has(column.lane)) return false;
         if (triage === "needs_you" && column.lane !== "needs_you") return false;
         if (triage === "active" && !ACTIVE_LANES.has(column.lane)) return false;
         if (agentFilter && card.agent_id !== agentFilter) return false;
@@ -384,6 +394,19 @@ function BoardListView({
                           </button>
                           <button type="button" onClick={() => onStartAgent(card.id, "codex")}>
                             Codex
+                          </button>
+                        </>
+                      ) : group.lane === "ideas" ? (
+                        <>
+                          <button type="button" className="btn-accent" onClick={() => onOpen(card.id)}>
+                            Spec &amp; approve
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-ghost-danger"
+                            onClick={() => onDropCard(card.id)}
+                          >
+                            Drop
                           </button>
                         </>
                       ) : group.lane === "specced" ? (
@@ -1126,6 +1149,7 @@ export function BoardPage({ search }: BoardPageProps) {
 
   const filterActive = triage !== "all" || agentFilter != null;
   const cardMatchesFilter = (lane: string, card: Card): boolean => {
+    if (triage === "backlog" && !BACKLOG_LANES.has(lane)) return false;
     if (triage === "needs_you" && lane !== "needs_you") return false;
     if (triage === "active" && !ACTIVE_LANES.has(lane)) return false;
     if (agentFilter && card.agent_id !== agentFilter) return false;
@@ -1136,6 +1160,25 @@ export function BoardPage({ search }: BoardPageProps) {
       void sendCommand({ action: "ready", card_id: cardId });
     },
     [sendCommand],
+  );
+  const dropCard = useCallback(
+    (cardId: string) => {
+      void sendCommand({ action: "drop", card_id: cardId, reason: "dropped" });
+    },
+    [sendCommand],
+  );
+  const approveSpec = useCallback(
+    (cardId: string, specRef: string, size: string, touchedPaths: string[]) => {
+      void sendCommand({
+        action: "spec",
+        card_id: cardId,
+        spec_ref: specRef,
+        size,
+        repo_path: repo,
+        touched_paths: touchedPaths,
+      });
+    },
+    [repo, sendCommand],
   );
 
   return (
@@ -1365,6 +1408,7 @@ export function BoardPage({ search }: BoardPageProps) {
                 onAnswerCard={(cardId, action, text) => void answerCard(cardId, action, text)}
                 onMarkReady={markReady}
                 onApproveMerge={(cardId) => void approveMerge(cardId)}
+                onDropCard={dropCard}
               />
             ) : (
             <div className="lanes" role="region" aria-label="Board lanes" aria-describedby="board-keys-hint">
@@ -1777,6 +1821,8 @@ export function BoardPage({ search }: BoardPageProps) {
             onAnswerCard={(cardId, action, text) => void answerCard(cardId, action, text)}
             onMarkReady={markReady}
             onApproveMerge={(cardId) => void approveMerge(cardId)}
+            onApproveSpec={approveSpec}
+            onDropCard={dropCard}
             intel={intelOf(selectedCard)}
             permalink={permalink}
           />
