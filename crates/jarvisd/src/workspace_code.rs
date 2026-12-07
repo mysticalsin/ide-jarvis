@@ -3,6 +3,7 @@
 //! AI Composer backed by `jarvisd`'s universal LLM connector and auto-harness router.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::convert::Infallible;
 use std::ffi::OsString;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -12,7 +13,9 @@ use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::extract::{Path as AxumPath, Query};
-use axum::http::StatusCode;
+use axum::http::header::ACCEPT;
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
@@ -1386,9 +1389,80 @@ async fn delete_thread(
         .into_response()
 }
 
+/// `POST /v1/code/threads/{id}/send`.
+///
+/// Plain JSON by default. With `Accept: text/event-stream` the same turn is served
+/// over SSE: real upstream text deltas arrive as `delta` events while the provider
+/// streams, then one `done` event carries exactly the JSON body the non-streaming
+/// call returns (or one `error` event).
 async fn send_thread_message(
     AxumPath(thread_id): AxumPath<String>,
+    headers: HeaderMap,
     Json(body): Json<SendMessageBody>,
+) -> Response {
+    let wants_stream = headers
+        .get(ACCEPT)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.contains("text/event-stream"));
+    if !wants_stream {
+        return send_thread_message_inner(thread_id, body, None).await;
+    }
+    let (tx, rx) = tokio::sync::mpsc::channel::<Result<Event, Infallible>>(64);
+    tokio::spawn(async move {
+        let (dtx, mut drx) = tokio::sync::mpsc::unbounded_channel::<(String, Option<u64>)>();
+        let fwd_tx = tx.clone();
+        let forward = tokio::spawn(async move {
+            while let Some((text, ttft)) = drx.recv().await {
+                if let Some(ms) = ttft {
+                    let status = Event::default()
+                        .event("status")
+                        .data(json!({ "phase": "streaming", "ttft_ms": ms }).to_string());
+                    if fwd_tx.send(Ok(status)).await.is_err() {
+                        break;
+                    }
+                }
+                let ev = Event::default()
+                    .event("delta")
+                    .data(json!({ "text": text }).to_string());
+                if fwd_tx.send(Ok(ev)).await.is_err() {
+                    break;
+                }
+            }
+        });
+        let resp = send_thread_message_inner(thread_id, body, Some(dtx)).await;
+        let _ = forward.await;
+        let status = resp.status();
+        let payload: Value = axum::body::to_bytes(resp.into_body(), usize::MAX)
+            .await
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_else(|| json!({}));
+        let ev = if status.is_success() {
+            Event::default().event("done").data(payload.to_string())
+        } else {
+            let message = payload
+                .get("error")
+                .and_then(Value::as_str)
+                .unwrap_or("request failed")
+                .to_owned();
+            Event::default()
+                .event("error")
+                .data(json!({ "error": message, "status": status.as_u16() }).to_string())
+        };
+        let _ = tx.send(Ok(ev)).await;
+    });
+    let stream = futures_util::stream::unfold(rx, |mut rx| async {
+        rx.recv().await.map(|item| (item, rx))
+    });
+    Sse::new(stream)
+        .keep_alive(KeepAlive::default())
+        .into_response()
+}
+
+async fn send_thread_message_inner(
+    thread_id: String,
+    body: SendMessageBody,
+    delta_tx: Option<tokio::sync::mpsc::UnboundedSender<(String, Option<u64>)>>,
 ) -> Response {
     let project = safe_project(&body.project);
     let prompt = body.prompt.trim().to_owned();
@@ -1557,7 +1631,7 @@ async fn send_thread_message(
         Keep explanations crisp and grounded in the provided workspace context."
     );
 
-    let outcome = match llm::run_completion(llm::ChatBody {
+    let chat_body = llm::ChatBody {
         provider_id: body.provider_id,
         model: body.model,
         system: Some(system),
@@ -1566,13 +1640,26 @@ async fn send_thread_message(
         temperature: Some(0.2),
         max_tokens: Some(4096),
         scrub_secrets: body.scrub_secrets,
-    })
-    .await
-    {
+    };
+    let llm_result = match delta_tx {
+        Some(dtx) => {
+            llm::run_completion_stream(
+                chat_body,
+                move |text, ttft| {
+                    let _ = dtx.send((text.to_owned(), ttft));
+                },
+                None,
+            )
+            .await
+        }
+        None => llm::run_completion(chat_body).await,
+    };
+    let outcome = match llm_result {
         Ok(res) => res,
         Err((status, message)) => return err_resp(status, message),
     };
 
+    let hud = outcome.hud_json();
     let handoff_from_model = prev_assistant_model
         .as_ref()
         .filter(|prev| prev.as_str() != outcome.model.as_str())
@@ -1752,6 +1839,7 @@ async fn send_thread_message(
             "ok": true,
             "thread": updated_thread,
             "reply": assistant_turn,
+            "hud": hud,
             "harness": harness_pick.map(|h| json!({
                 "id": h.selected.id,
                 "name": h.selected.name,

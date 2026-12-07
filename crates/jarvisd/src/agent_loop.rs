@@ -14,9 +14,12 @@ use std::convert::Infallible;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
 use std::time::Instant;
 
 use axum::extract::Path as AxumPath;
+use axum::http::StatusCode;
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::routing::post;
 use axum::{Json, Router};
@@ -26,6 +29,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
 
+use crate::llm_stream::ToolCallFilter;
 use crate::workspace_code::{AgentToolTrace, FileCheckpoint, ProposedEdit, ThreadTurn};
 use crate::{board_route, code_intel, llm, sandbox, workspace_code};
 
@@ -101,6 +105,139 @@ async fn send_sse(
 ) -> Result<(), ()> {
     let ev = Event::default().event(event_name).data(payload.to_string());
     tx.send(Ok(ev)).await.map_err(|_| ())
+}
+
+/// Runs one LLM call with real upstream streaming and forwards every visible text
+/// delta to the SSE client the moment it arrives. `<tool_call>` blocks are hidden
+/// from the live text (they are parsed from the full reply afterwards).
+///
+/// The first delta also emits `status {phase: "streaming", ttft_ms}` with the time to
+/// first token measured inside jarvisd (request dispatch → first upstream delta), and
+/// a finished call emits `status {phase: "llm_done", hud}`.
+async fn stream_llm_step(
+    chat_req: llm::ChatBody,
+    tx: &mpsc::Sender<Result<Event, Infallible>>,
+    cancel: Option<Arc<AtomicBool>>,
+    step: usize,
+) -> Result<llm::CompletionOutcome, (StatusCode, String)> {
+    let (dtx, mut drx) = mpsc::unbounded_channel::<(String, Option<u64>)>();
+    let fut = llm::run_completion_stream(
+        chat_req,
+        move |text, ttft| {
+            let _ = dtx.send((text.to_owned(), ttft));
+        },
+        cancel,
+    );
+    tokio::pin!(fut);
+    let mut filter = ToolCallFilter::default();
+    let result = loop {
+        tokio::select! {
+            biased;
+            Some((text, ttft)) = drx.recv() => {
+                if let Some(ms) = ttft {
+                    let _ = send_sse(
+                        tx,
+                        "status",
+                        json!({ "phase": "streaming", "step": step, "ttft_ms": ms }),
+                    )
+                    .await;
+                }
+                let visible = filter.push(&text);
+                if !visible.is_empty() {
+                    let _ = send_sse(tx, "delta", json!({ "text": visible })).await;
+                }
+            }
+            res = &mut fut => break res,
+        }
+    };
+    while let Ok((text, _ttft)) = drx.try_recv() {
+        let visible = filter.push(&text);
+        if !visible.is_empty() {
+            let _ = send_sse(tx, "delta", json!({ "text": visible })).await;
+        }
+    }
+    let tail = filter.finish();
+    if !tail.is_empty() {
+        let _ = send_sse(tx, "delta", json!({ "text": tail })).await;
+    }
+    if let Ok(outcome) = &result {
+        let _ = send_sse(
+            tx,
+            "status",
+            json!({ "phase": "llm_done", "step": step, "hud": outcome.hud_json() }),
+        )
+        .await;
+    }
+    result
+}
+
+/// Run-level HUD: latest measured TTFT / tokens-per-second plus provider-reported
+/// totals. A total is `null` as soon as one call did not report it (no partial sums).
+#[derive(Default)]
+struct HudTotals {
+    calls: u32,
+    ttft_ms: Option<u64>,
+    tps: Option<f64>,
+    streamed: bool,
+    tokens_in: Option<u64>,
+    tokens_out: Option<u64>,
+    cost_usd: Option<f64>,
+    incomplete_in: bool,
+    incomplete_out: bool,
+    incomplete_cost: bool,
+}
+
+impl HudTotals {
+    fn add(&mut self, o: &llm::CompletionOutcome) {
+        self.calls += 1;
+        if o.ttft_ms.is_some() {
+            self.ttft_ms = o.ttft_ms;
+        }
+        if let Some(tps) = o.tokens_per_second() {
+            self.tps = Some(tps);
+        }
+        self.streamed |= o.streamed;
+        match o.tokens_in {
+            Some(n) if !self.incomplete_in => {
+                self.tokens_in = Some(self.tokens_in.unwrap_or(0) + n)
+            }
+            _ => {
+                self.incomplete_in = true;
+                self.tokens_in = None;
+            }
+        }
+        match o.tokens_out {
+            Some(n) if !self.incomplete_out => {
+                self.tokens_out = Some(self.tokens_out.unwrap_or(0) + n)
+            }
+            _ => {
+                self.incomplete_out = true;
+                self.tokens_out = None;
+            }
+        }
+        match o.cost_usd {
+            Some(c) if !self.incomplete_cost => {
+                self.cost_usd = Some(self.cost_usd.unwrap_or(0.0) + c)
+            }
+            _ => {
+                self.incomplete_cost = true;
+                self.cost_usd = None;
+            }
+        }
+    }
+
+    fn json(&self, total_ms: u64) -> Value {
+        json!({
+            "llm_calls": self.calls,
+            "ttft_ms": self.ttft_ms,
+            "tps": self.tps,
+            "total_ms": total_ms,
+            "tokens_in": self.tokens_in,
+            "tokens_out": self.tokens_out,
+            "cost_usd": self.cost_usd,
+            "streamed": self.streamed,
+        })
+    }
 }
 
 async fn execute_agent_loop(
@@ -278,6 +415,7 @@ async fn execute_agent_loop(
     let mut final_model = body.model.clone().unwrap_or_default();
     let mut final_provider = String::new();
     let mut total_scrubbed = 0usize;
+    let mut hud = HudTotals::default();
 
     for step in 1..=max_steps {
         let _ = send_sse(
@@ -298,9 +436,10 @@ async fn execute_agent_loop(
             scrub_secrets: true,
         };
 
-        let outcome = llm::run_completion(chat_req)
+        let outcome = stream_llm_step(chat_req, tx, None, step)
             .await
             .map_err(|(_, msg)| msg)?;
+        hud.add(&outcome);
         final_model = outcome.model.clone();
         final_provider = outcome.provider_name.clone();
         total_scrubbed += outcome.scrubbed_secrets;
@@ -309,9 +448,12 @@ async fn execute_agent_loop(
         let prose = strip_tool_call_tags(&outcome.text);
 
         if calls.is_empty() {
-            // Stream final text in smooth chunks for immediate visual feedback.
-            for chunk in chunk_text(&prose, 96) {
-                let _ = send_sse(tx, "delta", json!({ "text": chunk })).await;
+            // Real upstream deltas were already forwarded as they arrived. Only when the
+            // provider could not stream (fallback) is the full reply sent here in chunks.
+            if !outcome.streamed {
+                for chunk in chunk_text(&prose, 96) {
+                    let _ = send_sse(tx, "delta", json!({ "text": chunk })).await;
+                }
             }
             // Extract any ```edit:path blocks from the final prose too.
             let fenced_edits = workspace_code::extract_proposed_edits_pub(&prose);
@@ -333,9 +475,12 @@ async fn execute_agent_loop(
             break;
         }
 
-        // If the model emitted reasoning alongside tool calls, stream it too.
-        if !prose.is_empty() {
+        // Reasoning emitted alongside tool calls was streamed live (with the
+        // `<tool_call>` blocks hidden); on fallback it is replayed in one delta.
+        if !outcome.streamed && !prose.is_empty() {
             let _ = send_sse(tx, "delta", json!({ "text": format!("{prose}\n") })).await;
+        } else if outcome.streamed && !prose.is_empty() {
+            let _ = send_sse(tx, "delta", json!({ "text": "\n" })).await;
         }
         messages.push(llm::ChatMessage {
             role: "assistant".to_string(),
@@ -495,6 +640,7 @@ async fn execute_agent_loop(
         json!({
             "thread": updated_thread,
             "vm_backend": vm_backend,
+            "hud": hud.json(latency_ms),
         }),
     )
     .await;

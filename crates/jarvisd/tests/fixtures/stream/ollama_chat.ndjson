@@ -1,0 +1,4 @@
+{"model":"fixture-llama","created_at":"2026-12-07T10:00:00.000000Z","message":{"role":"assistant","content":"The"},"done":false}
+{"model":"fixture-llama","created_at":"2026-12-07T10:00:00.050000Z","message":{"role":"assistant","content":" sky"},"done":false}
+{"model":"fixture-llama","created_at":"2026-12-07T10:00:00.100000Z","message":{"role":"assistant","content":" is blue."},"done":false}
+{"model":"fixture-llama","created_at":"2026-12-07T10:00:00.150000Z","message":{"role":"assistant","content":""},"done_reason":"stop","done":true,"total_duration":150000000,"load_duration":1000000,"prompt_eval_count":26,"prompt_eval_duration":20000000,"eval_count":4,"eval_duration":120000000}
