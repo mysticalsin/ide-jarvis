@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { navigateSpa } from "../chrome/Shell";
 import { AgentToolTraceList, LiveAgentRunCard, type LiveAgentState } from "../threads/AgentToolList";
-import { runAutonomousAgentStream } from "../threads/agentStream";
+import { liveAgentCallbacks, newLiveAgentState } from "../threads/agentRunState";
+import {
+  cancelAgentRun,
+  runAutonomousAgentStream,
+  sendAgentApprovalDecision,
+} from "../threads/agentStream";
 import { RichMessage } from "../threads/ThreadFormatting";
 import { ProjectVmModal, ProjectVmPill, type ProjectVmResponse } from "../vm/ProjectVmModal";
 import { CodeEditorPane } from "./CodeEditorPane";
@@ -157,9 +162,11 @@ export function CodeWorkspace({ search }: { search: string }) {
   const [attachedFiles, setAttachedFiles] = useState<string[]>([]);
   const [includeDiff, setIncludeDiff] = useState(false);
   const [agentMode, setAgentMode] = useState(false);
+  const [agentApprovalMode, setAgentApprovalMode] = useState<"auto" | "ask">("auto");
   const [autoCodebase, setAutoCodebase] = useState(true);
   const [liveAgent, setLiveAgent] = useState<LiveAgentState | null>(null);
   const agentAbortRef = useRef<AbortController | null>(null);
+  const agentRunThreadRef = useRef<string | null>(null);
   const [composerBusy, setComposerBusy] = useState(false);
   const [composerError, setComposerError] = useState<string | null>(null);
   const [appliedEditKeys, setAppliedEditKeys] = useState<Set<string>>(() => new Set());
@@ -939,6 +946,131 @@ export function CodeWorkspace({ search }: { search: string }) {
     setComposerError(null);
   };
 
+  const runCodeAgent = useCallback(
+    async ({
+      tid,
+      promptText,
+      retryFromTurnId,
+      retryFromStep,
+    }: {
+      tid: string;
+      promptText: string;
+      retryFromTurnId?: string;
+      retryFromStep?: number;
+    }) => {
+      const controller = new AbortController();
+      agentAbortRef.current = controller;
+      agentRunThreadRef.current = tid;
+      const editedPaths = new Set<string>();
+      setLiveAgent(
+        newLiveAgentState(
+          vmState?.vm?.backend ?? vmState?.recommended_backend ?? null,
+          agentApprovalMode,
+        ),
+      );
+      const baseCallbacks = liveAgentCallbacks(setLiveAgent);
+
+      await runAutonomousAgentStream(
+        tid,
+        {
+          project,
+          root: activeRoot || null,
+          prompt: promptText,
+          attached_files: attachedFiles,
+          include_diff: includeDiff,
+          auto_codebase: autoCodebase,
+          provider_id: parsedModelChoice?.provider_id ?? null,
+          model: parsedModelChoice?.model ?? null,
+          harness_id: harnessOverride === "auto" ? null : harnessOverride,
+          permission_mode: agentApprovalMode === "ask" ? "ask" : "auto_edit",
+          mode: agentApprovalMode,
+          ...(retryFromTurnId ? { retry_from_turn_id: retryFromTurnId } : {}),
+          ...(typeof retryFromStep === "number" ? { retry_from_step: retryFromStep } : {}),
+        },
+        {
+          ...baseCallbacks,
+          onStatus: (s) => {
+            if (Array.isArray(s.restored_files)) {
+              for (const rf of s.restored_files) editedPaths.add(rf);
+            }
+            baseCallbacks.onStatus(s);
+          },
+          onEdit: (ed) => {
+            if (ed.applied && ed.path) editedPaths.add(ed.path);
+            baseCallbacks.onEdit(ed);
+          },
+          onDone: (done) => {
+            setThreads((prev) => [done.thread, ...prev.filter((t) => t.id !== done.thread.id)]);
+            setActiveThreadId(done.thread.id);
+            setLiveAgent(null);
+          },
+          onError: (msg) => {
+            setComposerError(msg);
+            setLiveAgent(null);
+          },
+        },
+        controller.signal,
+      );
+      agentAbortRef.current = null;
+      agentRunThreadRef.current = null;
+      if (activeRoot) {
+        void refreshWorkspaceFiles(activeRoot);
+        for (const ep of editedPaths) {
+          if (tabs.some((t) => t.path === ep)) {
+            await reloadOpenTabFromDisk(ep);
+          }
+        }
+      }
+    },
+    [
+      vmState,
+      agentApprovalMode,
+      project,
+      activeRoot,
+      attachedFiles,
+      includeDiff,
+      autoCodebase,
+      parsedModelChoice,
+      harnessOverride,
+      refreshWorkspaceFiles,
+      tabs,
+      reloadOpenTabFromDisk,
+    ],
+  );
+
+  const handleRetryComposerTurn = useCallback(
+    async (turnId: string, step?: number) => {
+      if (!activeThread || composerBusy) return;
+      const msgs = activeThread.messages;
+      const idx = msgs.findIndex((m) => m.id === turnId);
+      let pairedPrompt = "";
+      for (let i = idx >= 0 ? idx - 1 : msgs.length - 1; i >= 0; i -= 1) {
+        if (msgs[i].role === "user") {
+          pairedPrompt = msgs[i].content;
+          break;
+        }
+      }
+      setComposerBusy(true);
+      setComposerError(null);
+      try {
+        await runCodeAgent({
+          tid: activeThread.id,
+          promptText: pairedPrompt,
+          retryFromTurnId: turnId,
+          retryFromStep: step,
+        });
+      } catch (err) {
+        if ((err as Error)?.name !== "AbortError") {
+          setComposerError(err instanceof Error ? err.message : "Retry failed");
+        }
+        setLiveAgent(null);
+      } finally {
+        setComposerBusy(false);
+      }
+    },
+    [activeThread, composerBusy, runCodeAgent],
+  );
+
   // Send message to composer thread (Single-shot /send OR Autonomous VM Tool Loop /agent-run SSE)
   const handleSendComposer = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -966,87 +1098,8 @@ export function CodeWorkspace({ search }: { search: string }) {
       }
 
       if (agentMode) {
-        const controller = new AbortController();
-        agentAbortRef.current = controller;
-        const editedPaths: string[] = [];
-        setLiveAgent({
-          phase: "starting",
-          step: 0,
-          maxSteps: 6,
-          vmBackend: vmState?.vm?.backend ?? vmState?.recommended_backend ?? null,
-          retrievedFiles: [],
-          activeTool: null,
-          traces: [],
-          streamText: "",
-        });
         setComposerPrompt("");
-
-        await runAutonomousAgentStream(
-          tid,
-          {
-            project,
-            root: activeRoot || null,
-            prompt,
-            attached_files: attachedFiles,
-            include_diff: includeDiff,
-            auto_codebase: autoCodebase,
-            provider_id: parsedModelChoice?.provider_id ?? null,
-            model: parsedModelChoice?.model ?? null,
-            harness_id: harnessOverride === "auto" ? null : harnessOverride,
-            permission_mode: "auto_edit",
-          },
-          {
-            onStatus: (s) => {
-              setLiveAgent((prev) =>
-                prev
-                  ? {
-                      ...prev,
-                      phase: s.phase || prev.phase,
-                      step: s.step ?? prev.step,
-                      maxSteps: s.max_steps ?? prev.maxSteps,
-                      vmBackend: s.vm_backend ?? prev.vmBackend,
-                      retrievedFiles: s.retrieved_files ?? prev.retrievedFiles,
-                    }
-                  : prev,
-              );
-            },
-            onToolStart: (t) => {
-              setLiveAgent((prev) => (prev ? { ...prev, activeTool: t } : prev));
-            },
-            onToolResult: (trace) => {
-              setLiveAgent((prev) =>
-                prev
-                  ? { ...prev, activeTool: null, traces: [...prev.traces, trace] }
-                  : prev,
-              );
-            },
-            onEdit: (ed) => {
-              if (ed.applied && ed.path) editedPaths.push(ed.path);
-            },
-            onDelta: (text) => {
-              setLiveAgent((prev) => (prev ? { ...prev, streamText: prev.streamText + text } : prev));
-            },
-            onDone: (done) => {
-              setThreads((prev) => [done.thread, ...prev.filter((t) => t.id !== done.thread.id)]);
-              setActiveThreadId(done.thread.id);
-              setLiveAgent(null);
-            },
-            onError: (msg) => {
-              setComposerError(msg);
-              setLiveAgent(null);
-            },
-          },
-          controller.signal,
-        );
-        agentAbortRef.current = null;
-        if (activeRoot) {
-          void refreshWorkspaceFiles(activeRoot);
-          for (const ep of editedPaths) {
-            if (tabs.some((t) => t.path === ep)) {
-              await reloadOpenTabFromDisk(ep);
-            }
-          }
-        }
+        await runCodeAgent({ tid, promptText: prompt });
         return;
       }
 
@@ -1845,6 +1898,19 @@ export function CodeWorkspace({ search }: { search: string }) {
                         {turn.latency_ms !== null ? (
                           <span className="mono muted code-turn-meta">{turn.latency_ms}ms</span>
                         ) : null}
+                        {turn.role === "assistant" &&
+                        !composerBusy &&
+                        (turn.tool_calls?.length || turn.edits.length) ? (
+                          <button
+                            type="button"
+                            className="code-mini-btn agent-retry-turn-btn"
+                            data-agent-retry-turn={turn.id}
+                            title="Restore pre-turn checkpoints and re-run"
+                            onClick={() => void handleRetryComposerTurn(turn.id)}
+                          >
+                            ↺ Retry
+                          </button>
+                        ) : null}
                       </div>
                       {turn.attached_files.length > 0 || turn.include_diff ? (
                         <div className="code-turn-ctx">
@@ -1861,7 +1927,13 @@ export function CodeWorkspace({ search }: { search: string }) {
                       {turn.tool_calls && turn.tool_calls.length > 0 ? (
                         <AgentToolTraceList
                           traces={turn.tool_calls}
+                          totalDurationMs={turn.latency_ms}
                           onOpenFile={(p) => void openFile(p)}
+                          onRetryStep={
+                            composerBusy
+                              ? undefined
+                              : (step) => void handleRetryComposerTurn(turn.id, step)
+                          }
                         />
                       ) : null}
                       <div className="code-turn-body">
@@ -1916,9 +1988,27 @@ export function CodeWorkspace({ search }: { search: string }) {
                     <LiveAgentRunCard
                       state={liveAgent}
                       onCancel={() => {
-                        agentAbortRef.current?.abort();
-                        setLiveAgent(null);
-                        setComposerBusy(false);
+                        const runThread = agentRunThreadRef.current ?? activeThreadId;
+                        if (runThread && liveAgent.runId) {
+                          void cancelAgentRun(runThread, liveAgent.runId).then((ok) => {
+                            if (!ok) {
+                              agentAbortRef.current?.abort();
+                              setLiveAgent(null);
+                              setComposerBusy(false);
+                            }
+                          });
+                        } else {
+                          agentAbortRef.current?.abort();
+                          setLiveAgent(null);
+                          setComposerBusy(false);
+                        }
+                      }}
+                      onApprovalDecision={async (decisionBody) => {
+                        const runThread = agentRunThreadRef.current ?? activeThreadId;
+                        if (!runThread || !liveAgent.runId) {
+                          throw new Error("No active agent run");
+                        }
+                        await sendAgentApprovalDecision(runThread, liveAgent.runId, decisionBody);
                       }}
                       onOpenFile={(p) => void openFile(p)}
                     />
@@ -1951,6 +2041,19 @@ export function CodeWorkspace({ search }: { search: string }) {
                     onClick={() => setAutoCodebase((v) => !v)}
                   >
                     {autoCodebase ? "✓ @codebase" : "+ @codebase"}
+                  </button>
+                ) : null}
+                {agentMode ? (
+                  <button
+                    type="button"
+                    className={`code-ctx-add agent-approval-mode-btn ${agentApprovalMode === "ask" ? "is-on" : ""}`}
+                    data-code-agent-approval-mode={agentApprovalMode}
+                    title="Ask before run_command/edit_file or run automatically"
+                    onClick={() =>
+                      setAgentApprovalMode((m) => (m === "auto" ? "ask" : "auto"))
+                    }
+                  >
+                    {agentApprovalMode === "ask" ? "Mode: Ask" : "Mode: Auto"}
                   </button>
                 ) : null}
                 {activeTab && !attachedFiles.includes(activeTab.path) ? (

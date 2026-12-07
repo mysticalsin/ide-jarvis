@@ -29,12 +29,52 @@ export interface AgentStatusEvent {
   harness?: { id: string; name: string; accent: string; mode: string } | null;
 }
 
+export interface ToolOutputEvent {
+  step: number;
+  tool: string;
+  stream?: string;
+  line?: string;
+  truncated?: boolean;
+}
+
+export interface EditEvent {
+  path: string;
+  summary: string;
+  applied: boolean;
+  diff_preview?: string | null;
+}
+
+export interface ApprovalRequiredEvent {
+  run_id: string;
+  approval_id: string;
+  step: number;
+  tool: string;
+  args_summary: string;
+  command?: string;
+  path?: string;
+  summary?: string;
+  diff_preview?: string | null;
+  timeout_ms?: number;
+}
+
+export interface ApprovalResolvedEvent {
+  run_id: string;
+  approval_id: string;
+  step: number;
+  tool: string;
+  decision: "approve" | "reject" | "edit" | "timeout" | "cancel" | string;
+  edited_command?: string | null;
+}
+
 export interface AgentStreamCallbacks {
   onStatus?: (data: AgentStatusEvent) => void;
   onToolStart?: (data: { step: number; tool: string; args_summary: string }) => void;
+  onToolOutput?: (data: ToolOutputEvent) => void;
   onToolResult?: (trace: AgentToolTrace) => void;
-  onEdit?: (data: { path: string; summary: string; applied: boolean }) => void;
+  onEdit?: (data: EditEvent) => void;
   onDelta?: (text: string) => void;
+  onApprovalRequired?: (data: ApprovalRequiredEvent) => void;
+  onApprovalResolved?: (data: ApprovalResolvedEvent) => void;
   onDone?: (data: {
     thread: CodeThread;
     vm_backend: string;
@@ -117,6 +157,38 @@ export async function runAutonomousAgentStream(
   await readSseStream(res, (eventName, parsed) => dispatchAgentEvent(eventName, parsed, callbacks));
 }
 
+export async function sendAgentApprovalDecision(
+  threadId: string,
+  runId: string,
+  body: { approval_id?: string; decision: "approve" | "reject" | "edit"; command?: string; content?: string },
+): Promise<{ ok: boolean; decision?: string; error?: string }> {
+  const res = await fetch(
+    `/v1/code/threads/${encodeURIComponent(threadId)}/agent-run/${encodeURIComponent(runId)}/decision`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    },
+  );
+  const parsed = (await res.json().catch(() => ({}))) as { ok?: boolean; decision?: string; error?: string };
+  if (!res.ok) {
+    throw new Error(parsed.error || `Approval decision failed (${res.status})`);
+  }
+  return { ok: true, decision: parsed.decision };
+}
+
+export async function cancelAgentRun(threadId: string, runId: string): Promise<boolean> {
+  try {
+    const res = await fetch(
+      `/v1/code/threads/${encodeURIComponent(threadId)}/agent-run/${encodeURIComponent(runId)}/cancel`,
+      { method: "POST" },
+    );
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 function dispatchAgentEvent(
   eventName: string,
   parsed: Record<string, unknown>,
@@ -129,18 +201,32 @@ function dispatchAgentEvent(
     case "tool_start":
       callbacks.onToolStart?.(parsed as never);
       break;
+    case "tool_output":
+      callbacks.onToolOutput?.(parsed as unknown as ToolOutputEvent);
+      break;
     case "tool_result":
       callbacks.onToolResult?.(parsed as unknown as AgentToolTrace);
       break;
     case "edit":
-      callbacks.onEdit?.(parsed as never);
+      callbacks.onEdit?.(parsed as unknown as EditEvent);
+      break;
+    case "approval_required":
+      callbacks.onApprovalRequired?.(parsed as unknown as ApprovalRequiredEvent);
+      break;
+    case "approval_resolved":
+      callbacks.onApprovalResolved?.(parsed as unknown as ApprovalResolvedEvent);
       break;
     case "delta":
       if (typeof parsed.text === "string") callbacks.onDelta?.(parsed.text);
       break;
     case "done":
       callbacks.onDone?.(
-        parsed as unknown as { thread: CodeThread; vm_backend: string; hud?: StreamHudData | null },
+        parsed as unknown as {
+          thread: CodeThread;
+          vm_backend: string;
+          hud?: StreamHudData | null;
+          stopped?: boolean;
+        },
       );
       break;
     case "error":
