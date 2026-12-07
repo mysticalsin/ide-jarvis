@@ -1,160 +1,350 @@
-# IDE Jarvis
+<div align="center">
 
-IDE Jarvis is an agentic IDE: a Rust daemon (`jarvisd`) and a React client, where one person runs a fleet of coding agents through a 12-lane board, a factory canvas, a terminal Control Room, a workspace per card, merge intelligence, a QA factory, memory, a harness studio, Universe and Brain views, and voice.
+<img src="docs/media/hero-banner.svg" alt="IDE Jarvis — Agentic IDE for Coding Agent Fleets" width="100%" />
 
-Slug when published: `ide-jarvis`.
+<br />
 
-Default and canonical working branch: `main`. Historical pre-consolidation state is tagged `archive/pre-consolidation`.
+[![CI](https://github.com/mysticalsin/ide-jarvis/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mysticalsin/ide-jarvis/actions/workflows/ci.yml)
+[![Package Mac](https://github.com/mysticalsin/ide-jarvis/actions/workflows/package-mac.yml/badge.svg?branch=main)](https://github.com/mysticalsin/ide-jarvis/actions/workflows/package-mac.yml)
+[![Rust 1.100.1](https://img.shields.io/badge/Rust-1.100.1-f97316?style=flat-square&logo=rust&logoColor=white)](rust-toolchain.toml)
+[![React 19 + Vite 8](https://img.shields.io/badge/React_19-Vite_8-38bdf8?style=flat-square&logo=react&logoColor=white)](apps/web/package.json)
+[![Tauri 2](https://img.shields.io/badge/Desktop-Tauri_2-8b5cf6?style=flat-square&logo=tauri&logoColor=white)](apps/desktop)
+[![Web E2E](https://img.shields.io/badge/Playwright_E2E-42_Suites-10b981?style=flat-square&logo=playwright&logoColor=white)](apps/web/package.json)
+[![Any LLM](https://img.shields.io/badge/LLMs-OpenAI%20%7C%20Claude%20%7C%20Gemini%20%7C%20Ollama-06b6d4?style=flat-square)](crates/jarvisd/src/llm.rs)
 
-`CONTRIBUTING.md` is the contributor guide. It does not record a pass.
+<p>
+  <strong>One person commanding a fleet of coding agents from idea to merged PR.</strong><br />
+  Event-sourced Rust daemon (<code>jarvisd</code>) · React web IDE · Tauri 2 desktop shell · Dark &amp; Light AstroCortex UI
+</p>
 
-## Run the IDE
+<p>
+  <a href="#-live-walkthrough"><strong>Live Demos</strong></a> ·
+  <a href="#-snapshot-gallery"><strong>Snapshot Gallery</strong></a> ·
+  <a href="#-why-ide-jarvis"><strong>Capabilities</strong></a> ·
+  <a href="#-architecture"><strong>Architecture</strong></a> ·
+  <a href="#-quick-start"><strong>Quick Start</strong></a> ·
+  <a href="#-testing--ci"><strong>Testing &amp; CI</strong></a>
+</p>
 
-Pinned tools: Rust **1.100.1** (`rust-toolchain.toml`, with rustfmt and clippy), Node.js **22.23.5**, pnpm **10.33.4** (`apps/web/package.json` `packageManager`). Do not float those.
+</div>
 
-[docs/ops/HOW_TO_RUN.md](docs/ops/HOW_TO_RUN.md) is the production runbook: install Rust and Node, `cargo build -p jarvisd`, start the daemon on `127.0.0.1:7341`, start `apps/web`, `GET /v1/health`, and open the board. `scripts/smoke-prod.sh` runs that path and exits non-zero if a step fails. A sample log is [docs/evidence/prod/smoke-prod.txt](docs/evidence/prod/smoke-prod.txt). `scripts/dev.sh` below is the one-command path.
+---
 
-1. Install Rust with rustup. The toolchain file selects 1.100.1 on the next `cargo` command.
-2. Install Node.js 22.23.5 and pnpm 10.33.4 (`corepack enable && corepack prepare pnpm@10.33.4 --activate`, or `npm install -g pnpm@10.33.4`).
-3. On Debian or Ubuntu, install the desktop libraries once: `bash scripts/linux-desktop-deps.sh`. `cargo test` compiles the Tauri shell, so this step is required on Linux even if you only want the web client. macOS uses the system WebKit and skips that script.
-4. From a checkout of `main`, start the daemon and the web client: `bash scripts/dev.sh`.
-5. Open IDE Jarvis at [http://127.0.0.1:4173/](http://127.0.0.1:4173/) (Board command center, also at `/board`). The daemon listens on `127.0.0.1:7341`. Health is [http://127.0.0.1:7341/v1/health](http://127.0.0.1:7341/v1/health) and readiness is [http://127.0.0.1:7341/healthz](http://127.0.0.1:7341/healthz).
-6. Load the sample event log, then open the same project:
+## 🎬 Live Walkthrough
 
-   ```sh
-   curl -fsS -X POST --data-binary @examples/events.jsonl \
-     http://127.0.0.1:7341/v1/projects/jarvis/import
-   ```
+> All GIFs and snapshots below are captured directly from a live `jarvisd` daemon and the React web client in Chromium — no mockups.
 
-   [http://127.0.0.1:4173/board?project=jarvis](http://127.0.0.1:4173/board?project=jarvis)
+<div align="center">
+  <img src="docs/media/demo-tour.gif" alt="IDE Jarvis full interactive walkthrough: 12-lane board, Card Inspector, Dark/Light theme, 2D Factory Canvas, Visual Harness Studio, and Models & LLMs Hub" width="100%" />
+  <br />
+  <sub>
+    <strong>Full IDE Tour</strong> — 12-Lane Event Board · Card Inspector with Auto-Selected Harness · Instant Dark ↔ Light Theme · 2D Workflow Canvas · Visual Harness Studio · Models &amp; LLMs Hub
+  </sub>
+</div>
 
-`scripts/dev.sh` builds `target/debug/jarvisd`, binds `127.0.0.1:7341` unless `JARVIS_PORT` is set, stores the event log under `${XDG_DATA_HOME:-$HOME/.local/share}/ide-jarvis` unless `JARVIS_DATA_DIR` is set, and starts Vite on `127.0.0.1:4173` (`JARVIS_WEB_PORT` overrides the web port). The web client proxies `/v1` to the daemon. Stopping the script stops the daemon it started. If port 7341 is already taken, `jarvisd` exits 2 and prints `port 7341 in use`.
+---
 
-`POST /v1/events` returns 401 unless `JARVIS_ORG_TOKENS` is a comma-separated list of `token=org_id` pairs and the client sends `Authorization: Bearer <token>`. The board, import, and health routes do not use that header. The web client does not send a bearer token.
+## ⚡ Why IDE Jarvis
 
-Manual equivalents, without `scripts/dev.sh`:
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🧭 12-Lane Event-Sourced Board</h3>
+      Every view is a projection of an append-only event log. Track tasks from <strong>Ideas → Specced → Ready → Working → Needs you → In review → QA → Ready to merge → Shipped</strong> with live overlap/conflict intelligence, left-rail thread priority, and keyboard-first navigation.
+    </td>
+    <td width="50%" valign="top">
+      <h3>🧬 Visual Harness Studio &amp; Auto-Routing</h3>
+      Visualize any agent harness as an interactive <strong>5-stage execution blueprint</strong>, build new harnesses with clickable palettes (zero JSON), and let IDE Jarvis <strong>automatically select the right harness</strong> for every task by type, keywords, file paths, and board lane — with persistent manual overrides.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🔀 2D Drag-and-Drop Workflow Canvas</h3>
+      Compose multi-agent graphs visually on a zoomable 2D canvas with live Bezier wires, node inspection, custom hired agents in the dock, reusable templates (<code>Seven-agent chain</code>, <code>Bug fix loop</code>, <code>Software factory 12-stage</code>), and persistent graph storage.
+    </td>
+    <td width="50%" valign="top">
+      <h3>🔌 Connect Any Cloud or Local LLM</h3>
+      Native wire support for <strong>OpenAI-compatible</strong>, <strong>Anthropic</strong>, <strong>Google Gemini</strong>, and <strong>Ollama</strong> across 12 one-click presets (OpenRouter, DeepSeek, Groq, xAI Grok, LM Studio, vLLM, LiteLLM, etc.). Keys stay in OS keychain / env / session memory with outbound secret redaction and a Live Playground.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🛡️ Cross-Family Review &amp; Merge Gates</h3>
+      The board engine (<code>crates/jarvis-board</code>) enforces structural engineering discipline: reviews from the author's own model family are rejected, and merges require green CI plus explicit owner approval.
+    </td>
+    <td width="50%" valign="top">
+      <h3>🦀 Rust Speed + Tauri 2 Desktop</h3>
+      Built around a localhost Rust + Tokio + Axum daemon (<code>jarvisd</code>), isolated Git worktrees per card, real PTY Control Room sessions, FR-11 versioned harness replay, and native Linux <code>.deb</code> / macOS Tauri 2 packaging.
+    </td>
+  </tr>
+</table>
 
-```sh
-cargo build -p jarvisd
-./target/debug/jarvisd --data-dir "$HOME/.local/share/ide-jarvis"
+---
+
+## 🎥 Interactive Feature Demos
+
+### 1. Visual Harness Designer & Automatic Task Selection
+
+Visualize harnesses as a live 5-stage loop (**Task Triggers → Brain & Policy → Skills & Tools → Guardrails & Budget → Stop Gates**), build custom harnesses with toggle pills and sliders, and test automatic task matching live with full match-reason explanations and a candidate scoreboard.
+
+<div align="center">
+  <img src="docs/media/demo-harness-auto.gif" alt="Visual Harness Studio live auto-selector routing Bugfix, Security, UI, QA, and custom Postgres migration tasks" width="100%" />
+</div>
+
+### 2. Interactive 2D Drag-and-Drop Factory Workflow Canvas
+
+Arrange multi-agent execution graphs directly on the 2D canvas, drag nodes smoothly with real-time Bezier wire routing, drop custom hired agents from the dock, inspect node settings, and zoom/fit large pipelines.
+
+<div align="center">
+  <img src="docs/media/demo-workflow-canvas.gif" alt="Interactive 2D Factory Workflow Canvas with smooth node dragging, live Bezier edges, inspector, and zoom controls" width="100%" />
+</div>
+
+### 3. Universal Multi-LLM Connector & Live Playground
+
+Connect OpenAI, Anthropic Claude, Google Gemini, OpenRouter, Ollama, LM Studio, DeepSeek, Groq, xAI Grok, Mistral, Together AI, or any custom gateway in seconds — probe live endpoints for model discovery and test completions with automatic secret scrubbing.
+
+<div align="center">
+  <img src="docs/media/demo-llm-hub.gif" alt="Universal Models & LLMs Studio switching provider presets, probing endpoints, and sending a live privacy-scrubbed prompt" width="100%" />
+</div>
+
+---
+
+## 📸 Snapshot Gallery
+
+### Dark & Light Mode — 12-Lane Command Board + Auto-Harness Inspector
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/media/shot-board-dark.png" alt="IDE Jarvis Board Command Center in AstroCortex Dark Mode" width="100%" />
+      <p align="center"><sub><strong>AstroCortex Dark</strong> — Fleet strip, live overlap risk, Needs-You approval &amp; Auto-Selected Harness</sub></p>
+    </td>
+    <td width="50%">
+      <img src="docs/media/shot-board-light.png" alt="IDE Jarvis Board Command Center in AstroCortex Light Mode" width="100%" />
+      <p align="center"><sub><strong>AstroCortex Light</strong> — Same unified token system, one-click theme toggle</sub></p>
+    </td>
+  </tr>
+</table>
+
+### Core Studios & Builders
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/media/shot-harness-studio.png" alt="Visual Harness Studio with 5-stage execution blueprint and live auto-selector" width="100%" />
+      <p align="center"><sub><strong>Harness Studio</strong> — 5-stage execution blueprint, no-JSON builder &amp; Live Auto-Selector</sub></p>
+    </td>
+    <td width="50%">
+      <img src="docs/media/shot-workflow-canvas.png" alt="2D Factory Workflow Canvas with custom agents dock and interconnected agent chain" width="100%" />
+      <p align="center"><sub><strong>Factory Workflow Studio</strong> — 2D drag-and-drop graph, custom agents dock &amp; templates</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/media/shot-models-hub.png" alt="Universal Models & LLMs Studio with connected gateways and live playground reply" width="100%" />
+      <p align="center"><sub><strong>Models &amp; LLMs Studio</strong> — 12 one-click presets, live model discovery &amp; privacy-scrubbed playground</sub></p>
+    </td>
+    <td width="50%">
+      <img src="docs/media/shot-agent-roster.png" alt="Agent Roster and Custom Agent Builder Studio" width="100%" />
+      <p align="center"><sub><strong>Agent Roster &amp; Builder</strong> — Hire custom agents with models, harnesses, budgets &amp; permission boundaries</sub></p>
+    </td>
+  </tr>
+</table>
+
+---
+
+## 🏛️ Architecture
+
+Every screen in IDE Jarvis is a deterministic projection of append-only JSONL logs owned exclusively by `jarvisd`.
+
+```mermaid
+flowchart LR
+    subgraph Clients["IDE Surfaces (TypeScript / React 19)"]
+        WEB["Web IDE<br/>12-Lane Board · Workflow Canvas<br/>Harness Studio · Models Hub · Roster"]
+        TAURI["Tauri 2 Desktop<br/>apps/desktop"]
+    end
+
+    subgraph Daemon["jarvisd (Rust · Tokio · Axum · 127.0.0.1:7341)"]
+        LOG[("Append-Only Logs<br/>events.jsonl · harness.jsonl<br/>profiles.jsonl")]
+        BOARD["Board & Merge Engine<br/>Cross-Family Review + CI Gates"]
+        HARNESS["Harness Studio &<br/>Auto Task Router"]
+        LLM["Multi-Protocol LLM Connector<br/>Keychain + Privacy Redaction"]
+        PTY["PTY Control Room &<br/>Git Worktrees"]
+        SIDECAR["Python Factory Sidecar<br/>Roadmap Tickets"]
+    end
+
+    subgraph Providers["Any Cloud or Local LLM"]
+        OAI["OpenAI-Compatible<br/>OpenAI · OpenRouter · DeepSeek · vLLM"]
+        CLAUDE["Anthropic Messages API"]
+        GEM["Google Gemini v1beta"]
+        OLL["Ollama / LM Studio Local"]
+    end
+
+    WEB --> Daemon
+    TAURI --> Daemon
+    BOARD <--> LOG
+    HARNESS <--> LOG
+    PTY --> LOG
+    SIDECAR --> BOARD
+    LLM --> OAI
+    LLM --> CLAUDE
+    LLM --> GEM
+    LLM --> OLL
 ```
 
+---
+
+## 🚀 Quick Start
+
+Pinned toolchain (do not float): **Rust `1.100.1`** ([`rust-toolchain.toml`](rust-toolchain.toml)), **Node.js `22.23.5`**, **pnpm `10.33.4`** ([`apps/web/package.json`](apps/web/package.json)).
+
+### One-command local launch
+
 ```sh
+# 1. Linux only (installs GTK/WebKit libraries required by Tauri compilation)
+bash scripts/linux-desktop-deps.sh
+
+# 2. Start jarvisd (127.0.0.1:7341) + React Web IDE (127.0.0.1:4173)
+bash scripts/dev.sh
+```
+
+Open **[http://127.0.0.1:4173/](http://127.0.0.1:4173/)** (or `/board`, `/factory`, `/studio`, `/models`, `/roster`, `/control-room`).
+
+### Load the sample event log
+
+```sh
+curl -fsS -X POST --data-binary @examples/events.jsonl \
+  http://127.0.0.1:7341/v1/projects/jarvis/import
+```
+
+Then open **[http://127.0.0.1:4173/board?project=jarvis](http://127.0.0.1:4173/board?project=jarvis)**.
+
+- Health check: `GET http://127.0.0.1:7341/v1/health` · Readiness: `GET http://127.0.0.1:7341/healthz`
+- Production runbook: [`docs/ops/HOW_TO_RUN.md`](docs/ops/HOW_TO_RUN.md) (`scripts/smoke-prod.sh` validates the production boot path; sample log at [`docs/evidence/prod/smoke-prod.txt`](docs/evidence/prod/smoke-prod.txt)).
+
+<details>
+<summary><strong>Manual startup &amp; daemon flags</strong></summary>
+
+`scripts/dev.sh` builds `target/debug/jarvisd`, binds `127.0.0.1:7341` unless `JARVIS_PORT` is set, stores logs under `${XDG_DATA_HOME:-$HOME/.local/share}/ide-jarvis` unless `JARVIS_DATA_DIR` is set, and runs Vite on `127.0.0.1:4173` (`JARVIS_WEB_PORT` overrides). If port 7341 is taken, `jarvisd` exits 2 with `port 7341 in use`.
+
+```sh
+# Terminal 1: Rust daemon
+cargo build -p jarvisd
+./target/debug/jarvisd --data-dir "$HOME/.local/share/ide-jarvis"
+
+# Terminal 2: Web IDE
 cd apps/web
 pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-## Desktop smoke build
+`POST /v1/events` returns `401` unless `JARVIS_ORG_TOKENS` is set (`token=org_id,...`) and the request includes `Authorization: Bearer <token>`. Environment variables are documented in [`docs/ENV.md`](docs/ENV.md).
 
-`bash scripts/desktop-smoke.sh` installs web dependencies if needed, runs `pnpm build` in `apps/web`, then `cargo build -p jarvisd -p jarvis-desktop`.
+</details>
 
-It does not open a window and does not record a cold start. On a machine with a display:
+---
 
-```sh
-JARVISD_BIN="$PWD/target/debug/jarvisd" ./target/debug/jarvis-desktop
-```
+## 🧪 Testing & CI
 
-The shell loads `apps/web/dist` and attaches to `127.0.0.1:7341`. If that port is already healthy, it attaches instead of starting a second daemon. Linux needs the packages from `scripts/linux-desktop-deps.sh`. A Mac build uses the same commands; this smoke script does not produce an installer. The Linux deb path is `scripts/package-desktop.sh`.
-
-## Tests
-
-Linux first: `bash scripts/linux-desktop-deps.sh`.
+Every push and pull request into `main` runs the full Rust + Playwright + Packaging + Branding matrix in [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
 ```sh
+# Branding & Rust gate
+bash scripts/check-no-t3-branding.sh
 cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo test
-```
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked
 
-```sh
+# Web TypeScript + 42 Playwright / browser suites
 cd apps/web
 pnpm install --frozen-lockfile
 pnpm exec playwright install chromium
 pnpm typecheck
+pnpm build
 pnpm test
 ```
 
-Pull requests into `main` run that gate in `.github/workflows/ci.yml`, plus `scripts/check-no-t3-branding.sh`.
+---
 
-## What is not ready
+## 🗂️ Repository Layout
 
-US-011, US-014, and US-023 stay `passes: false` with `BLOCKED` notes in `docs/pack/prd.json`. `claude` and `codex` are not on `PATH` in the build environment, and no login is available, so a real Claude Code session, a real permission prompt answered from the board, and the Stage 1 two-agent recording were not produced. `scripts/dev.sh` does not start those CLIs. Details are in `KNOWN_ISSUES.md` and `docs/evidence/stage-1/README.md`. This packaging work does not mark those stories passing.
+| Path | Description |
+| :--- | :--- |
+| [`crates/jarvisd`](crates/jarvisd) | Localhost Tokio + Axum daemon (`127.0.0.1:7341`) owning all event writes, LLM relay, harness routes, and PTY sessions |
+| [`crates/jarvis-harness`](crates/jarvis-harness) | FR-11 semantic harness versioning, diff/replay/rollout engine, plus multi-harness catalog & automatic task selector |
+| [`crates/jarvis-board`](crates/jarvis-board) | 12-lane projection engine enforcing cross-family review and CI + owner merge gates |
+| [`crates/jarvis-gateway`](crates/jarvis-gateway) | OS keychain credential storage and outbound secret/PII redaction hooks |
+| [`crates/jarvis-agents`](crates/jarvis-agents) | Agent registry, custom hired agent persistence, and run lifecycle tracking |
+| [`crates/jarvis-control`](crates/jarvis-control) | Real PTY sessions, scrollback search, and workspace process inspection |
+| [`apps/web`](apps/web) | React 19 + Vite 8 web IDE (Board, 2D Workflow Canvas, Harness Studio, Models Hub, Roster, Control Room, Brain/Universe) |
+| [`apps/desktop`](apps/desktop) | Tauri 2 desktop shell bundling `apps/web/dist` and attaching to `jarvisd` |
+| [`factory/machines.json`](factory/machines.json) | Factory state names only (the Python sidecar clones the private factory at runtime with the user's own token) |
+| [`docs/pack/`](docs/pack/) | PRD, ADRs, event contract, design system, and Stage 1 story list ([`prd.json`](docs/pack/prd.json)) |
+| [`docs/media/`](docs/media/) | Live-captured GIFs, snapshots, and vector hero banner for this README |
 
-## Layout
+---
 
-| Path | What it is |
-|---|---|
-| `crates/jarvisd` | Localhost daemon. Default bind is `127.0.0.1:7341`. |
-| `apps/web` | React client (Vite). Dev server is `127.0.0.1:4173`. |
-| `apps/desktop` | Tauri 2 shell that bundles the web client and attaches to `jarvisd`. |
-| `crates/` | Event contract, board rules, store, PTY, workspace, voice, factory helpers, `jarvisctl`. |
-| `factory/machines.json` | Factory state names only. The factory sidecar clones the private factory at runtime. |
-| `examples/events.jsonl` | Sample event log |
-| `docs/pack/` | PRD, ADRs, event contract, design system, research |
-| `docs/pack/prd.json` | 25 Stage 1 stories. `passes: true` only after a cross-family verify |
-| `scripts/dev.sh` | One command: daemon plus web client. |
-| `scripts/desktop-smoke.sh` | Compile the desktop shell. Does not launch it. |
-| `scripts/linux-desktop-deps.sh` | Debian/Ubuntu libraries for the Tauri crate. |
+## 📦 Desktop Packaging & Releases
 
-## Build
+<details>
+<summary><strong>Linux <code>.deb</code> package, macOS <code>Jarvis.app</code>, desktop smoke build &amp; release checksums</strong></summary>
+
+#### Desktop smoke build
 
 ```sh
-bash scripts/check-no-t3-branding.sh
-cargo test
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings
+bash scripts/desktop-smoke.sh
+JARVISD_BIN="$PWD/target/debug/jarvisd" ./target/debug/jarvis-desktop
 ```
 
-In `apps/web`: `pnpm typecheck && pnpm test`.
+The shell loads `apps/web/dist` and attaches to `127.0.0.1:7341` (reusing a healthy daemon if already running).
 
-GitHub Actions runs that set as one matrix. The branding cell scans every top-level path except `docs/pack`, and it rejects spaced, punctuated, joined, and logo-filename forms of the upstream editor name. `docs/pack` is the only tree allowed to carry the historical name.
-
-## Desktop package (Linux)
-
-The supported path builds the web client with `pnpm build`, then the Tauri 2 shell, and on Linux emits a deb. macOS `.app` / `.dmg` bundles are not produced by this Linux command.
+#### Linux `.deb` package
 
 ```sh
-# Linux packages listed in scripts/desktop-linux-deps.txt
 bash scripts/package-desktop.sh
 bash scripts/smoke-desktop.sh
 ```
 
-`apps/desktop` `pnpm build` is `tauri build --bundles deb`. It sets `JARVIS_DESKTOP_BUNDLE=1` so `apps/web` `pnpm build` emits relative asset URLs for the desktop webview. A plain `pnpm --dir apps/web build` stays on site-root URLs for the browser. `cargo test` does not run that frontend build.
+`apps/desktop` `pnpm build` runs `tauri build --bundles deb` with `JARVIS_DESKTOP_BUNDLE=1` so Vite emits relative asset URLs. Use `bash scripts/package-desktop.sh --no-bundle` to stop after release binaries.
 
-`bash scripts/package-desktop.sh --no-bundle` stops after the release binaries. The smoke does not start Claude Code or Codex, and it does not mark US-011, US-014, or US-023 passed.
+#### macOS app
 
-## Mac app
+`scripts/package-mac.sh` builds a Tauri 2 `Jarvis.app` bundling the web client and `jarvisd` on macOS with Xcode (exits 2 on non-macOS). See [`docs/desktop/PACKAGE_MAC.md`](docs/desktop/PACKAGE_MAC.md). CI validates via `scripts/check-package-mac.sh`.
 
-`scripts/package-mac.sh` builds a Tauri 2 `Jarvis.app` that bundles the web client and `jarvisd`. It runs only on macOS with Xcode. On any other OS it exits 2 and does not write a binary. Toolchain, signing, and the MOCK stub are in `docs/desktop/PACKAGE_MAC.md`. CI runs `scripts/check-package-mac.sh`.
-
-Release directory checksums:
+#### Release & checksums
 
 ```sh
-scripts/check-release-checksums.sh --write <release-dir>
-scripts/check-release-checksums.sh <release-dir>
+scripts/version.sh
+scripts/bump-version.sh X.Y.Z
+scripts/smoke-jarvisd.sh
+scripts/package-release.sh
+scripts/check-release-checksums.sh --write dist/release/<version>
+scripts/check-release-checksums.sh dist/release/<version>
 ```
 
-Exit 0 means every file matches `SHA256SUMS`. That exit is the checksum check. It is not a story pass.
+See [`docs/RELEASE.md`](docs/RELEASE.md) and [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
-Canonical branch: `main`. Short-lived story branches merge into `main` via green PRs and are deleted after merge.
+</details>
 
-## Release
+---
 
-`scripts/version.sh` prints the release version. `scripts/bump-version.sh X.Y.Z` writes that version into the workspace, the desktop shell, and the web package. `scripts/smoke-jarvisd.sh` starts `jarvisd` and exits non-zero unless `GET /v1/health` returns `"status":"ok"` at that version. `scripts/package-release.sh` builds the daemon, the web client, and the desktop shell into `dist/release/<version>/`.
+## 🧭 Architectural Invariants & Current Status
 
-Environment variables are listed in `docs/ENV.md`. What a package does and does not prove is in `docs/RELEASE.md`.
+### Rules that do not move
 
-US-011, US-014, and US-023 stay blocked. These scripts do not mark the Stage 1 gate passed.
+- **Append-only event truth**: Every view is a projection of the event log; adapters never write events directly.
+- **Cross-family review & merge gates**: The board rejects reviews from the author's model family and blocks merges without green CI plus owner approval.
+- **Sidecar isolation**: The software factory runs as a Python sidecar; tickets are written only through `apps.roadmap_update` with the version token.
+- **Honest surfaces**: Unconnected live stubs stay clearly labeled `MOCK` on screen; no upstream editor brand names appear anywhere outside `docs/pack/` (`scripts/check-no-t3-branding.sh` enforces this in CI).
+- **Voice targets**: `gpt-realtime-2`, Gemini 3.8 Live, and ElevenLabs ElevenAgents (`gemini-live-2.5-flash-native-audio` is explicitly refused).
+- **Clean repository**: No committed secrets, no vendored private software factory, and no code copied from restricted or non-commercial repos.
 
-## Rules that do not move
+### What is still blocked in Stage 1
 
-- Every view is a projection of the append-only event log. Adapters never write events.
-- The board rejects a review from the author's model family, and any merge without green CI plus owner approval.
-- The software factory is a Python sidecar. Tickets are written only through `apps.roadmap_update` with the version token.
-- Rust only where a benchmark in this repo proves the gain, with byte-identical replay.
-- Voice targets gpt-realtime-2, Gemini 3.8 Live, and ElevenLabs ElevenAgents.
+US-011, US-014, and US-023 remain `passes: false` with `BLOCKED` notes in [`docs/pack/prd.json`](docs/pack/prd.json) because live `claude` and `codex` CLI logins are not present on the build environment `PATH` (so a real external CLI login session and two-agent Stage 1 recording cannot run headless here). See [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md) and [`docs/evidence/stage-1/README.md`](docs/evidence/stage-1/README.md) for full details.
 
-## Not in this repository
+---
 
-No secrets. No vendored copy of the private software factory. No code copied from Macro, Kandev, claude-squad, ComfyUI, Dify, or jarvis2.0.
+<div align="center">
+  <sub>Canonical branch: <code>main</code> · Historical pre-consolidation state preserved under tag <code>archive/pre-consolidation</code></sub>
+</div>
