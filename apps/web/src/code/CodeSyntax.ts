@@ -82,115 +82,195 @@ const decoType = Decoration.mark({ class: "cm-tok-type" });
 const decoFn = Decoration.mark({ class: "cm-tok-fn" });
 const decoAttr = Decoration.mark({ class: "cm-tok-attr" });
 
-function tokenizeVisible(view: EditorView, lang: string): DecorationSet {
-  const builder = new RangeSetBuilder<Decoration>();
+export interface SyntaxSpan {
+  text: string;
+  cls: string | null;
+}
+
+export function langFromPath(filePath?: string): string {
+  if (!filePath) return "plaintext";
+  const lower = filePath.toLowerCase();
+  if (lower.endsWith(".rs")) return "rust";
+  if (
+    lower.endsWith(".ts") ||
+    lower.endsWith(".tsx") ||
+    lower.endsWith(".js") ||
+    lower.endsWith(".jsx") ||
+    lower.endsWith(".mjs") ||
+    lower.endsWith(".cjs") ||
+    lower.endsWith(".mts")
+  ) {
+    return "typescript";
+  }
+  if (lower.endsWith(".py")) return "python";
+  if (lower.endsWith(".go")) return "go";
+  if (lower.endsWith(".sh") || lower.endsWith(".bash") || lower.endsWith(".zsh")) return "shell";
+  if (lower.endsWith(".md") || lower.endsWith(".mdx")) return "markdown";
+  if (lower.endsWith(".toml")) return "toml";
+  if (lower.endsWith(".yml") || lower.endsWith(".yaml")) return "yaml";
+  if (lower.endsWith(".json") || lower.endsWith(".jsonc")) return "json";
+  return "plaintext";
+}
+
+function pushSpan(out: SyntaxSpan[], text: string, cls: string | null) {
+  if (!text) return;
+  const prev = out[out.length - 1];
+  if (prev && prev.cls === cls) {
+    prev.text += text;
+  } else {
+    out.push({ text, cls });
+  }
+}
+
+export function tokenizeLine(text: string, lang: string): SyntaxSpan[] {
+  if (!text) return [];
+  if (lang === "plaintext") return [{ text, cls: null }];
+
+  const out: SyntaxSpan[] = [];
+  if (lang === "markdown" && /^#{1,6}\s/.test(text)) {
+    return [{ text, cls: "cm-tok-keyword" }];
+  }
+
   const kws = keywordsFor(lang);
   const hashComment = lang === "python" || lang === "shell" || lang === "toml" || lang === "yaml";
-  const slashComment = !hashComment && lang !== "markdown" && lang !== "html";
+  const slashComment = !hashComment && lang !== "markdown" && lang !== "html" && lang !== "json";
+  let i = 0;
+
+  while (i < text.length) {
+    const ch = text[i];
+
+    // Line comments
+    if (slashComment && ch === "/" && text[i + 1] === "/") {
+      pushSpan(out, text.slice(i), "cm-tok-comment");
+      break;
+    }
+    if (hashComment && ch === "#") {
+      pushSpan(out, text.slice(i), "cm-tok-comment");
+      break;
+    }
+
+    // Rust attributes (#[...]) / decorators (@...)
+    if (
+      (lang === "rust" && ch === "#" && text[i + 1] === "[") ||
+      (lang !== "json" && ch === "@" && /[A-Za-z_]/.test(text[i + 1] || ""))
+    ) {
+      let end = i + 1;
+      if (ch === "#") {
+        while (end < text.length && text[end] !== "]") end += 1;
+        if (end < text.length) end += 1;
+      } else {
+        while (end < text.length && /[A-Za-z0-9_.]/.test(text[end])) end += 1;
+      }
+      pushSpan(out, text.slice(i, end), "cm-tok-attr");
+      i = end;
+      continue;
+    }
+
+    // Strings
+    if (ch === '"' || ch === "'" || ch === "`") {
+      const quote = ch;
+      if (lang === "rust" && quote === "'" && /[a-z_]/.test(text[i + 1] || "") && text[i + 2] !== "'") {
+        let end = i + 1;
+        while (end < text.length && /[A-Za-z0-9_]/.test(text[end])) end += 1;
+        pushSpan(out, text.slice(i, end), "cm-tok-attr");
+        i = end;
+        continue;
+      }
+      let end = i + 1;
+      while (end < text.length) {
+        if (text[end] === "\\") {
+          end += 2;
+          continue;
+        }
+        if (text[end] === quote) {
+          end += 1;
+          break;
+        }
+        end += 1;
+      }
+      const sliceEnd = Math.min(end, text.length);
+      let isJsonKey = false;
+      if (lang === "json" && quote === '"') {
+        let look = sliceEnd;
+        while (look < text.length && text[look] === " ") look += 1;
+        isJsonKey = text[look] === ":";
+      }
+      pushSpan(out, text.slice(i, sliceEnd), isJsonKey ? "cm-tok-attr" : "cm-tok-string");
+      i = end;
+      continue;
+    }
+
+    // Numbers
+    if (/[0-9]/.test(ch) && (i === 0 || !/[A-Za-z0-9_$]/.test(text[i - 1]))) {
+      let end = i + 1;
+      while (end < text.length && /[0-9a-fA-FxXoObB_.]/.test(text[end])) end += 1;
+      pushSpan(out, text.slice(i, end), "cm-tok-number");
+      i = end;
+      continue;
+    }
+
+    // Identifiers, keywords, types, functions
+    if (/[A-Za-z_$]/.test(ch)) {
+      let end = i + 1;
+      while (end < text.length && /[A-Za-z0-9_$]/.test(text[end])) end += 1;
+      const word = text.slice(i, end);
+      const nextCh = text[end];
+      if (lang === "json" && (word === "true" || word === "false" || word === "null")) {
+        pushSpan(out, word, "cm-tok-keyword");
+      } else if (kws.has(word)) {
+        pushSpan(out, word, "cm-tok-keyword");
+      } else if (lang === "rust" && nextCh === "!") {
+        pushSpan(out, text.slice(i, end + 1), "cm-tok-attr");
+        i = end + 1;
+        continue;
+      } else if (nextCh === "(") {
+        pushSpan(out, word, "cm-tok-fn");
+      } else if (
+        /^[A-Z][A-Za-z0-9_]*$/.test(word) ||
+        /^(i8|i16|i32|i64|i128|isize|u8|u16|u32|u64|u128|usize|f32|f64|bool|str|String|Vec|Option|Result|Box|Arc|Mutex|Promise|Record|Set|Map)$/.test(
+          word,
+        )
+      ) {
+        pushSpan(out, word, "cm-tok-type");
+      } else {
+        pushSpan(out, word, null);
+      }
+      i = end;
+      continue;
+    }
+
+    pushSpan(out, ch, null);
+    i += 1;
+  }
+
+  return out;
+}
+
+const TOKEN_DECORATIONS: Record<string, Decoration> = {
+  "cm-tok-comment": decoComment,
+  "cm-tok-string": decoString,
+  "cm-tok-number": decoNumber,
+  "cm-tok-keyword": decoKeyword,
+  "cm-tok-type": decoType,
+  "cm-tok-fn": decoFn,
+  "cm-tok-attr": decoAttr,
+};
+
+function tokenizeVisible(view: EditorView, lang: string): DecorationSet {
+  const builder = new RangeSetBuilder<Decoration>();
 
   for (const { from, to } of view.visibleRanges) {
     let pos = from;
     while (pos <= to) {
       const line = view.state.doc.lineAt(pos);
-      const text = line.text;
-      const base = line.from;
-      let i = 0;
-
-      // Markdown headings
-      if (lang === "markdown" && /^#{1,6}\s/.test(text)) {
-        builder.add(base, line.to, decoKeyword);
-        pos = line.to + 1;
-        continue;
+      const spans = tokenizeLine(line.text, lang);
+      let offset = line.from;
+      for (const span of spans) {
+        if (span.cls && TOKEN_DECORATIONS[span.cls]) {
+          builder.add(offset, offset + span.text.length, TOKEN_DECORATIONS[span.cls]);
+        }
+        offset += span.text.length;
       }
-
-      while (i < text.length) {
-        const ch = text[i];
-
-        // Line comments
-        if (slashComment && ch === "/" && text[i + 1] === "/") {
-          builder.add(base + i, line.to, decoComment);
-          break;
-        }
-        if (hashComment && ch === "#") {
-          builder.add(base + i, line.to, decoComment);
-          break;
-        }
-
-        // Rust attributes (#[...]) / decorators (@...)
-        if ((lang === "rust" && ch === "#" && text[i + 1] === "[") || (ch === "@" && /[A-Za-z_]/.test(text[i + 1] || ""))) {
-          let end = i + 1;
-          if (ch === "#") {
-            while (end < text.length && text[end] !== "]") end += 1;
-            if (end < text.length) end += 1;
-          } else {
-            while (end < text.length && /[A-Za-z0-9_.]/.test(text[end])) end += 1;
-          }
-          builder.add(base + i, base + end, decoAttr);
-          i = end;
-          continue;
-        }
-
-        // Strings
-        if (ch === '"' || ch === "'" || ch === "`") {
-          const quote = ch;
-          // Rust lifetime ('a) vs char literal
-          if (lang === "rust" && quote === "'" && /[a-z_]/.test(text[i + 1] || "") && text[i + 2] !== "'") {
-            let end = i + 1;
-            while (end < text.length && /[A-Za-z0-9_]/.test(text[end])) end += 1;
-            builder.add(base + i, base + end, decoAttr);
-            i = end;
-            continue;
-          }
-          let end = i + 1;
-          while (end < text.length) {
-            if (text[end] === "\\") {
-              end += 2;
-              continue;
-            }
-            if (text[end] === quote) {
-              end += 1;
-              break;
-            }
-            end += 1;
-          }
-          builder.add(base + i, base + Math.min(end, text.length), decoString);
-          i = end;
-          continue;
-        }
-
-        // Numbers
-        if (/[0-9]/.test(ch) && (i === 0 || !/[A-Za-z0-9_$]/.test(text[i - 1]))) {
-          let end = i + 1;
-          while (end < text.length && /[0-9a-fA-FxXoObB_.]/.test(text[end])) end += 1;
-          builder.add(base + i, base + end, decoNumber);
-          i = end;
-          continue;
-        }
-
-        // Identifiers, keywords, types, functions
-        if (/[A-Za-z_$]/.test(ch)) {
-          let end = i + 1;
-          while (end < text.length && /[A-Za-z0-9_$]/.test(text[end])) end += 1;
-          const word = text.slice(i, end);
-          const nextCh = text[end];
-          if (kws.has(word)) {
-            builder.add(base + i, base + end, decoKeyword);
-          } else if (lang === "rust" && nextCh === "!") {
-            builder.add(base + i, base + end + 1, decoAttr);
-            i = end + 1;
-            continue;
-          } else if (nextCh === "(") {
-            builder.add(base + i, base + end, decoFn);
-          } else if (/^[A-Z][A-Za-z0-9_]*$/.test(word) || /^(i8|i16|i32|i64|i128|isize|u8|u16|u32|u64|u128|usize|f32|f64|bool|str|String|Vec|Option|Result|Box|Arc|Mutex|Promise|Record|Set|Map)$/.test(word)) {
-            builder.add(base + i, base + end, decoType);
-          }
-          i = end;
-          continue;
-        }
-
-        i += 1;
-      }
-
       pos = line.to + 1;
     }
   }

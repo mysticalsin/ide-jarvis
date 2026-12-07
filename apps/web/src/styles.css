@@ -13968,3 +13968,282 @@ html[data-theme="light"] .cm-tok-attr {
   font-size: var(--text-xs);
   min-height: var(--row-height);
 }
+
+/* ── P2-1 Split / Unified DiffView ──────────────────────────────────────── */
+.diff-view-shell {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.diff-view-shell.is-compact .diff-toolbar {
+  padding: 4px 8px;
+}
+
+.diff-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  flex-shrink: 0;
+}
+
+.diff-toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.diff-totals {
+  display: inline-flex;
+  gap: 6px;
+  font-size: var(--text-xs);
+}
+
+.diff-totals em.add,
+.diff-file-stats em.add,
+.diff-tree-counts em.add {
+  font-style: normal;
+  color: var(--pass);
+}
+
+.diff-totals em.del,
+.diff-file-stats em.del,
+.diff-tree-counts em.del {
+  font-style: normal;
+  color: var(--fail);
+}
+
+.diff-body-wrap {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.diff-file-tree {
+  width: 210px;
+  flex-shrink: 0;
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+  background: var(--surface);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.diff-tree-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  padding: 5px 7px;
+  border: 1px solid transparent;
+  border-radius: var(--control-radius);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+  text-align: left;
+  cursor: pointer;
+}
+
+.diff-tree-item:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.diff-tree-item.is-active {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.diff-tree-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.diff-tree-counts {
+  display: inline-flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.diff-files-scroll {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: auto;
+  padding: 0;
+}
+
+.diff-file-section {
+  border-bottom: 1px solid var(--line);
+}
+
+.diff-file-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.diff-file-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+  text-align: left;
+  cursor: pointer;
+}
+
+.diff-file-toggle:hover {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+.diff-file-path {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.diff-file-stats {
+  display: inline-flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.diff-hunk-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 10px;
+}
+
+.diff-hunk-header-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.diff-hunk-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.diff-hunk-accept.is-on {
+  border-color: color-mix(in srgb, var(--pass) 60%, var(--line));
+  color: var(--pass);
+  background: color-mix(in srgb, var(--pass) 14%, transparent);
+}
+
+.diff-hunk-block.is-hunk-flash-accept {
+  animation: diff-hunk-flash-accept var(--motion-highlight, 0.55s) ease-out;
+}
+
+.diff-hunk-block.is-hunk-flash-reject {
+  animation: diff-hunk-flash-reject var(--motion-highlight, 0.55s) ease-out;
+}
+
+@keyframes diff-hunk-flash-accept {
+  0% {
+    background: color-mix(in srgb, var(--pass) 32%, transparent);
+  }
+  100% {
+    background: transparent;
+  }
+}
+
+@keyframes diff-hunk-flash-reject {
+  0% {
+    background: color-mix(in srgb, var(--fail) 32%, transparent);
+  }
+  100% {
+    background: transparent;
+  }
+}
+
+.diff-sigil {
+  display: inline-block;
+  width: 12px;
+  user-select: none;
+  opacity: 0.78;
+}
+
+.diff-split-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.diff-split-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.diff-split-cell {
+  display: flex;
+  gap: 8px;
+  padding: 0 8px;
+  white-space: pre;
+  overflow-x: auto;
+  border-right: 1px solid var(--line);
+}
+
+.diff-split-cell:last-child {
+  border-right: 0;
+}
+
+.diff-split-cell.diff-add {
+  background: color-mix(in srgb, var(--pass) 15%, transparent);
+}
+
+.diff-split-cell.diff-del {
+  background: color-mix(in srgb, var(--fail) 15%, transparent);
+}
+
+.diff-split-cell.diff-empty {
+  background: color-mix(in srgb, var(--line) 22%, transparent);
+}
+
+@media (max-width: 720px) {
+  .diff-file-tree {
+    display: none;
+  }
+
+  .diff-split-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .diff-split-cell {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .diff-hunk-block.is-hunk-flash-accept,
+  .diff-hunk-block.is-hunk-flash-reject {
+    animation: none;
+  }
+}

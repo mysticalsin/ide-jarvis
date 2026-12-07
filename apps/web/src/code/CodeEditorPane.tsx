@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { basicSetup } from "codemirror";
 import { EditorState } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
@@ -11,7 +11,7 @@ import {
   syntaxHighlightExtension,
   type EditorDiagnostic,
 } from "./CodeSyntax";
-import { ParsedDiffView } from "../threads/ThreadFormatting";
+import { DiffView } from "./DiffView";
 import type { InlineEditProposal, OpenFileTab, WorkspaceSymbol } from "./types";
 
 interface Props {
@@ -84,32 +84,6 @@ const ideEditorTheme = EditorView.theme({
   },
 });
 
-function splitUnifiedHunks(diff: string): Array<{ header: string; patch: string }> {
-  if (!diff.trim()) return [];
-  const lines = diff.split("\n");
-  const hunks: Array<{ header: string; patch: string }> = [];
-  let currentHeader = "";
-  let currentLines: string[] = [];
-  for (const line of lines) {
-    if (line.startsWith("@@ ")) {
-      if (currentHeader && currentLines.length > 0) {
-        hunks.push({ header: currentHeader, patch: currentLines.join("\n") });
-      }
-      currentHeader = line;
-      currentLines = [line];
-    } else if (currentHeader) {
-      if (line.startsWith("diff --git ") || line.startsWith("--- ") || line.startsWith("+++ ")) {
-        continue;
-      }
-      currentLines.push(line);
-    }
-  }
-  if (currentHeader && currentLines.length > 0) {
-    hunks.push({ header: currentHeader, patch: currentLines.join("\n") });
-  }
-  return hunks;
-}
-
 function DiffViewer({
   diff,
   path,
@@ -119,38 +93,14 @@ function DiffViewer({
   path: string;
   onRevertHunk?: (path: string, hunkPatch: string) => Promise<void>;
 }) {
-  const hunks = useMemo(() => splitUnifiedHunks(diff), [diff]);
-  const [busyIdx, setBusyIdx] = useState<number | null>(null);
-
   return (
     <div className="code-diff-container">
-      {onRevertHunk && hunks.length > 0 ? (
-        <div className="code-hunk-toolbar">
-          <span className="muted mono">{hunks.length} hunk(s) in {path}</span>
-          <div className="code-hunk-btns">
-            {hunks.map((h, i) => (
-              <button
-                key={`${i}-${h.header}`}
-                type="button"
-                className="code-mini-btn"
-                data-revert-hunk={i}
-                disabled={busyIdx !== null}
-                title={`Revert hunk ${h.header}`}
-                onClick={() => {
-                  setBusyIdx(i);
-                  void onRevertHunk(path, h.patch).finally(() => setBusyIdx(null));
-                }}
-              >
-                {busyIdx === i ? "Reverting…" : `Revert hunk #${i + 1}`}
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : null}
-      <ParsedDiffView
+      <DiffView
         diff={diff}
         dataAttr="code"
         dataValue={path}
+        defaultPath={path}
+        onRevertHunk={onRevertHunk}
         emptyMessage={`No uncommitted Git changes in ${path}. Edit and Save to see live diffs.`}
       />
     </div>
