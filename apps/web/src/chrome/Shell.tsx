@@ -56,7 +56,8 @@ export function navigateSpa(href: string) {
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
-const WORKSPACE: readonly NavItem[] = [
+/** Always-visible rail items: the six places most sessions live. */
+const PRIMARY: readonly NavItem[] = [
   { id: "threads", href: "/threads", label: "Threads", icon: "threads" },
   { id: "code", href: "/code", label: "Code", shortcut: "Mod+1", icon: "code" },
   { id: "board", href: "/board", label: "Board", shortcut: "Mod+2", icon: "board" },
@@ -69,12 +70,16 @@ const WORKSPACE: readonly NavItem[] = [
     icon: "terminal",
     controlEntry: true,
   },
+  { id: "models", href: "/models", label: "Models & LLMs", icon: "models" },
+];
+
+/** Secondary items, grouped under the "More" disclosure. */
+const MORE_WORKSPACE: readonly NavItem[] = [
   { id: "fleet", href: "/fleet", label: "Fleet & Autopilot", icon: "fleet" },
   { id: "roster", href: "/roster", label: "Agent roster", icon: "roster" },
 ];
 
 const INTELLIGENCE: readonly NavItem[] = [
-  { id: "models", href: "/models", label: "Models & LLMs", icon: "models" },
   { id: "studio", href: "/studio", label: "Harness Studio", shortcut: "Mod+6", icon: "studio" },
   { id: "lessons", href: "/lessons", label: "Lessons", icon: "lessons" },
 ];
@@ -90,6 +95,33 @@ const PLATFORM: readonly NavItem[] = [
   { id: "crash-bundle", href: "/crash-bundle", label: "Diagnostics", icon: "crash" },
   { id: "benchmark", href: "/benchmark", label: "Benchmark", icon: "benchmark" },
 ];
+
+const RAIL_MORE_KEY = "jarvis.rail.more";
+
+/** Routes that live under "More"; when one is active the disclosure auto-expands. */
+const MORE_ROUTES = new Set<string>([
+  ...MORE_WORKSPACE.map((item) => item.id),
+  ...INTELLIGENCE.map((item) => item.id),
+  ...SKY_MODES.map((item) => item.id),
+  "brain",
+  ...PLATFORM.map((item) => item.id),
+]);
+
+function readMoreOpen(): boolean {
+  try {
+    return window.localStorage.getItem(RAIL_MORE_KEY) === "open";
+  } catch {
+    return false;
+  }
+}
+
+function writeMoreOpen(open: boolean) {
+  try {
+    window.localStorage.setItem(RAIL_MORE_KEY, open ? "open" : "closed");
+  } catch {
+    // Storage can be unavailable; the disclosure still works for this page.
+  }
+}
 
 const PROJECT_ROUTES = new Set([
   "threads",
@@ -510,6 +542,8 @@ export function AppShell({
   children: ReactNode;
 }) {
   const intelligenceItems = universeEnabled ? [...INTELLIGENCE, ...SKY_MODES] : INTELLIGENCE;
+  const activeInMore = MORE_ROUTES.has(active);
+  const [moreOpen, setMoreOpen] = useState<boolean>(() => activeInMore || readMoreOpen());
   const [threads, setThreads] = useState<RailThread[]>(() => readCachedThreads(project));
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
   const [railCollapsed, setRailCollapsed] = useState(false);
@@ -517,6 +551,11 @@ export function AppShell({
   useEffect(() => {
     setThreads(readCachedThreads(project));
   }, [project]);
+
+  useEffect(() => {
+    // Keep the current page's link visible: a route inside "More" opens the disclosure.
+    if (activeInMore) setMoreOpen(true);
+  }, [activeInMore]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -640,7 +679,7 @@ export function AppShell({
         </div>
         <div className="rail-scroll">
           <p className="rail-label">Workspace</p>
-          <ModeList modes={WORKSPACE} active={active} project={project} />
+          <ModeList modes={PRIMARY} active={active} project={project} />
 
           {showBoardCardsInRail ? (
             <>
@@ -705,10 +744,46 @@ export function AppShell({
             </>
           ) : null}
 
-          <p className="rail-label">Intelligence</p>
-          <ModeList modes={intelligenceItems} active={active} project={project} />
-          <p className="rail-label">Platform</p>
-          <ModeList modes={PLATFORM} active={active} project={project} />
+          <button
+            type="button"
+            className="rail-more-btn"
+            data-rail-more=""
+            aria-expanded={moreOpen}
+            aria-controls="rail-more-list"
+            onClick={() => {
+              setMoreOpen((current) => {
+                writeMoreOpen(!current);
+                return !current;
+              });
+            }}
+          >
+            <span className="rail-item-main">
+              <svg
+                className="rail-icon rail-more-chevron"
+                viewBox="0 0 16 16"
+                width="14"
+                height="14"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m6 4 4 4-4 4" />
+              </svg>
+              <span className="rail-item-label">More</span>
+            </span>
+            {activeInMore && !moreOpen ? <span className="rail-badge">1 open</span> : null}
+          </button>
+          <div id="rail-more-list" className="rail-more-list" data-rail-more-list="" hidden={!moreOpen}>
+            <p className="rail-label">Workspace</p>
+            <ModeList modes={MORE_WORKSPACE} active={active} project={project} />
+            <p className="rail-label">Intelligence</p>
+            <ModeList modes={intelligenceItems} active={active} project={project} />
+            <p className="rail-label">Platform</p>
+            <ModeList modes={PLATFORM} active={active} project={project} />
+          </div>
         </div>
       </nav>
       <div className="workspace">

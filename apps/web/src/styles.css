@@ -13337,3 +13337,64 @@ html[data-theme="light"] .cm-tok-attr {
     transition: none;
   }
 }
+
+/* ── P0-2 Rail "More" disclosure ────────────────────────────────────────── */
+.rail-more-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: var(--row-height);
+  margin-top: 8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--control-radius);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-family: var(--sans);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  text-align: left;
+  transition: background var(--motion-card) ease, color var(--motion-card) ease;
+}
+
+.rail-more-btn:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  color: var(--ink);
+}
+
+.rail-more-btn:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent);
+  outline-offset: -2px;
+}
+
+.rail-more-chevron {
+  transition: transform var(--motion-card) ease;
+}
+
+.rail-more-btn[aria-expanded="true"] .rail-more-chevron {
+  transform: rotate(90deg);
+}
+
+.rail-more-list[hidden] {
+  display: none;
+}
+
+.app-shell.is-rail-collapsed .rail-more-btn {
+  justify-content: center;
+  padding: 0;
+}
+
+.app-shell.is-rail-collapsed .rail-more-btn .rail-item-label,
+.app-shell.is-rail-collapsed .rail-more-btn .rail-badge {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rail-more-btn,
+  .rail-more-chevron {
+    transition: none;
+  }
+}

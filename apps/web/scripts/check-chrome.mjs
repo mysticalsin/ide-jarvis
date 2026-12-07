@@ -132,6 +132,16 @@ try {
   if (idea !== "Chrome check") fail(`board chrome: new idea field (got ${idea})`);
   pass("board chrome: the idea field opens from the keyboard");
 
+  // P0-2: Benchmark lives under the rail's "More" disclosure (collapsed on the board).
+  const more = page.locator("[data-rail] [data-rail-more]");
+  if ((await more.getAttribute("aria-expanded")) !== "false") {
+    fail("board chrome: the rail's More disclosure starts collapsed on the board");
+  }
+  await more.click();
+  if ((await more.getAttribute("aria-expanded")) !== "true") {
+    fail("board chrome: clicking More expands the secondary rail items");
+  }
+  pass("board chrome: secondary rail items sit under a More disclosure");
   await page.locator('[data-rail] a[href="/benchmark"]').click();
   await page.waitForSelector("text=Jarvis editor benchmark");
   const home = await page.locator("h1").innerText();
