@@ -12858,6 +12858,13 @@ html[data-theme="light"] .cm-tok-attr {
   font-family: var(--sans);
 }
 
+@media (max-width: 960px) {
+  .rail-context {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
 .welcome-nudge-text {
   display: flex;
   flex-direction: column;
