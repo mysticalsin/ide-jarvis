@@ -8,15 +8,31 @@ interface Props {
   workspaceRoot: string;
   open: boolean;
   onClose: () => void;
+  externalTerminalId?: string | null;
+  externalLabel?: string | null;
 }
 
-export function CodeTerminalDrawer({ project, workspaceRoot, open, onClose }: Props) {
+export function CodeTerminalDrawer({
+  project,
+  workspaceRoot,
+  open,
+  onClose,
+  externalTerminalId,
+  externalLabel,
+}: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [terminalId, setTerminalId] = useState<string | null>(null);
   const [shellLabel, setShellLabel] = useState<string>("");
   const [status, setStatus] = useState<"idle" | "spawning" | "connected" | "closed" | "error">("idle");
   const [error, setError] = useState<string | null>(null);
   const [spawnEpoch, setSpawnEpoch] = useState(0);
+  const [preferLocal, setPreferLocal] = useState(false);
+
+  useEffect(() => {
+    if (externalTerminalId) {
+      setPreferLocal(false);
+    }
+  }, [externalTerminalId]);
 
   const spawnShell = useCallback(async () => {
     setStatus("spawning");
@@ -44,12 +60,19 @@ export function CodeTerminalDrawer({ project, workspaceRoot, open, onClose }: Pr
     }
   }, [project, workspaceRoot]);
 
-  // Spawn automatically the first time drawer opens (or when workspace root switches)
+  // Attach external VM PTY if supplied, else spawn workspace shell when opened
   useEffect(() => {
     if (!open) return;
+    if (externalTerminalId && !preferLocal) {
+      setError(null);
+      setStatus("spawning");
+      setTerminalId(externalTerminalId);
+      setShellLabel(externalLabel || "VM shell");
+      return;
+    }
     setTerminalId(null);
     void spawnShell();
-  }, [open, workspaceRoot, spawnEpoch, spawnShell]);
+  }, [open, workspaceRoot, spawnEpoch, spawnShell, externalTerminalId, externalLabel, preferLocal]);
 
   useEffect(() => {
     if (!open || !terminalId || !hostRef.current) return;
@@ -132,7 +155,10 @@ export function CodeTerminalDrawer({ project, workspaceRoot, open, onClose }: Pr
           <button
             type="button"
             className="code-mini-btn"
-            onClick={() => setSpawnEpoch((n) => n + 1)}
+            onClick={() => {
+              setPreferLocal(true);
+              setSpawnEpoch((n) => n + 1);
+            }}
             title="Start a fresh shell in this workspace"
           >
             New shell

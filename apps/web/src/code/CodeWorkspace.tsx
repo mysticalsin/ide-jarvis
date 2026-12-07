@@ -1,7 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { navigateSpa } from "../chrome/Shell";
+import { AgentToolTraceList, LiveAgentRunCard, type LiveAgentState } from "../threads/AgentToolList";
+import { runAutonomousAgentStream } from "../threads/agentStream";
 import { RichMessage } from "../threads/ThreadFormatting";
+import { ProjectVmModal, ProjectVmPill, type ProjectVmResponse } from "../vm/ProjectVmModal";
 import { CodeEditorPane } from "./CodeEditorPane";
+import type { EditorDiagnostic } from "./CodeSyntax";
 import { CodeTerminalDrawer } from "./CodeTerminalDrawer";
 import {
   fileAccentColor,
@@ -11,8 +15,10 @@ import {
   type LlmModelChoice,
   type OpenFileTab,
   type ProposedEdit,
+  type SearchHit,
   type TreeEntry,
   type WorkspaceEntry,
+  type WorkspaceSymbol,
 } from "./types";
 import {
   fetchHarnessCatalog,
@@ -90,18 +96,40 @@ export function CodeWorkspace({ search }: { search: string }) {
 
   // Left Explorer state
   const [explorerOpen, setExplorerOpen] = useState(true);
-  const [explorerTab, setExplorerTab] = useState<"files" | "git">("files");
+  const [explorerTab, setExplorerTab] = useState<"files" | "search" | "git" | "symbols">("files");
   const [treeEntries, setTreeEntries] = useState<TreeEntry[]>([]);
   const [expandedDirs, setExpandedDirs] = useState<Record<string, boolean>>({});
   const [explorerFilter, setExplorerFilter] = useState("");
   const [git, setGit] = useState<GitSummary | null>(null);
 
-  // Center Editor Tabs & View
+  // Ripgrep Search & Replace state (Ctrl+Shift+F)
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchCase, setSearchCase] = useState(false);
+  const [searchHits, setSearchHits] = useState<SearchHit[]>([]);
+  const [searchEngine, setSearchEngine] = useState("");
+  const [searchBusy, setSearchBusy] = useState(false);
+  const [replaceValue, setReplaceValue] = useState("");
+  const [replaceNotice, setReplaceNotice] = useState<string | null>(null);
+
+  // Workspace Symbol Index state (Ctrl+Shift+O)
+  const [symbolQuery, setSymbolQuery] = useState("");
+  const [symbols, setSymbols] = useState<WorkspaceSymbol[]>([]);
+  const [symbolsBusy, setSymbolsBusy] = useState(false);
+
+  // Center Editor Tabs, Diagnostics & Jump-to-Line
   const [tabs, setTabs] = useState<OpenFileTab[]>([]);
   const [activePath, setActivePath] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<"code" | "diff">("code");
   const [cursor, setCursor] = useState({ line: 1, col: 1, selStart: 1, selEnd: 1 });
   const [saveBanner, setSaveBanner] = useState<string | null>(null);
+  const [activeDiagnostics, setActiveDiagnostics] = useState<EditorDiagnostic[]>([]);
+  const [targetLine, setTargetLine] = useState<{ path: string; line: number; token: number } | null>(null);
+
+  // Project Computer (VM) state
+  const [vmModalOpen, setVmModalOpen] = useState(false);
+  const [vmState, setVmState] = useState<ProjectVmResponse | null>(null);
+  const [vmTerminalId, setVmTerminalId] = useState<string | null>(null);
+  const [vmTerminalLabel, setVmTerminalLabel] = useState<string | null>(null);
 
   // Quick Open (Ctrl+P)
   const [quickOpen, setQuickOpen] = useState(false);
@@ -120,13 +148,17 @@ export function CodeWorkspace({ search }: { search: string }) {
   // Integrated Bottom PTY Terminal (Ctrl+`)
   const [terminalOpen, setTerminalOpen] = useState(false);
 
-  // Right Thread-First AI Composer (Ctrl+I)
+  // Right Thread-First AI Composer & Autonomous VM Agent Loop (Ctrl+I)
   const [composerOpen, setComposerOpen] = useState(true);
   const [threads, setThreads] = useState<CodeThread[]>([]);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(initialThreadId);
   const [composerPrompt, setComposerPrompt] = useState("");
   const [attachedFiles, setAttachedFiles] = useState<string[]>([]);
   const [includeDiff, setIncludeDiff] = useState(false);
+  const [agentMode, setAgentMode] = useState(false);
+  const [autoCodebase, setAutoCodebase] = useState(true);
+  const [liveAgent, setLiveAgent] = useState<LiveAgentState | null>(null);
+  const agentAbortRef = useRef<AbortController | null>(null);
   const [composerBusy, setComposerBusy] = useState(false);
   const [composerError, setComposerError] = useState<string | null>(null);
   const [appliedEditKeys, setAppliedEditKeys] = useState<Set<string>>(() => new Set());
@@ -152,17 +184,23 @@ export function CodeWorkspace({ search }: { search: string }) {
     [threads, activeThreadId],
   );
 
-  // Load workspaces, LLMs, harnesses, and composer threads on mount
+  // Load workspaces, LLMs, harnesses, VM probe, and composer threads on mount
   const loadMeta = useCallback(async () => {
     try {
-      const [wsRes, llmRes, threadRes, cat] = await Promise.all([
+      const [wsRes, llmRes, threadRes, vmRes, cat] = await Promise.all([
         fetch(`/v1/code/workspaces?project=${encodeURIComponent(project)}`, { cache: "no-store" }),
         fetch("/v1/llm/models", { cache: "no-store" }).catch(() => null),
         fetch(`/v1/code/threads?project=${encodeURIComponent(project)}`, { cache: "no-store" }).catch(
           () => null,
         ),
+        fetch(`/v1/projects/${encodeURIComponent(project)}/vm`, { cache: "no-store" }).catch(
+          () => null,
+        ),
         fetchHarnessCatalog(project),
       ]);
+      if (vmRes && vmRes.ok) {
+        setVmState((await vmRes.json()) as ProjectVmResponse);
+      }
       let wsList: WorkspaceEntry[] = [];
       if (wsRes.ok) {
         const wsBody = (await wsRes.json()) as { workspaces: WorkspaceEntry[] };
@@ -430,19 +468,28 @@ export function CodeWorkspace({ search }: { search: string }) {
     void refreshWorkspaceFiles(activeRoot);
   };
 
-  // Global keyboard shortcuts inside /code: Ctrl+P (Quick Open), Ctrl+` (Terminal), Ctrl+I (Composer)
+  // Global keyboard shortcuts inside /code: Ctrl+P (Quick Open), Ctrl+Shift+F (Search), Ctrl+Shift+O (Symbols), Ctrl+` (Terminal), Ctrl+I (Composer)
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const mod = event.metaKey || event.ctrlKey;
-      if (mod && event.key.toLowerCase() === "p") {
+      const lower = event.key.toLowerCase();
+      if (mod && !event.shiftKey && lower === "p") {
         event.preventDefault();
         setQuickOpen(true);
         setQuickQuery("");
         setQuickIdx(0);
+      } else if (mod && event.shiftKey && lower === "f") {
+        event.preventDefault();
+        setExplorerOpen(true);
+        setExplorerTab("search");
+      } else if (mod && event.shiftKey && lower === "o") {
+        event.preventDefault();
+        setExplorerOpen(true);
+        setExplorerTab("symbols");
       } else if (mod && event.key === "`") {
         event.preventDefault();
         setTerminalOpen((open) => !open);
-      } else if (mod && event.key.toLowerCase() === "i") {
+      } else if (mod && !event.shiftKey && lower === "i") {
         event.preventDefault();
         setComposerOpen((open) => !open);
       } else if (event.key === "Escape" && quickOpen) {
@@ -453,6 +500,206 @@ export function CodeWorkspace({ search }: { search: string }) {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [quickOpen]);
+
+  // Sub-20ms ripgrep repo search
+  const runWorkspaceSearch = useCallback(
+    async (query: string, caseSensitive: boolean, signal?: AbortSignal) => {
+      const trimmed = query.trim();
+      if (!activeRoot || !trimmed) {
+        setSearchHits([]);
+        setSearchEngine("");
+        return;
+      }
+      setSearchBusy(true);
+      try {
+        const res = await fetch(
+          `/v1/code/search?project=${encodeURIComponent(project)}&root=${encodeURIComponent(activeRoot)}&q=${encodeURIComponent(trimmed)}&case_sensitive=${caseSensitive ? "true" : "false"}`,
+          { cache: "no-store", signal },
+        );
+        if (!res.ok) return;
+        const body = (await res.json()) as { hits?: SearchHit[]; engine?: string };
+        setSearchHits(Array.isArray(body.hits) ? body.hits : []);
+        setSearchEngine(body.engine || "ripgrep");
+      } catch {
+        // aborted or transient
+      } finally {
+        setSearchBusy(false);
+      }
+    },
+    [activeRoot, project],
+  );
+
+  useEffect(() => {
+    if (explorerTab !== "search") return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void runWorkspaceSearch(searchQuery, searchCase, controller.signal);
+    }, 110);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [explorerTab, searchQuery, searchCase, runWorkspaceSearch]);
+
+  const reloadOpenTabFromDisk = useCallback(
+    async (relPath: string) => {
+      if (!activeRoot) return;
+      const reread = await fetch(
+        `/v1/code/file?project=${encodeURIComponent(project)}&root=${encodeURIComponent(activeRoot)}&path=${encodeURIComponent(relPath)}`,
+        { cache: "no-store" },
+      );
+      if (!reread.ok) return;
+      const body = (await reread.json()) as {
+        content: string;
+        line_count: number;
+        git_status: string | null;
+        git_diff: string;
+      };
+      setTabs((prev) =>
+        prev.map((t) =>
+          t.path === relPath
+            ? {
+                ...t,
+                content: body.content,
+                savedContent: body.content,
+                lineCount: body.line_count,
+                gitStatus: body.git_status,
+                gitDiff: body.git_diff || "",
+              }
+            : t,
+        ),
+      );
+    },
+    [activeRoot, project],
+  );
+
+  const handleReplaceAll = async () => {
+    const q = searchQuery.trim();
+    if (!q || !activeRoot) return;
+    setSearchBusy(true);
+    setReplaceNotice(null);
+    try {
+      const res = await fetch("/v1/code/replace", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          project,
+          root: activeRoot,
+          query: q,
+          replacement: replaceValue,
+          case_sensitive: searchCase,
+        }),
+      });
+      const body = (await res.json()) as {
+        modified_files?: string[];
+        total_replacements?: number;
+        error?: string;
+      };
+      if (!res.ok) {
+        setReplaceNotice(body.error || "Replace failed");
+        return;
+      }
+      const modFiles = body.modified_files ?? [];
+      setReplaceNotice(
+        `Replaced ${body.total_replacements ?? 0} match(es) across ${modFiles.length} file(s)`,
+      );
+      for (const p of modFiles) {
+        if (tabs.some((t) => t.path === p)) {
+          await reloadOpenTabFromDisk(p);
+        }
+      }
+      void refreshWorkspaceFiles(activeRoot);
+      void runWorkspaceSearch(searchQuery, searchCase);
+    } finally {
+      setSearchBusy(false);
+    }
+  };
+
+  // Multi-language Workspace Symbol Index
+  useEffect(() => {
+    if (explorerTab !== "symbols" || !activeRoot) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      setSymbolsBusy(true);
+      void fetch(
+        `/v1/code/symbols?project=${encodeURIComponent(project)}&root=${encodeURIComponent(activeRoot)}&q=${encodeURIComponent(symbolQuery)}&limit=120`,
+        { cache: "no-store", signal: controller.signal },
+      )
+        .then((res) => (res.ok ? res.json() : null))
+        .then((body: { symbols?: WorkspaceSymbol[] } | null) => {
+          if (body?.symbols) setSymbols(body.symbols);
+        })
+        .catch(() => {})
+        .finally(() => setSymbolsBusy(false));
+    }, 90);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [explorerTab, symbolQuery, activeRoot, project]);
+
+  // Live file diagnostics (JSON / Python / balanced-syntax) for active buffer
+  useEffect(() => {
+    if (!activeTab || !activeRoot || viewMode !== "code") {
+      setActiveDiagnostics([]);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void fetch("/v1/code/lsp/diagnostics", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          project,
+          root: activeRoot,
+          path: activeTab.path,
+          content: activeTab.content,
+        }),
+        signal: controller.signal,
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((body: { diagnostics?: EditorDiagnostic[] } | null) => {
+          if (body && Array.isArray(body.diagnostics)) {
+            setActiveDiagnostics(body.diagnostics);
+          }
+        })
+        .catch(() => {});
+    }, 240);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [activeTab?.path, activeTab?.content, activeRoot, project, viewMode]);
+
+  const handleJumpToLocation = useCallback(
+    async (relPath: string, line: number) => {
+      await openFile(relPath, "code");
+      setTargetLine({ path: relPath, line, token: Date.now() });
+    },
+    [openFile],
+  );
+
+  const handleRevertHunk = useCallback(
+    async (relPath: string, hunkPatch: string) => {
+      if (!activeRoot) return;
+      const res = await fetch("/v1/code/git/revert-hunk", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          project,
+          root: activeRoot,
+          path: relPath,
+          hunk_patch: hunkPatch,
+        }),
+      });
+      if (!res.ok) return;
+      await reloadOpenTabFromDisk(relPath);
+      void refreshWorkspaceFiles(activeRoot);
+      setSaveBanner(`Reverted hunk in ${relPath}`);
+      window.setTimeout(() => setSaveBanner(null), 2200);
+    },
+    [activeRoot, project, reloadOpenTabFromDisk, refreshWorkspaceFiles],
+  );
 
   // Fuzzy Quick Open fetch
   useEffect(() => {
@@ -511,6 +758,69 @@ export function CodeWorkspace({ search }: { search: string }) {
     const [provider_id, model] = selectedModelKey.split("::");
     return provider_id && model ? { provider_id, model } : null;
   }, [selectedModelKey]);
+
+  const handleRequestComplete = useCallback(
+    async (prefix: string, suffix: string): Promise<string | null> => {
+      if (!activeTab) return null;
+      const res = await fetch("/v1/code/complete", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          project,
+          path: activeTab.path,
+          language: activeTab.language,
+          prefix,
+          suffix,
+          provider_id: parsedModelChoice?.provider_id ?? null,
+          model: parsedModelChoice?.model ?? null,
+        }),
+      });
+      if (!res.ok) return null;
+      const body = (await res.json()) as { completion?: string };
+      return body.completion?.trim() ? body.completion : null;
+    },
+    [activeTab, project, parsedModelChoice],
+  );
+
+  const handleLookupDefinition = useCallback(
+    async (symbol: string): Promise<WorkspaceSymbol[]> => {
+      if (!activeRoot) return [];
+      const res = await fetch("/v1/code/lsp/definition", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          project,
+          root: activeRoot,
+          symbol,
+          current_path: activeTab?.path ?? null,
+        }),
+      });
+      if (!res.ok) return [];
+      const body = (await res.json()) as { definitions?: WorkspaceSymbol[] };
+      return Array.isArray(body.definitions) ? body.definitions : [];
+    },
+    [activeRoot, activeTab?.path, project],
+  );
+
+  const handleLookupHover = useCallback(
+    async (symbol: string): Promise<WorkspaceSymbol | null> => {
+      if (!activeRoot) return null;
+      const res = await fetch("/v1/code/lsp/hover", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          project,
+          root: activeRoot,
+          symbol,
+          current_path: activeTab?.path ?? null,
+        }),
+      });
+      if (!res.ok) return null;
+      const body = (await res.json()) as { hover?: WorkspaceSymbol | null };
+      return body.hover ?? null;
+    },
+    [activeRoot, activeTab?.path, project],
+  );
 
   // Run Cmd+K / Alt+K Inline AI Edit
   const handleRunInlineEdit = async () => {
@@ -584,7 +894,7 @@ export function CodeWorkspace({ search }: { search: string }) {
     setComposerError(null);
   };
 
-  // Send message to composer thread
+  // Send message to composer thread (Single-shot /send OR Autonomous VM Tool Loop /agent-run SSE)
   const handleSendComposer = async (event: React.FormEvent) => {
     event.preventDefault();
     const prompt = composerPrompt.trim();
@@ -608,6 +918,91 @@ export function CodeWorkspace({ search }: { search: string }) {
         tid = created.id;
         setThreads((prev) => [created, ...prev]);
         setActiveThreadId(created.id);
+      }
+
+      if (agentMode) {
+        const controller = new AbortController();
+        agentAbortRef.current = controller;
+        const editedPaths: string[] = [];
+        setLiveAgent({
+          phase: "starting",
+          step: 0,
+          maxSteps: 6,
+          vmBackend: vmState?.vm?.backend ?? vmState?.recommended_backend ?? null,
+          retrievedFiles: [],
+          activeTool: null,
+          traces: [],
+          streamText: "",
+        });
+        setComposerPrompt("");
+
+        await runAutonomousAgentStream(
+          tid,
+          {
+            project,
+            root: activeRoot || null,
+            prompt,
+            attached_files: attachedFiles,
+            include_diff: includeDiff,
+            auto_codebase: autoCodebase,
+            provider_id: parsedModelChoice?.provider_id ?? null,
+            model: parsedModelChoice?.model ?? null,
+            harness_id: harnessOverride === "auto" ? null : harnessOverride,
+            permission_mode: "auto_edit",
+          },
+          {
+            onStatus: (s) => {
+              setLiveAgent((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      phase: s.phase || prev.phase,
+                      step: s.step ?? prev.step,
+                      maxSteps: s.max_steps ?? prev.maxSteps,
+                      vmBackend: s.vm_backend ?? prev.vmBackend,
+                      retrievedFiles: s.retrieved_files ?? prev.retrievedFiles,
+                    }
+                  : prev,
+              );
+            },
+            onToolStart: (t) => {
+              setLiveAgent((prev) => (prev ? { ...prev, activeTool: t } : prev));
+            },
+            onToolResult: (trace) => {
+              setLiveAgent((prev) =>
+                prev
+                  ? { ...prev, activeTool: null, traces: [...prev.traces, trace] }
+                  : prev,
+              );
+            },
+            onEdit: (ed) => {
+              if (ed.applied && ed.path) editedPaths.push(ed.path);
+            },
+            onDelta: (text) => {
+              setLiveAgent((prev) => (prev ? { ...prev, streamText: prev.streamText + text } : prev));
+            },
+            onDone: (done) => {
+              setThreads((prev) => [done.thread, ...prev.filter((t) => t.id !== done.thread.id)]);
+              setActiveThreadId(done.thread.id);
+              setLiveAgent(null);
+            },
+            onError: (msg) => {
+              setComposerError(msg);
+              setLiveAgent(null);
+            },
+          },
+          controller.signal,
+        );
+        agentAbortRef.current = null;
+        if (activeRoot) {
+          void refreshWorkspaceFiles(activeRoot);
+          for (const ep of editedPaths) {
+            if (tabs.some((t) => t.path === ep)) {
+              await reloadOpenTabFromDisk(ep);
+            }
+          }
+        }
+        return;
       }
 
       const response = await fetch(`/v1/code/threads/${encodeURIComponent(tid)}/send`, {
@@ -634,7 +1029,10 @@ export function CodeWorkspace({ search }: { search: string }) {
       setActiveThreadId(updated.id);
       setComposerPrompt("");
     } catch (err) {
-      setComposerError(err instanceof Error ? err.message : "Failed to send message");
+      if ((err as Error)?.name !== "AbortError") {
+        setComposerError(err instanceof Error ? err.message : "Failed to send message");
+      }
+      setLiveAgent(null);
     } finally {
       setComposerBusy(false);
     }
@@ -843,6 +1241,11 @@ export function CodeWorkspace({ search }: { search: string }) {
               {saveBanner}
             </span>
           ) : null}
+          <ProjectVmPill
+            project={project}
+            vmState={vmState}
+            onClick={() => setVmModalOpen(true)}
+          />
           <div className="studio-lens-switch" role="group" aria-label="Studio lens">
             <a
               className="studio-lens-btn"
@@ -920,12 +1323,30 @@ export function CodeWorkspace({ search }: { search: string }) {
               </button>
               <button
                 type="button"
+                className={explorerTab === "search" ? "is-active" : ""}
+                data-explorer-tab="search"
+                title="Ripgrep Search & Replace (Ctrl+Shift+F)"
+                onClick={() => setExplorerTab("search")}
+              >
+                Search
+              </button>
+              <button
+                type="button"
                 className={explorerTab === "git" ? "is-active" : ""}
                 data-explorer-tab="git"
                 onClick={() => setExplorerTab("git")}
               >
                 Changes{" "}
                 {changedCount > 0 ? <span className="code-count-pill">{changedCount}</span> : null}
+              </button>
+              <button
+                type="button"
+                className={explorerTab === "symbols" ? "is-active" : ""}
+                data-explorer-tab="symbols"
+                title="Workspace Symbols (Ctrl+Shift+O)"
+                onClick={() => setExplorerTab("symbols")}
+              >
+                Symbols
               </button>
             </div>
 
@@ -942,6 +1363,109 @@ export function CodeWorkspace({ search }: { search: string }) {
                 </div>
                 <div className="code-tree-scroll">{renderTree(hierarchy)}</div>
               </>
+            ) : explorerTab === "search" ? (
+              <div className="code-search-pane" data-code-search-panel="">
+                <div className="code-search-inputs">
+                  <div className="code-search-row">
+                    <input
+                      type="search"
+                      placeholder="Search codebase (ripgrep)…"
+                      data-code-search-input=""
+                      value={searchQuery}
+                      onChange={(e) => {
+                        setSearchQuery(e.target.value);
+                        setReplaceNotice(null);
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className={`code-mini-btn ${searchCase ? "is-on" : ""}`}
+                      title="Match case"
+                      onClick={() => setSearchCase((v) => !v)}
+                    >
+                      Aa
+                    </button>
+                  </div>
+                  <div className="code-search-row">
+                    <input
+                      type="text"
+                      placeholder="Replace with…"
+                      data-code-replace-input=""
+                      value={replaceValue}
+                      onChange={(e) => setReplaceValue(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="code-mini-btn"
+                      data-code-replace-run=""
+                      disabled={searchBusy || !searchQuery.trim()}
+                      onClick={() => void handleReplaceAll()}
+                    >
+                      Replace all
+                    </button>
+                  </div>
+                  <div className="code-search-meta mono muted">
+                    {searchBusy
+                      ? "Searching…"
+                      : searchQuery.trim()
+                        ? `${searchHits.length} hit(s) · ${searchEngine || "rg"}`
+                        : "Instant sub-20ms repo search"}
+                  </div>
+                  {replaceNotice ? (
+                    <p className="code-search-notice" data-code-replace-notice="">
+                      {replaceNotice}
+                    </p>
+                  ) : null}
+                </div>
+                <div className="code-search-results">
+                  {searchHits.map((hit, idx) => (
+                    <button
+                      key={`${hit.path}:${hit.line}:${hit.column}:${idx}`}
+                      type="button"
+                      className="code-search-hit"
+                      data-search-hit={hit.path}
+                      onClick={() => void handleJumpToLocation(hit.path, hit.line)}
+                    >
+                      <span className="code-search-loc mono">
+                        {hit.path}:{hit.line}
+                      </span>
+                      <span className="code-search-line mono muted">{hit.text.trim()}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : explorerTab === "symbols" ? (
+              <div className="code-symbols-pane" data-code-symbols-panel="">
+                <div className="code-explorer-search">
+                  <input
+                    type="search"
+                    placeholder="Filter functions, structs, types…"
+                    data-code-symbols-input=""
+                    value={symbolQuery}
+                    onChange={(e) => setSymbolQuery(e.target.value)}
+                  />
+                </div>
+                <div className="code-search-meta mono muted">
+                  {symbolsBusy ? "Indexing symbols…" : `${symbols.length} symbol(s)`}
+                </div>
+                <div className="code-search-results">
+                  {symbols.map((sym, idx) => (
+                    <button
+                      key={`${sym.path}:${sym.line}:${sym.name}:${idx}`}
+                      type="button"
+                      className="code-symbol-row"
+                      data-symbol-row={sym.name}
+                      onClick={() => void handleJumpToLocation(sym.path, sym.line)}
+                    >
+                      <span className="code-symbol-kind mono">{sym.kind}</span>
+                      <span className="code-symbol-name mono">{sym.name}</span>
+                      <span className="code-symbol-loc mono muted">
+                        {sym.path}:{sym.line}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
             ) : (
               <div className="code-git-panel" data-code-git-panel="">
                 <div className="code-git-head">
@@ -1124,6 +1648,13 @@ export function CodeWorkspace({ search }: { search: string }) {
             onCursorChange={(line, col, selStart, selEnd) =>
               setCursor({ line, col, selStart, selEnd })
             }
+            diagnostics={activeDiagnostics}
+            targetLine={targetLine}
+            onRequestComplete={handleRequestComplete}
+            onLookupDefinition={handleLookupDefinition}
+            onLookupHover={handleLookupHover}
+            onJumpToLocation={(p, l) => void handleJumpToLocation(p, l)}
+            onRevertHunk={handleRevertHunk}
           />
 
           <CodeTerminalDrawer
@@ -1131,6 +1662,8 @@ export function CodeWorkspace({ search }: { search: string }) {
             workspaceRoot={activeRoot}
             open={terminalOpen}
             onClose={() => setTerminalOpen(false)}
+            externalTerminalId={vmTerminalId}
+            externalLabel={vmTerminalLabel}
           />
         </section>
 
@@ -1212,12 +1745,12 @@ export function CodeWorkspace({ search }: { search: string }) {
             </header>
 
             <div className="code-composer-messages" data-composer-messages="">
-              {!activeThread || activeThread.messages.length === 0 ? (
+              {!liveAgent && (!activeThread || activeThread.messages.length === 0) ? (
                 <div className="code-composer-empty">
                   <p className="code-composer-empty-title">Thread-first AI Composer</p>
                   <p className="muted">
-                    Ask anything across your codebase, attach the active file or live Git diff, and
-                    apply proposed edits in one click.
+                    Ask anything across your codebase, toggle <strong>Agent (VM)</strong> for
+                    autonomous multi-step tools + isolated test runs, or apply edits in one click.
                   </p>
                   {models.length === 0 ? (
                     <a
@@ -1229,92 +1762,111 @@ export function CodeWorkspace({ search }: { search: string }) {
                   ) : null}
                 </div>
               ) : (
-                activeThread.messages.map((turn) => (
-                  <article
-                    key={turn.id}
-                    className={`code-turn code-turn-${turn.role}`}
-                    data-composer-turn={turn.role}
-                  >
-                    <div className="code-turn-head">
-                      <strong>{turn.role === "user" ? "You" : turn.model || turn.provider_name || "Jarvis"}</strong>
-                      {turn.role === "assistant" && turn.harness_name ? (
-                        <span className="code-turn-harness">
-                          <span
-                            className={`hb-dot hb-dot-${turn.harness_accent || "blue"}`}
-                            aria-hidden="true"
-                          />
-                          {turn.harness_name}
-                        </span>
-                      ) : null}
-                      {turn.handoff_from_model ? (
-                        <span className="thr-handoff-badge mono">
-                          Handed off from {turn.handoff_from_model}
-                        </span>
-                      ) : null}
-                      {turn.latency_ms !== null ? (
-                        <span className="mono muted code-turn-meta">{turn.latency_ms}ms</span>
-                      ) : null}
-                    </div>
-                    {turn.attached_files.length > 0 || turn.include_diff ? (
-                      <div className="code-turn-ctx">
-                        {turn.attached_files.map((f) => (
-                          <span key={f} className="code-ctx-chip mono">
-                            @{f}
+                <>
+                  {(activeThread?.messages ?? []).map((turn) => (
+                    <article
+                      key={turn.id}
+                      className={`code-turn code-turn-${turn.role}`}
+                      data-composer-turn={turn.role}
+                    >
+                      <div className="code-turn-head">
+                        <strong>{turn.role === "user" ? "You" : turn.model || turn.provider_name || "Jarvis"}</strong>
+                        {turn.role === "assistant" && turn.harness_name ? (
+                          <span className="code-turn-harness">
+                            <span
+                              className={`hb-dot hb-dot-${turn.harness_accent || "blue"}`}
+                              aria-hidden="true"
+                            />
+                            {turn.harness_name}
                           </span>
-                        ))}
-                        {turn.include_diff ? (
-                          <span className="code-ctx-chip mono">@git-diff</span>
+                        ) : null}
+                        {turn.handoff_from_model ? (
+                          <span className="thr-handoff-badge mono">
+                            Handed off from {turn.handoff_from_model}
+                          </span>
+                        ) : null}
+                        {turn.latency_ms !== null ? (
+                          <span className="mono muted code-turn-meta">{turn.latency_ms}ms</span>
                         ) : null}
                       </div>
-                    ) : null}
-                    <div className="code-turn-body">
-                      <RichMessage
-                        text={
-                          turn.edits.length > 0
-                            ? turn.content.replace(/```edit:[^\n]*\n[\s\S]*?```/g, "").trim()
-                            : turn.content
-                        }
-                      />
-                    </div>
-                    {turn.edits.length > 0 ? (
-                      <div className="code-turn-edits">
-                        {turn.edits.map((edit) => {
-                          const key = `${turn.id}:${edit.path}`;
-                          const applied = Boolean(turn.auto_applied) || appliedEditKeys.has(key);
-                          return (
-                            <div
-                              key={key}
-                              className="code-edit-card"
-                              data-proposed-edit={edit.path}
-                            >
-                              <div className="code-edit-card-head">
-                                <span className="mono">{edit.path}</span>
-                                <span className="muted">{edit.summary}</span>
-                              </div>
-                              <div className="code-edit-card-actions">
-                                <button
-                                  type="button"
-                                  className="btn-pass"
-                                  data-apply-edit={edit.path}
-                                  onClick={() => void handleApplyProposedEdit(turn.id, edit)}
-                                >
-                                  {applied ? "Applied ✓" : "Apply to File"}
-                                </button>
-                                <button
-                                  type="button"
-                                  className="code-mini-btn"
-                                  onClick={() => void openFile(edit.path)}
-                                >
-                                  Open
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        })}
+                      {turn.attached_files.length > 0 || turn.include_diff ? (
+                        <div className="code-turn-ctx">
+                          {turn.attached_files.map((f) => (
+                            <span key={f} className="code-ctx-chip mono">
+                              @{f}
+                            </span>
+                          ))}
+                          {turn.include_diff ? (
+                            <span className="code-ctx-chip mono">@git-diff</span>
+                          ) : null}
+                        </div>
+                      ) : null}
+                      {turn.tool_calls && turn.tool_calls.length > 0 ? (
+                        <AgentToolTraceList
+                          traces={turn.tool_calls}
+                          onOpenFile={(p) => void openFile(p)}
+                        />
+                      ) : null}
+                      <div className="code-turn-body">
+                        <RichMessage
+                          text={
+                            turn.edits.length > 0
+                              ? turn.content.replace(/```edit:[^\n]*\n[\s\S]*?```/g, "").trim()
+                              : turn.content
+                          }
+                        />
                       </div>
-                    ) : null}
-                  </article>
-                ))
+                      {turn.edits.length > 0 ? (
+                        <div className="code-turn-edits">
+                          {turn.edits.map((edit) => {
+                            const key = `${turn.id}:${edit.path}`;
+                            const applied = Boolean(turn.auto_applied) || appliedEditKeys.has(key);
+                            return (
+                              <div
+                                key={key}
+                                className="code-edit-card"
+                                data-proposed-edit={edit.path}
+                              >
+                                <div className="code-edit-card-head">
+                                  <span className="mono">{edit.path}</span>
+                                  <span className="muted">{edit.summary}</span>
+                                </div>
+                                <div className="code-edit-card-actions">
+                                  <button
+                                    type="button"
+                                    className="btn-pass"
+                                    data-apply-edit={edit.path}
+                                    onClick={() => void handleApplyProposedEdit(turn.id, edit)}
+                                  >
+                                    {applied ? "Applied ✓" : "Apply to File"}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="code-mini-btn"
+                                    onClick={() => void openFile(edit.path)}
+                                  >
+                                    Open
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : null}
+                    </article>
+                  ))}
+                  {liveAgent ? (
+                    <LiveAgentRunCard
+                      state={liveAgent}
+                      onCancel={() => {
+                        agentAbortRef.current?.abort();
+                        setLiveAgent(null);
+                        setComposerBusy(false);
+                      }}
+                      onOpenFile={(p) => void openFile(p)}
+                    />
+                  ) : null}
+                </>
               )}
             </div>
 
@@ -1322,8 +1874,28 @@ export function CodeWorkspace({ search }: { search: string }) {
               className="code-composer-dock"
               onSubmit={(event) => void handleSendComposer(event)}
             >
-              {/* Context Attachment Pills */}
+              {/* Context Attachment & Autonomous Agent Mode Pills */}
               <div className="code-composer-ctx-row">
+                <button
+                  type="button"
+                  className={`code-ctx-add ${agentMode ? "is-on" : ""}`}
+                  data-composer-agent-mode=""
+                  title="Autonomous multi-step agent loop with codebase tools & isolated VM command execution"
+                  onClick={() => setAgentMode((v) => !v)}
+                >
+                  {agentMode ? "✓ Agent (VM)" : "Agent (VM)"}
+                </button>
+                {agentMode ? (
+                  <button
+                    type="button"
+                    className={`code-ctx-add ${autoCodebase ? "is-on" : ""}`}
+                    data-composer-codebase=""
+                    title="Auto-retrieve relevant codebase files via symbol + ripgrep ranking"
+                    onClick={() => setAutoCodebase((v) => !v)}
+                  >
+                    {autoCodebase ? "✓ @codebase" : "+ @codebase"}
+                  </button>
+                ) : null}
                 {activeTab && !attachedFiles.includes(activeTab.path) ? (
                   <button
                     type="button"
@@ -1367,7 +1939,11 @@ export function CodeWorkspace({ search }: { search: string }) {
               <textarea
                 rows={3}
                 data-composer-input=""
-                placeholder="Ask Jarvis to explain, fix, or edit files… (Enter to send, Shift+Enter for newline)"
+                placeholder={
+                  agentMode
+                    ? "Give the autonomous agent a task to search, edit, and verify in the project VM…"
+                    : "Ask Jarvis to explain, fix, or edit files… (Enter to send, Shift+Enter for newline)"
+                }
                 value={composerPrompt}
                 onChange={(event) => setComposerPrompt(event.target.value)}
                 onKeyDown={(event) => {
@@ -1410,7 +1986,7 @@ export function CodeWorkspace({ search }: { search: string }) {
                     data-composer-send=""
                     disabled={composerBusy || !composerPrompt.trim()}
                   >
-                    {composerBusy ? "Thinking…" : "Send"}
+                    {composerBusy ? (agentMode ? "Running…" : "Thinking…") : agentMode ? "Run Agent" : "Send"}
                   </button>
                 </div>
               </div>
@@ -1480,6 +2056,20 @@ export function CodeWorkspace({ search }: { search: string }) {
           </div>
         </div>
       ) : null}
+
+      {/* Per-Project Computer (VM) Modal */}
+      <ProjectVmModal
+        open={vmModalOpen}
+        project={project}
+        activeRoot={activeRoot}
+        onClose={() => setVmModalOpen(false)}
+        onVmUpdated={setVmState}
+        onOpenVmTerminal={(tid, backend) => {
+          setVmTerminalId(tid);
+          setVmTerminalLabel(`VM · ${backend}`);
+          setTerminalOpen(true);
+        }}
+      />
     </main>
   );
 }

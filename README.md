@@ -9,12 +9,12 @@
 [![Rust 1.100.1](https://img.shields.io/badge/Rust-1.100.1-f97316?style=flat-square&logo=rust&logoColor=white)](rust-toolchain.toml)
 [![React 19 + Vite 8](https://img.shields.io/badge/React_19-Vite_8-38bdf8?style=flat-square&logo=react&logoColor=white)](apps/web/package.json)
 [![Tauri 2](https://img.shields.io/badge/Desktop-Tauri_2-8b5cf6?style=flat-square&logo=tauri&logoColor=white)](apps/desktop)
-[![Web E2E](https://img.shields.io/badge/Playwright_E2E-45_Suites-10b981?style=flat-square&logo=playwright&logoColor=white)](apps/web/package.json)
+[![Web E2E](https://img.shields.io/badge/Playwright_E2E-46_Suites-10b981?style=flat-square&logo=playwright&logoColor=white)](apps/web/package.json)
 [![Any LLM](https://img.shields.io/badge/LLMs-OpenAI%20%7C%20Claude%20%7C%20Gemini%20%7C%20Ollama-06b6d4?style=flat-square)](crates/jarvisd/src/llm.rs)
 
 <p>
   <strong>One person commanding a fleet of coding agents from idea to merged PR.</strong><br />
-  Event-sourced Rust daemon (<code>jarvisd</code>) · Calm Thread Control Plane · 3-Pane Code IDE · Multi-Pane PTY Wall · Factory OS Fleet · Tauri 2 Desktop
+  Event-sourced Rust daemon (<code>jarvisd</code>) · Per-Project Zero-Bloat VMs · Autonomous Streaming Tool Agent · 3-Pane Code IDE · Calm Thread Control Plane · Factory OS Fleet · Tauri 2 Desktop
 </p>
 
 <p>
@@ -33,13 +33,13 @@
 
 ## 🎬 Live Walkthrough
 
-> Every GIF and snapshot below is captured directly from a live `jarvisd` daemon, real Git worktrees, real PTYs, and the React web IDE in headless Chromium — zero mockups.
+> Every GIF and snapshot below is captured directly from a live `jarvisd` daemon, real Git worktrees, real isolated Project VMs, real PTYs, and the React web IDE in headless Chromium — zero mockups.
 
 <div align="center">
   <img src="docs/media/demo-tour.gif" alt="IDE Jarvis full interactive tour across Threads Control Plane, 3-Pane Code IDE, 12-Lane Board Dark & Light, Multi-Pane PTY Control Room, Factory OS Fleet & Blast Radius, 2D Workflow Canvas, Harness Studio, and Models Hub" width="100%" />
   <br />
   <sub>
-    <strong>Full IDE Jarvis Tour</strong> — Thread Control Plane (Dark &amp; Light) · 3-Pane Code IDE · 12-Lane Event Board · Multi-Pane PTY Control Room · Factory OS Fleet &amp; Blast Radius · 2D Workflow Canvas · Harness Studio · Universal Multi-LLM Hub
+    <strong>Full IDE Jarvis Tour</strong> — Thread Control Plane (Dark &amp; Light) · 3-Pane Code IDE · Per-Project VM Sandbox · 12-Lane Event Board · Multi-Pane PTY Control Room · Factory OS Fleet &amp; Blast Radius · 2D Workflow Canvas · Harness Studio · Universal Multi-LLM Hub
   </sub>
 </div>
 
@@ -50,12 +50,22 @@
 <table>
   <tr>
     <td width="50%" valign="top">
+      <h3>🖥️ Per-Project Computer (Zero-Bloat VM)</h3>
+      Give every project its own isolated runtime with <strong>zero extra dependencies</strong> — auto-tiered across <strong>Apple native <code>container</code> microVMs</strong> (macOS Apple Silicon), <strong>Linux <code>bwrap</code> / kernel user namespaces</strong> (~10ms boot, zero daemon), <strong>Docker / Podman OCI</strong>, and macOS Seatbelt. Enforces <code>0 host secrets</code> in VM env, isolated <code>/home</code> tmpfs, host-side <strong>SSRF / cloud metadata blocking</strong>, instant filesystem <strong>Snapshots &amp; Restore</strong>, and 1-click <strong>Open Shell in VM</strong> PTYs.
+    </td>
+    <td width="50%" valign="top">
+      <h3>⚡ Autonomous Streaming VM Agent Loop</h3>
+      Toggle <strong>Agent (VM)</strong> in <code>/threads</code> or <code>/code</code> to run a bounded, harness-governed multi-step SSE agent loop (<code>search_code</code> → <code>read_file</code> → <code>edit_file</code> with time-travel checkpoints → <code>run_command</code> <strong>strictly inside the project VM</strong>) with automatic <code>@codebase</code> ranking, live tool-trace cards, and persisted audit replay.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
       <h3>💬 Calm Thread-First Control Plane (<code>/threads</code>)</h3>
       Spin up focused coding-agent threads on your local checkout or an <strong>isolated Git worktree per thread</strong>. Pin or settle threads with a 5-second <strong>Undo toast (<code>Mod+Z</code>)</strong>, run <strong>multi-model parallel races</strong>, switch models mid-thread with automatic handoff context, time-travel <strong>revert with on-disk file restoration</strong>, and ship via 1-click <strong>Commit / Push / Open PR</strong>.
     </td>
     <td width="50%" valign="top">
-      <h3>🧑‍💻 Unified 3-Pane Code IDE (<code>/code</code>)</h3>
-      Switch seamlessly between <code>/threads</code> and a full split IDE with <strong>Git worktree switching</strong>, live <strong>agent-shimmer badges</strong> on files active agents are editing, <code>Ctrl+P</code> fuzzy quick-open, <strong>CodeMirror 6</strong> with <code>Alt+K</code> Inline AI Edit diff previews, a persistent AI Composer, and an integrated bottom <strong>PTY terminal</strong>.
+      <h3>🧑‍💻 Cursor-on-Steroids 3-Pane Code IDE (<code>/code</code>)</h3>
+      Switch seamlessly between <code>/threads</code> and a full split IDE with <strong>60fps multi-language syntax highlighting</strong>, inline <strong>Ghost-Text Tab AI completion (<code>Alt+]</code>)</strong>, <strong>sub-20ms ripgrep Search &amp; Replace (<code>Ctrl+Shift+F</code>)</strong>, <strong>Workspace Symbols (<code>Ctrl+Shift+O</code>)</strong>, <strong>Go-to-Definition (<code>F12</code>)</strong>, Hover docs, live syntax diagnostics, <strong>surgical per-hunk Git revert</strong>, <code>Alt+K</code> Inline AI Edit, and integrated VM/workspace PTYs.
     </td>
   </tr>
   <tr>
@@ -146,6 +156,21 @@ Connect OpenAI, Anthropic Claude, Google Gemini, OpenRouter, Ollama, LM Studio, 
 
 ## 📸 Snapshot Gallery
 
+### Per-Project Computer (Zero-Bloat VM) & Autonomous VM Agent Loop
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/media/shot-vm-modal.png" alt="IDE Jarvis Per-Project Computer VM Modal showing auto-tiered Linux bwrap/Docker/unshare runtimes, zero host secrets, isolated exec output, workspace snapshots, and blocked 169.254.169.254 SSRF check" width="100%" />
+      <p align="center"><sub><strong>Project Computer (VM)</strong> — Auto-tiered microVM/namespace sandbox, <code>0 host secrets</code>, snapshots &amp; SSRF guard</sub></p>
+    </td>
+    <td width="50%">
+      <img src="docs/media/shot-threads-agent-vm.png" alt="IDE Jarvis Autonomous Streaming Agent Loop executing search_code, read_file, and isolated bwrap VM run_command inside /threads" width="100%" />
+      <p align="center"><sub><strong>Autonomous Agent (VM)</strong> — Live SSE tool traces executing commands strictly inside the project's isolated VM</sub></p>
+    </td>
+  </tr>
+</table>
+
 ### Thread-First Control Plane — AstroCortex Dark & Light
 
 <table>
@@ -161,13 +186,13 @@ Connect OpenAI, Anthropic Claude, Google Gemini, OpenRouter, Ollama, LM Studio, 
   </tr>
 </table>
 
-### Unified 3-Pane Code IDE & Multi-Pane PTY Control Room
+### Cursor-on-Steroids 3-Pane Code IDE & Multi-Pane PTY Control Room
 
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/media/shot-code-ide.png" alt="IDE Jarvis 3-Pane Code IDE with file tree agent shimmer, CodeMirror 6 Inline AI Edit diff preview, and persistent AI Composer" width="100%" />
-      <p align="center"><sub><strong>Code IDE (<code>/code</code>)</strong> — Worktrees, live agent shimmer, <code>Alt+K</code> Inline AI Edit &amp; synced Composer</sub></p>
+      <img src="docs/media/shot-code-ide.png" alt="IDE Jarvis 3-Pane Code IDE with 60fps multi-language syntax highlighting, Search & Symbols tabs, Tab AI Ghost-Text, Def/Hover bar, live VM pill, and Agent (VM) Composer" width="100%" />
+      <p align="center"><sub><strong>Code IDE (<code>/code</code>)</strong> — 60fps syntax highlighting, ripgrep Search, Symbols, Tab AI, Def/Hover &amp; live VM pill</sub></p>
     </td>
     <td width="50%">
       <img src="docs/media/shot-control-room.png" alt="IDE Jarvis Multi-Pane PTY Control Room with live terminal tiles, Agent Room Bus, Process Inspector, and Host Telemetry HUD" width="100%" />

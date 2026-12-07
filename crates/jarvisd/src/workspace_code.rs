@@ -315,88 +315,105 @@ struct ChangedFile {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct ProposedEdit {
-    path: String,
-    summary: String,
-    content: String,
+pub(crate) struct ProposedEdit {
+    pub(crate) path: String,
+    pub(crate) summary: String,
+    pub(crate) content: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct FileCheckpoint {
-    path: String,
-    existed: bool,
+pub(crate) struct FileCheckpoint {
+    pub(crate) path: String,
+    pub(crate) existed: bool,
     #[serde(default)]
-    previous_content: Option<String>,
+    pub(crate) previous_content: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct ThreadTurn {
-    id: String,
-    role: String,
-    content: String,
-    ts_ms: i64,
+pub(crate) struct AgentToolTrace {
+    pub(crate) step: usize,
+    pub(crate) tool: String,
+    pub(crate) args_summary: String,
+    pub(crate) ok: bool,
+    pub(crate) summary: String,
+    pub(crate) output_preview: String,
+    pub(crate) duration_ms: u64,
     #[serde(default)]
-    attached_files: Vec<String>,
+    pub(crate) vm_isolated: bool,
     #[serde(default)]
-    include_diff: bool,
-    #[serde(default)]
-    harness_id: Option<String>,
-    #[serde(default)]
-    harness_name: Option<String>,
-    #[serde(default)]
-    harness_accent: Option<String>,
-    #[serde(default)]
-    harness_mode: Option<String>,
-    #[serde(default)]
-    provider_name: Option<String>,
-    #[serde(default)]
-    model: Option<String>,
-    #[serde(default)]
-    handoff_from_model: Option<String>,
-    #[serde(default)]
-    permission_mode: Option<String>,
-    #[serde(default)]
-    auto_applied: bool,
-    #[serde(default)]
-    turn_diff: Option<String>,
-    #[serde(default)]
-    checkpoint_files: Vec<FileCheckpoint>,
-    #[serde(default)]
-    latency_ms: Option<u64>,
-    #[serde(default)]
-    scrubbed_secrets: usize,
-    #[serde(default)]
-    edits: Vec<ProposedEdit>,
+    pub(crate) vm_backend: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct CodeThread {
-    id: String,
-    project: String,
-    title: String,
+pub(crate) struct ThreadTurn {
+    pub(crate) id: String,
+    pub(crate) role: String,
+    pub(crate) content: String,
+    pub(crate) ts_ms: i64,
     #[serde(default)]
-    card_id: Option<String>,
+    pub(crate) attached_files: Vec<String>,
     #[serde(default)]
-    workspace_root: Option<String>,
+    pub(crate) include_diff: bool,
+    #[serde(default)]
+    pub(crate) harness_id: Option<String>,
+    #[serde(default)]
+    pub(crate) harness_name: Option<String>,
+    #[serde(default)]
+    pub(crate) harness_accent: Option<String>,
+    #[serde(default)]
+    pub(crate) harness_mode: Option<String>,
+    #[serde(default)]
+    pub(crate) provider_name: Option<String>,
+    #[serde(default)]
+    pub(crate) model: Option<String>,
+    #[serde(default)]
+    pub(crate) handoff_from_model: Option<String>,
+    #[serde(default)]
+    pub(crate) permission_mode: Option<String>,
+    #[serde(default)]
+    pub(crate) auto_applied: bool,
+    #[serde(default)]
+    pub(crate) turn_diff: Option<String>,
+    #[serde(default)]
+    pub(crate) checkpoint_files: Vec<FileCheckpoint>,
+    #[serde(default)]
+    pub(crate) latency_ms: Option<u64>,
+    #[serde(default)]
+    pub(crate) scrubbed_secrets: usize,
+    #[serde(default)]
+    pub(crate) edits: Vec<ProposedEdit>,
+    #[serde(default)]
+    pub(crate) tool_calls: Vec<AgentToolTrace>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct CodeThread {
+    pub(crate) id: String,
+    pub(crate) project: String,
+    pub(crate) title: String,
+    #[serde(default)]
+    pub(crate) card_id: Option<String>,
+    #[serde(default)]
+    pub(crate) workspace_root: Option<String>,
     #[serde(default = "default_workspace_mode")]
-    workspace_mode: String,
+    pub(crate) workspace_mode: String,
     #[serde(default)]
-    branch: Option<String>,
+    pub(crate) branch: Option<String>,
     #[serde(default = "default_permission_mode")]
-    permission_mode: String,
+    pub(crate) permission_mode: String,
     #[serde(default)]
-    pinned: bool,
+    pub(crate) pinned: bool,
     #[serde(default = "default_thread_status")]
-    status: String,
-    created_at_ms: i64,
-    updated_at_ms: i64,
+    pub(crate) status: String,
+    pub(crate) created_at_ms: i64,
+    pub(crate) updated_at_ms: i64,
     #[serde(default)]
-    messages: Vec<ThreadTurn>,
+    pub(crate) messages: Vec<ThreadTurn>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
-enum ThreadEvent {
+pub(crate) enum ThreadEvent {
     Created {
         thread: Box<CodeThread>,
     },
@@ -1649,6 +1666,7 @@ async fn send_thread_message(
         latency_ms: None,
         scrubbed_secrets: 0,
         edits: Vec::new(),
+        tool_calls: Vec::new(),
     };
     let assistant_turn = ThreadTurn {
         id: format!("a-{}-{seq_a}", now + 1),
@@ -1671,6 +1689,7 @@ async fn send_thread_message(
         latency_ms: Some(outcome.latency_ms),
         scrubbed_secrets: outcome.scrubbed_secrets,
         edits,
+        tool_calls: Vec::new(),
     };
 
     let updated_title = if existing.messages.is_empty()
@@ -2753,4 +2772,100 @@ fn now_ms() -> i64 {
 
 fn err_resp(status: StatusCode, message: String) -> Response {
     (status, Json(json!({ "error": message }))).into_response()
+}
+
+pub(crate) fn resolve_project_root_for_sandbox(_project: &str) -> PathBuf {
+    primary_workspace_root()
+}
+
+pub(crate) fn load_thread_for_agent(
+    data_dir: &Path,
+    project: &str,
+    thread_id: &str,
+) -> Result<CodeThread, String> {
+    let clean = safe_project(project);
+    let threads = with_thread_lock(|| load_threads(data_dir, &clean))?;
+    threads
+        .into_iter()
+        .find(|t| t.id == thread_id)
+        .ok_or_else(|| format!("thread `{thread_id}` not found"))
+}
+
+pub(crate) fn append_agent_turns(
+    data_dir: &Path,
+    project: &str,
+    thread_id: &str,
+    prompt: &str,
+    permission_mode: &str,
+    user_turn: ThreadTurn,
+    assistant_turn: ThreadTurn,
+) -> Result<CodeThread, String> {
+    let clean = safe_project(project);
+    with_thread_lock(|| {
+        let existing = load_threads(data_dir, &clean)?
+            .into_iter()
+            .find(|t| t.id == thread_id)
+            .ok_or_else(|| format!("thread `{thread_id}` not found"))?;
+        let updated_title = if existing.messages.is_empty()
+            && matches!(
+                existing.title.as_str(),
+                "New composer thread" | "New thread"
+            ) {
+            Some(derive_thread_title(prompt))
+        } else {
+            None
+        };
+        if existing.permission_mode != permission_mode {
+            append_thread_event(
+                data_dir,
+                &clean,
+                &ThreadEvent::MetaUpdated {
+                    thread_id: thread_id.to_string(),
+                    title: None,
+                    pinned: None,
+                    status: None,
+                    permission_mode: Some(permission_mode.to_string()),
+                    updated_at_ms: user_turn.ts_ms,
+                },
+            )?;
+        }
+        append_thread_event(
+            data_dir,
+            &clean,
+            &ThreadEvent::TurnAppended {
+                thread_id: thread_id.to_string(),
+                title: updated_title,
+                turn: Box::new(user_turn),
+            },
+        )?;
+        append_thread_event(
+            data_dir,
+            &clean,
+            &ThreadEvent::TurnAppended {
+                thread_id: thread_id.to_string(),
+                title: None,
+                turn: Box::new(assistant_turn),
+            },
+        )?;
+        load_threads(data_dir, &clean)?
+            .into_iter()
+            .find(|t| t.id == thread_id)
+            .ok_or_else(|| "thread missing after append".to_string())
+    })
+}
+
+pub(crate) fn extract_proposed_edits_pub(text: &str) -> Vec<ProposedEdit> {
+    extract_proposed_edits(text)
+}
+
+pub(crate) fn normalize_permission_mode_pub(raw: Option<&str>) -> String {
+    normalize_permission_mode(raw)
+}
+
+pub(crate) fn now_ms_pub() -> i64 {
+    now_ms()
+}
+
+pub(crate) fn next_seq_pub() -> u64 {
+    next_seq()
 }

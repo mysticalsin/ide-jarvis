@@ -94,6 +94,35 @@ export interface FileCheckpoint {
   previous_content: string | null;
 }
 
+export interface AgentToolTrace {
+  step: number;
+  tool: string;
+  args_summary: string;
+  ok: boolean;
+  summary: string;
+  output_preview: string;
+  duration_ms: number;
+  vm_isolated?: boolean;
+  vm_backend?: string | null;
+}
+
+export interface SearchHit {
+  path: string;
+  line: number;
+  column: number;
+  text: string;
+  match_text: string;
+}
+
+export interface WorkspaceSymbol {
+  name: string;
+  kind: string;
+  path: string;
+  line: number;
+  signature: string;
+  doc: string | null;
+}
+
 export interface ThreadTurn {
   id: string;
   role: "user" | "assistant" | string;
@@ -115,6 +144,7 @@ export interface ThreadTurn {
   latency_ms: number | null;
   scrubbed_secrets: number;
   edits: ProposedEdit[];
+  tool_calls?: AgentToolTrace[];
 }
 
 export interface CodeThread {

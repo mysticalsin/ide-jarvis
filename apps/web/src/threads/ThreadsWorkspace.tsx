@@ -23,7 +23,10 @@ import {
   type HarnessProfile,
   type TaskSelectionResult,
 } from "../studio/types";
+import { AgentToolTraceList, LiveAgentRunCard, type LiveAgentState } from "./AgentToolList";
+import { runAutonomousAgentStream } from "./agentStream";
 import { ParsedDiffView, RichMessage, StudioIcon } from "./ThreadFormatting";
+import { ProjectVmModal, ProjectVmPill, type ProjectVmResponse } from "../vm/ProjectVmModal";
 
 type InspectorTab = "diff" | "files" | "terminal" | "preview";
 type DiffScope = "turn" | "unstaged";
@@ -124,10 +127,14 @@ export function ThreadsWorkspace({ search }: { search: string }) {
   const [parallelMode, setParallelMode] = useState(false);
   const [parallelKeys, setParallelKeys] = useState<string[]>([]);
 
-  // Composer input & context attachments
+  // Composer input, autonomous VM agent & context attachments
   const [prompt, setPrompt] = useState("");
   const [attachedFiles, setAttachedFiles] = useState<string[]>([]);
   const [includeDiff, setIncludeDiff] = useState(false);
+  const [agentMode, setAgentMode] = useState(false);
+  const [autoCodebase, setAutoCodebase] = useState(true);
+  const [liveAgent, setLiveAgent] = useState<LiveAgentState | null>(null);
+  const agentAbortRef = useRef<AbortController | null>(null);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const [attachSearch, setAttachSearch] = useState("");
   const [sending, setSending] = useState(false);
@@ -136,6 +143,12 @@ export function ThreadsWorkspace({ search }: { search: string }) {
   const [revertMenuTurnId, setRevertMenuTurnId] = useState<string | null>(null);
   const [reverting, setReverting] = useState(false);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
+
+  // Per-Project Computer (VM) state
+  const [vmModalOpen, setVmModalOpen] = useState(false);
+  const [vmState, setVmState] = useState<ProjectVmResponse | null>(null);
+  const [vmTerminalId, setVmTerminalId] = useState<string | null>(null);
+  const [vmTerminalLabel, setVmTerminalLabel] = useState<string | null>(null);
 
   // Right Inspector (Diff | Files | Terminal | Preview)
   const [inspectorOpen, setInspectorOpen] = useState(true);
@@ -203,10 +216,10 @@ export function ThreadsWorkspace({ search }: { search: string }) {
     };
   }, [selectedModelKey]);
 
-  // Initial load: threads, workspaces, connected LLMs, harnesses
+  // Initial load: threads, workspaces, connected LLMs, VM probe, harnesses
   const loadAll = useCallback(async () => {
     try {
-      const [thrRes, wsRes, llmRes, cat] = await Promise.all([
+      const [thrRes, wsRes, llmRes, vmRes, cat] = await Promise.all([
         fetch(`/v1/code/threads?project=${encodeURIComponent(project)}`, { cache: "no-store" }).catch(
           () => null,
         ),
@@ -214,8 +227,14 @@ export function ThreadsWorkspace({ search }: { search: string }) {
           () => null,
         ),
         fetch("/v1/llm/models", { cache: "no-store" }).catch(() => null),
+        fetch(`/v1/projects/${encodeURIComponent(project)}/vm`, { cache: "no-store" }).catch(
+          () => null,
+        ),
         fetchHarnessCatalog(project),
       ]);
+      if (vmRes && vmRes.ok) {
+        setVmState((await vmRes.json()) as ProjectVmResponse);
+      }
       if (wsRes && wsRes.ok) {
         const body = (await wsRes.json()) as { workspaces?: WorkspaceEntry[] };
         setWorkspaces(body.workspaces ?? []);
@@ -587,7 +606,7 @@ export function ThreadsWorkspace({ search }: { search: string }) {
         return;
       }
 
-      // Single thread send
+      // Single thread send (Autonomous VM Agent SSE loop OR classic single-shot /send)
       let targetThread = activeThread;
       if (!targetThread) {
         targetThread = await createThreadRecord({
@@ -598,6 +617,94 @@ export function ThreadsWorkspace({ search }: { search: string }) {
         });
         setThreads((prev) => [targetThread!, ...prev]);
         setActiveThreadId(targetThread.id);
+      }
+
+      if (agentMode) {
+        const controller = new AbortController();
+        agentAbortRef.current = controller;
+        setLiveAgent({
+          phase: "starting",
+          step: 0,
+          maxSteps: 6,
+          vmBackend: vmState?.vm?.backend ?? vmState?.recommended_backend ?? null,
+          retrievedFiles: [],
+          activeTool: null,
+          traces: [],
+          streamText: "",
+        });
+        setPrompt("");
+
+        let doneThread: CodeThread | null = null;
+        await runAutonomousAgentStream(
+          targetThread.id,
+          {
+            project,
+            root: targetThread.workspace_root,
+            prompt: text,
+            attached_files: attachedFiles,
+            include_diff: includeDiff,
+            auto_codebase: autoCodebase,
+            provider_id: parsedModelChoice?.provider_id ?? null,
+            model: parsedModelChoice?.model ?? null,
+            harness_id: harnessOverride === "auto" ? null : harnessOverride,
+            permission_mode: permissionMode === "ask" ? "auto_edit" : permissionMode,
+          },
+          {
+            onStatus: (s) => {
+              setLiveAgent((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      phase: s.phase || prev.phase,
+                      step: s.step ?? prev.step,
+                      maxSteps: s.max_steps ?? prev.maxSteps,
+                      vmBackend: s.vm_backend ?? prev.vmBackend,
+                      retrievedFiles: s.retrieved_files ?? prev.retrievedFiles,
+                    }
+                  : prev,
+              );
+            },
+            onToolStart: (t) => {
+              setLiveAgent((prev) => (prev ? { ...prev, activeTool: t } : prev));
+            },
+            onToolResult: (trace) => {
+              setLiveAgent((prev) =>
+                prev
+                  ? { ...prev, activeTool: null, traces: [...prev.traces, trace] }
+                  : prev,
+              );
+            },
+            onDelta: (delta) => {
+              setLiveAgent((prev) =>
+                prev ? { ...prev, streamText: prev.streamText + delta } : prev,
+              );
+            },
+            onDone: (done) => {
+              doneThread = done.thread;
+              setThreads((prev) => [done.thread, ...prev.filter((t) => t.id !== done.thread.id)]);
+              setActiveThreadId(done.thread.id);
+              setLiveAgent(null);
+              const lastTurn = [...done.thread.messages]
+                .reverse()
+                .find((m) => m.role === "assistant");
+              if (lastTurn?.turn_diff) {
+                setSelectedDiffTurnId(lastTurn.id);
+                setDiffScope("turn");
+              }
+            },
+            onError: (msg) => {
+              setSendError(msg);
+              setLiveAgent(null);
+            },
+          },
+          controller.signal,
+        );
+        agentAbortRef.current = null;
+        const rootToRefresh = (doneThread as CodeThread | null)?.workspace_root || targetThread.workspace_root || activeRoot;
+        if (rootToRefresh) {
+          await refreshWorkspace(rootToRefresh);
+        }
+        return;
       }
 
       const sendRes = await fetch(`/v1/code/threads/${encodeURIComponent(targetThread.id)}/send`, {
@@ -645,7 +752,10 @@ export function ThreadsWorkspace({ search }: { search: string }) {
           .catch(() => {});
       }
     } catch (err) {
-      setSendError(err instanceof Error ? err.message : "Failed to send message");
+      if ((err as Error)?.name !== "AbortError") {
+        setSendError(err instanceof Error ? err.message : "Failed to send message");
+      }
+      setLiveAgent(null);
     } finally {
       setSending(false);
     }
@@ -997,7 +1107,7 @@ export function ThreadsWorkspace({ search }: { search: string }) {
     );
   }, [git]);
 
-  const isHeroDraft = !activeThread || activeThread.messages.length === 0;
+  const isHeroDraft = !liveAgent && (!activeThread || activeThread.messages.length === 0);
   const activeBranchLabel = activeThread?.branch || git?.branch || "main";
   const activeIsoMode = activeThread?.workspace_mode === "worktree" ? "worktree" : "local";
 
@@ -1249,6 +1359,12 @@ export function ThreadsWorkspace({ search }: { search: string }) {
               </button>
             ) : null}
 
+            <ProjectVmPill
+              project={project}
+              vmState={vmState}
+              onClick={() => setVmModalOpen(true)}
+            />
+
             <div className="studio-lens-switch" role="group" aria-label="Studio lens">
               <span className="studio-lens-btn is-active">Threads</span>
               <a
@@ -1413,7 +1529,7 @@ export function ThreadsWorkspace({ search }: { search: string }) {
               </div>
             ) : (
               <div className="thr-messages" data-thread-messages="">
-                {activeThread.messages.map((turn, idx) => {
+                {(activeThread?.messages ?? []).map((turn, idx) => {
                   const isUser = turn.role === "user";
                   const cleanBody = isUser ? turn.content : stripEditBlocks(turn.content);
                   const diffStats = countDiffStats(turn.turn_diff);
@@ -1533,6 +1649,13 @@ export function ThreadsWorkspace({ search }: { search: string }) {
                             ) : null}
                           </div>
 
+                          {turn.tool_calls && turn.tool_calls.length > 0 ? (
+                            <AgentToolTraceList
+                              traces={turn.tool_calls}
+                              onOpenFile={(p) => void openFileInInspector(p)}
+                            />
+                          ) : null}
+
                           {cleanBody ? <RichMessage text={cleanBody} /> : null}
 
                           {turn.turn_diff ? (
@@ -1604,6 +1727,17 @@ export function ThreadsWorkspace({ search }: { search: string }) {
                     </article>
                   );
                 })}
+                {liveAgent ? (
+                  <LiveAgentRunCard
+                    state={liveAgent}
+                    onCancel={() => {
+                      agentAbortRef.current?.abort();
+                      setLiveAgent(null);
+                      setSending(false);
+                    }}
+                    onOpenFile={(p) => void openFileInInspector(p)}
+                  />
+                ) : null}
                 <div ref={streamEndRef} />
               </div>
             )}
@@ -1619,8 +1753,30 @@ export function ThreadsWorkspace({ search }: { search: string }) {
               </div>
             ) : null}
 
-            {/* Context Attachment Bar */}
+            {/* Context Attachment & Autonomous Agent Bar */}
             <div className="thr-attach-bar">
+              <button
+                type="button"
+                className={`thr-chip-btn ${agentMode ? "is-on" : ""}`}
+                data-thr-agent-mode=""
+                title="Autonomous multi-step agent loop with codebase search, file editing & isolated VM shell execution"
+                onClick={() => setAgentMode((v) => !v)}
+              >
+                {agentMode ? "✓ Agent (VM)" : "Agent (VM)"}
+              </button>
+
+              {agentMode ? (
+                <button
+                  type="button"
+                  className={`thr-chip-btn ${autoCodebase ? "is-on" : ""}`}
+                  data-thr-codebase=""
+                  title="Auto-retrieve relevant codebase files via symbol + ripgrep ranking"
+                  onClick={() => setAutoCodebase((v) => !v)}
+                >
+                  {autoCodebase ? "✓ @codebase" : "@codebase"}
+                </button>
+              ) : null}
+
               <div className="thr-attach-popover-wrap" ref={attachRef}>
                 <button
                   type="button"
@@ -1705,9 +1861,11 @@ export function ThreadsWorkspace({ search }: { search: string }) {
               data-threads-prompt=""
               rows={2}
               placeholder={
-                isHeroDraft
-                  ? "Describe what to build, debug, or refactor… (Enter to send, Shift+Enter for newline)"
-                  : "Follow up, switch models mid-thread, or ask for targeted edits…"
+                agentMode
+                  ? "Give the autonomous agent a goal to search, edit, and test inside the project VM…"
+                  : isHeroDraft
+                    ? "Describe what to build, debug, or refactor… (Enter to send, Shift+Enter for newline)"
+                    : "Follow up, switch models mid-thread, or ask for targeted edits…"
               }
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
@@ -1785,10 +1943,14 @@ export function ThreadsWorkspace({ search }: { search: string }) {
                 disabled={sending || !prompt.trim()}
               >
                 {sending
-                  ? "Working…"
+                  ? agentMode
+                    ? "Running…"
+                    : "Working…"
                   : isHeroDraft && parallelMode && parallelKeys.length >= 2
                     ? `Race ${parallelKeys.length} Models`
-                    : "Send"}
+                    : agentMode
+                      ? "Run Agent"
+                      : "Send"}
               </button>
             </div>
           </form>
@@ -2092,6 +2254,8 @@ export function ThreadsWorkspace({ search }: { search: string }) {
                 workspaceRoot={activeRoot}
                 open={inspectorOpen && terminalActivated}
                 onClose={() => setInspectorTab("diff")}
+                externalTerminalId={vmTerminalId}
+                externalLabel={vmTerminalLabel}
               />
             </div>
           ) : null}
@@ -2135,6 +2299,30 @@ export function ThreadsWorkspace({ search }: { search: string }) {
           ) : null}
         </aside>
       ) : null}
+
+      {/* Per-Project Computer (VM) Modal */}
+      <ProjectVmModal
+        open={vmModalOpen}
+        project={project}
+        activeRoot={activeRoot}
+        onClose={() => setVmModalOpen(false)}
+        onVmUpdated={setVmState}
+        onOpenVmTerminal={(tid, backend) => {
+          setVmTerminalId(tid);
+          setVmTerminalLabel(`VM · ${backend}`);
+          setInspectorOpen(true);
+          setInspectorTab("terminal");
+          setTerminalActivated(true);
+        }}
+        onPreviewPort={(port) => {
+          const url = `http://127.0.0.1:${port}`;
+          setPreviewUrlInput(url);
+          setPreviewSrc(url);
+          setPreviewReloadKey((k) => k + 1);
+          setInspectorOpen(true);
+          setInspectorTab("preview");
+        }}
+      />
     </main>
   );
 }

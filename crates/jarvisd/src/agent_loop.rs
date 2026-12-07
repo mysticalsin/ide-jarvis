@@ -1,0 +1,1053 @@
+//! Autonomous multi-step streaming Agent Loop (`POST /v1/code/threads/{id}/agent-run`).
+//!
+//! Runs a bounded, harness-governed tool-calling loop over Server-Sent Events (SSE):
+//! - Read tools: `list_files`, `search_code`, `read_file`, `git_diff`
+//! - Write tool: `edit_file` (respects `plan` / `ask` / `auto_edit` permission modes and
+//!   records pre-turn checkpoints for 1-click Time-Travel Revert)
+//! - Execution tool: `run_command` — executed STRICTLY inside the project's isolated VM /
+//!   OS sandbox via `sandbox::exec_in_project_vm` (zero host secrets, isolated `/home`,
+//!   enforced egress policy), feeding stdout/stderr/exit_code back into the loop so the
+//!   agent can self-heal compiler and test failures automatically!
+
+use std::collections::BTreeSet;
+use std::convert::Infallible;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::Instant;
+
+use axum::extract::Path as AxumPath;
+use axum::response::sse::{Event, KeepAlive, Sse};
+use axum::routing::post;
+use axum::{Json, Router};
+use futures_util::stream::Stream;
+use jarvis_harness::{HarnessCatalog, TaskSelectionRequest, TaskSelectionResult};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use tokio::sync::mpsc;
+
+use crate::workspace_code::{AgentToolTrace, FileCheckpoint, ProposedEdit, ThreadTurn};
+use crate::{board_route, code_intel, llm, sandbox, workspace_code};
+
+const MAX_TOOL_OUTPUT_CHARS: usize = 6_000;
+const MAX_AGENT_STEPS_CAP: usize = 8;
+
+pub fn router() -> Router {
+    Router::new().route("/v1/code/threads/{id}/agent-run", post(run_agent_stream))
+}
+
+fn default_project() -> String {
+    "jarvis".to_string()
+}
+
+#[derive(Deserialize)]
+struct AgentRunBody {
+    #[serde(default = "default_project")]
+    project: String,
+    #[serde(default)]
+    root: Option<String>,
+    prompt: String,
+    #[serde(default)]
+    attached_files: Vec<String>,
+    #[serde(default)]
+    include_diff: bool,
+    #[serde(default = "default_true")]
+    auto_codebase: bool,
+    #[serde(default)]
+    provider_id: Option<String>,
+    #[serde(default)]
+    model: Option<String>,
+    #[serde(default)]
+    harness_id: Option<String>,
+    #[serde(default)]
+    permission_mode: Option<String>,
+    #[serde(default)]
+    max_steps: Option<usize>,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Debug, Clone)]
+struct ParsedToolCall {
+    name: String,
+    arguments: Value,
+}
+
+async fn run_agent_stream(
+    AxumPath(thread_id): AxumPath<String>,
+    Json(body): Json<AgentRunBody>,
+) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
+    let (tx, rx) = mpsc::channel::<Result<Event, Infallible>>(64);
+
+    tokio::spawn(async move {
+        if let Err(err) = execute_agent_loop(thread_id, body, &tx).await {
+            let _ = send_sse(&tx, "error", json!({ "error": err })).await;
+        }
+    });
+
+    let stream = futures_util::stream::unfold(rx, |mut rx| async {
+        rx.recv().await.map(|item| (item, rx))
+    });
+
+    Sse::new(stream).keep_alive(KeepAlive::default())
+}
+
+async fn send_sse(
+    tx: &mpsc::Sender<Result<Event, Infallible>>,
+    event_name: &str,
+    payload: Value,
+) -> Result<(), ()> {
+    let ev = Event::default().event(event_name).data(payload.to_string());
+    tx.send(Ok(ev)).await.map_err(|_| ())
+}
+
+async fn execute_agent_loop(
+    thread_id: String,
+    body: AgentRunBody,
+    tx: &mpsc::Sender<Result<Event, Infallible>>,
+) -> Result<(), String> {
+    let prompt = body.prompt.trim().to_string();
+    if prompt.is_empty() {
+        return Err("prompt cannot be empty".to_string());
+    }
+    let data_dir = board_route::data_dir()?;
+    let project = body.project.trim().to_string();
+    let existing = workspace_code::load_thread_for_agent(&data_dir, &project, &thread_id)?;
+    let permission_mode = workspace_code::normalize_permission_mode_pub(
+        body.permission_mode
+            .as_deref()
+            .or(Some(existing.permission_mode.as_str())),
+    );
+    let root_str = body.root.as_deref().or(existing.workspace_root.as_deref());
+    let ws_root = resolve_agent_root(&project, root_str);
+
+    // 1. Auto-select harness + determine bounded loop budget.
+    let harness_pick = select_harness(
+        &data_dir,
+        &project,
+        &prompt,
+        &body.attached_files,
+        body.harness_id.as_deref(),
+    );
+    let harness_budget = harness_pick.as_ref().map_or(6usize, |h| {
+        h.selected.file.loop_budgets.max_iterations as usize
+    });
+    let max_steps = body
+        .max_steps
+        .unwrap_or(harness_budget)
+        .clamp(1, MAX_AGENT_STEPS_CAP);
+
+    let vm_backend = sandbox::active_vm_backend_label(&project);
+
+    let _ = send_sse(
+        tx,
+        "status",
+        json!({
+            "phase": "started",
+            "thread_id": thread_id,
+            "permission_mode": permission_mode,
+            "max_steps": max_steps,
+            "vm_backend": vm_backend,
+            "harness": harness_pick.as_ref().map(|h| json!({
+                "id": h.selected.id,
+                "name": h.selected.name,
+                "accent": h.selected.accent,
+                "mode": h.selection_mode,
+            })),
+        }),
+    )
+    .await;
+
+    // 2. Gather explicitly attached files + automatic @codebase relevant files.
+    let mut attached_clean: Vec<String> = Vec::new();
+    let mut seen_paths = BTreeSet::new();
+    for raw in &body.attached_files {
+        let p = raw.trim().trim_start_matches('/').to_string();
+        if !p.is_empty() && seen_paths.insert(p.clone()) {
+            attached_clean.push(p);
+        }
+    }
+    let mut auto_retrieved: Vec<String> = Vec::new();
+    if body.auto_codebase {
+        let ws_clone = ws_root.clone();
+        let q_clone = prompt.clone();
+        if let Ok(found) = tokio::task::spawn_blocking(move || {
+            code_intel::relevant_files_for_query(&ws_clone, &q_clone, 4)
+        })
+        .await
+        {
+            for p in found {
+                if seen_paths.insert(p.clone()) {
+                    auto_retrieved.push(p);
+                }
+            }
+        }
+    }
+
+    if !auto_retrieved.is_empty() {
+        let _ = send_sse(
+            tx,
+            "status",
+            json!({
+                "phase": "codebase_context",
+                "retrieved_files": auto_retrieved,
+            }),
+        )
+        .await;
+    }
+
+    // Build initial workspace context block.
+    let mut context_block = String::new();
+    for rel in attached_clean.iter().chain(auto_retrieved.iter()).take(8) {
+        if let Some(full) = safe_join(&ws_root, rel) {
+            if let Ok(text) = fs::read_to_string(&full) {
+                let snippet: String = text.chars().take(4_000).collect();
+                context_block.push_str(&format!("\n--- FILE: {rel} ---\n{snippet}\n"));
+            }
+        }
+    }
+    if body.include_diff {
+        let diff = git_diff_text(&ws_root);
+        if !diff.is_empty() {
+            let trimmed: String = diff.chars().take(4_000).collect();
+            context_block.push_str(&format!("\n--- GIT DIFF ---\n{trimmed}\n"));
+        }
+    }
+
+    let harness_inst = harness_pick
+        .as_ref()
+        .map(|h| h.selected.file.instructions.clone())
+        .unwrap_or_default();
+
+    let system_prompt = format!(
+        "You are Jarvis Autonomous Coding Agent operating inside project `{project}` (permission mode: `{permission_mode}`, isolated VM backend: `{vm_backend}`).\n\
+         {harness_inst}\n\
+         You may call real tools by emitting one or more `<tool_call>{{\"name\":\"...\",\"arguments\":{{...}}}}</tool_call>` blocks:\n\
+         - `list_files`: {{\"query\": \"optional filter\"}}\n\
+         - `search_code`: {{\"query\": \"text to search\", \"glob\": \"optional glob\"}}\n\
+         - `read_file`: {{\"path\": \"relative/path\", \"start_line\": 1, \"end_line\": 120}}\n\
+         - `edit_file`: {{\"path\": \"relative/path\", \"content\": \"full new file content\", \"summary\": \"short reason\"}} (or `{{\"path\":\"...\",\"search\":\"old\",\"replace\":\"new\"}}`)\n\
+         - `run_command`: {{\"command\": \"shell command executed inside isolated project VM\"}}\n\
+         - `git_diff`: {{}}\n\
+         When you emit `<tool_call>` blocks, wait for the tool results before concluding. \
+         When finished, reply cleanly in Markdown without `<tool_call>` blocks (you may also include ```edit:path blocks if proposing edits for review)."
+    );
+
+    // Seed message history from previous turns (last 6 messages for token discipline).
+    let mut messages: Vec<llm::ChatMessage> = existing
+        .messages
+        .iter()
+        .rev()
+        .take(6)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .map(|m| llm::ChatMessage {
+            role: m.role.clone(),
+            content: m.content.clone(),
+        })
+        .collect();
+
+    let first_user_msg = if context_block.is_empty() {
+        prompt.clone()
+    } else {
+        format!("{prompt}\n\n[Workspace Context]{context_block}")
+    };
+    messages.push(llm::ChatMessage {
+        role: "user".to_string(),
+        content: first_user_msg,
+    });
+
+    let handoff_from_model = existing
+        .messages
+        .iter()
+        .rev()
+        .find(|m| m.role == "assistant")
+        .and_then(|m| m.model.clone());
+
+    let started = Instant::now();
+    let mut tool_traces: Vec<AgentToolTrace> = Vec::new();
+    let mut collected_edits: Vec<ProposedEdit> = Vec::new();
+    let mut checkpoints: Vec<FileCheckpoint> = Vec::new();
+    let mut checkpointed_paths: BTreeSet<String> = BTreeSet::new();
+    let mut modified_paths: Vec<String> = Vec::new();
+    let mut auto_applied = false;
+    let mut final_text = String::new();
+    let mut final_model = body.model.clone().unwrap_or_default();
+    let mut final_provider = String::new();
+    let mut total_scrubbed = 0usize;
+
+    for step in 1..=max_steps {
+        let _ = send_sse(
+            tx,
+            "status",
+            json!({ "phase": "thinking", "step": step, "max_steps": max_steps }),
+        )
+        .await;
+
+        let chat_req = llm::ChatBody {
+            provider_id: body.provider_id.clone(),
+            model: body.model.clone(),
+            system: Some(system_prompt.clone()),
+            prompt: None,
+            messages: messages.clone(),
+            temperature: Some(0.2),
+            max_tokens: Some(2_048),
+            scrub_secrets: true,
+        };
+
+        let outcome = llm::run_completion(chat_req)
+            .await
+            .map_err(|(_, msg)| msg)?;
+        final_model = outcome.model.clone();
+        final_provider = outcome.provider_name.clone();
+        total_scrubbed += outcome.scrubbed_secrets;
+
+        let calls = parse_tool_calls(&outcome.text);
+        let prose = strip_tool_call_tags(&outcome.text);
+
+        if calls.is_empty() {
+            // Stream final text in smooth chunks for immediate visual feedback.
+            for chunk in chunk_text(&prose, 96) {
+                let _ = send_sse(tx, "delta", json!({ "text": chunk })).await;
+            }
+            // Extract any ```edit:path blocks from the final prose too.
+            let fenced_edits = workspace_code::extract_proposed_edits_pub(&prose);
+            for edit in fenced_edits {
+                apply_or_record_edit(
+                    &ws_root,
+                    &permission_mode,
+                    edit,
+                    &mut collected_edits,
+                    &mut checkpoints,
+                    &mut checkpointed_paths,
+                    &mut modified_paths,
+                    &mut auto_applied,
+                    tx,
+                )
+                .await;
+            }
+            final_text = prose;
+            break;
+        }
+
+        // If the model emitted reasoning alongside tool calls, stream it too.
+        if !prose.is_empty() {
+            let _ = send_sse(tx, "delta", json!({ "text": format!("{prose}\n") })).await;
+        }
+        messages.push(llm::ChatMessage {
+            role: "assistant".to_string(),
+            content: outcome.text.clone(),
+        });
+
+        let mut tool_results_block = String::new();
+        for call in calls {
+            let args_summary = summarize_args(&call.arguments);
+            let _ = send_sse(
+                tx,
+                "tool_start",
+                json!({
+                    "step": step,
+                    "tool": call.name,
+                    "args_summary": args_summary,
+                }),
+            )
+            .await;
+
+            let t0 = Instant::now();
+            let (ok, summary, output, vm_iso, vm_be, maybe_edit) =
+                execute_single_tool(&project, &ws_root, &permission_mode, &call).await;
+            let dur_ms = u64::try_from(t0.elapsed().as_millis()).unwrap_or(0);
+
+            if let Some(edit) = maybe_edit {
+                apply_or_record_edit(
+                    &ws_root,
+                    &permission_mode,
+                    edit,
+                    &mut collected_edits,
+                    &mut checkpoints,
+                    &mut checkpointed_paths,
+                    &mut modified_paths,
+                    &mut auto_applied,
+                    tx,
+                )
+                .await;
+            }
+
+            let preview: String = output.chars().take(1_200).collect();
+            let trace = AgentToolTrace {
+                step,
+                tool: call.name.clone(),
+                args_summary: args_summary.clone(),
+                ok,
+                summary: summary.clone(),
+                output_preview: preview.clone(),
+                duration_ms: dur_ms,
+                vm_isolated: vm_iso,
+                vm_backend: vm_be.clone(),
+            };
+            let _ = send_sse(
+                tx,
+                "tool_result",
+                serde_json::to_value(&trace).unwrap_or(json!({})),
+            )
+            .await;
+            tool_traces.push(trace);
+
+            let bounded: String = output.chars().take(MAX_TOOL_OUTPUT_CHARS).collect();
+            tool_results_block.push_str(&format!(
+                "<tool_result name=\"{}\" ok=\"{}\">\n{}\n</tool_result>\n",
+                call.name, ok, bounded
+            ));
+        }
+
+        messages.push(llm::ChatMessage {
+            role: "user".to_string(),
+            content: format!(
+                "Tool execution results (step {step}/{max_steps}):\n{tool_results_block}\n\
+                 Continue fixing/verifying if needed, or provide your final concise answer."
+            ),
+        });
+
+        if step == max_steps {
+            final_text = format!(
+                "Completed {step} autonomous tool step(s) (reached harness step budget of {max_steps}). Review tool outputs and diffs above."
+            );
+            let _ = send_sse(tx, "delta", json!({ "text": final_text })).await;
+        }
+    }
+
+    let turn_diff = if !modified_paths.is_empty() {
+        compute_turn_diff(&ws_root, &modified_paths)
+    } else {
+        None
+    };
+
+    let handoff = handoff_from_model.filter(|prev| !prev.is_empty() && prev != &final_model);
+    let now = workspace_code::now_ms_pub();
+    let seq_u = workspace_code::next_seq_pub();
+    let seq_a = workspace_code::next_seq_pub();
+    let latency_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(0);
+
+    let user_turn = ThreadTurn {
+        id: format!("u-{now}-{seq_u}"),
+        role: "user".to_string(),
+        content: prompt.clone(),
+        ts_ms: now,
+        attached_files: attached_clean,
+        include_diff: body.include_diff,
+        harness_id: harness_pick.as_ref().map(|h| h.selected.id.clone()),
+        harness_name: harness_pick.as_ref().map(|h| h.selected.name.clone()),
+        harness_accent: harness_pick.as_ref().map(|h| h.selected.accent.clone()),
+        harness_mode: harness_pick.as_ref().map(|h| h.selection_mode.clone()),
+        provider_name: None,
+        model: None,
+        handoff_from_model: None,
+        permission_mode: Some(permission_mode.clone()),
+        auto_applied: false,
+        turn_diff: None,
+        checkpoint_files: Vec::new(),
+        latency_ms: None,
+        scrubbed_secrets: 0,
+        edits: Vec::new(),
+        tool_calls: Vec::new(),
+    };
+
+    let assistant_turn = ThreadTurn {
+        id: format!("a-{}-{seq_a}", now + 1),
+        role: "assistant".to_string(),
+        content: final_text,
+        ts_ms: now + 1,
+        attached_files: auto_retrieved,
+        include_diff: false,
+        harness_id: harness_pick.as_ref().map(|h| h.selected.id.clone()),
+        harness_name: harness_pick.as_ref().map(|h| h.selected.name.clone()),
+        harness_accent: harness_pick.as_ref().map(|h| h.selected.accent.clone()),
+        harness_mode: harness_pick.as_ref().map(|h| h.selection_mode.clone()),
+        provider_name: Some(final_provider),
+        model: Some(final_model),
+        handoff_from_model: handoff,
+        permission_mode: Some(permission_mode.clone()),
+        auto_applied,
+        turn_diff,
+        checkpoint_files: checkpoints,
+        latency_ms: Some(latency_ms),
+        scrubbed_secrets: total_scrubbed,
+        edits: collected_edits,
+        tool_calls: tool_traces,
+    };
+
+    let updated_thread = workspace_code::append_agent_turns(
+        &data_dir,
+        &project,
+        &thread_id,
+        &prompt,
+        &permission_mode,
+        user_turn,
+        assistant_turn,
+    )?;
+
+    let _ = send_sse(
+        tx,
+        "done",
+        json!({
+            "thread": updated_thread,
+            "vm_backend": vm_backend,
+        }),
+    )
+    .await;
+
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn apply_or_record_edit(
+    ws_root: &Path,
+    permission_mode: &str,
+    edit: ProposedEdit,
+    collected_edits: &mut Vec<ProposedEdit>,
+    checkpoints: &mut Vec<FileCheckpoint>,
+    checkpointed_paths: &mut BTreeSet<String>,
+    modified_paths: &mut Vec<String>,
+    auto_applied: &mut bool,
+    tx: &mpsc::Sender<Result<Event, Infallible>>,
+) {
+    let can_write = matches!(permission_mode, "auto_edit" | "full_auto");
+    let mut applied_now = false;
+    if can_write {
+        if let Some(full) = safe_join(ws_root, &edit.path) {
+            if checkpointed_paths.insert(edit.path.clone()) {
+                let existed = full.exists();
+                let previous_content = existed.then(|| fs::read_to_string(&full).ok()).flatten();
+                checkpoints.push(FileCheckpoint {
+                    path: edit.path.clone(),
+                    existed,
+                    previous_content,
+                });
+            }
+            if let Some(parent) = full.parent() {
+                let _ = fs::create_dir_all(parent);
+            }
+            if fs::write(&full, &edit.content).is_ok() {
+                applied_now = true;
+                *auto_applied = true;
+                if !modified_paths.contains(&edit.path) {
+                    modified_paths.push(edit.path.clone());
+                }
+            }
+        }
+    }
+    let _ = send_sse(
+        tx,
+        "edit",
+        json!({
+            "path": edit.path,
+            "summary": edit.summary,
+            "applied": applied_now,
+        }),
+    )
+    .await;
+    collected_edits.push(edit);
+}
+
+async fn execute_single_tool(
+    project: &str,
+    ws_root: &Path,
+    permission_mode: &str,
+    call: &ParsedToolCall,
+) -> (
+    bool,
+    String,
+    String,
+    bool,
+    Option<String>,
+    Option<ProposedEdit>,
+) {
+    match call.name.as_str() {
+        "list_files" => {
+            let filter = call
+                .arguments
+                .get("query")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_lowercase();
+            let root = ws_root.to_path_buf();
+            let list =
+                tokio::task::spawn_blocking(move || list_workspace_files(&root, &filter, 120))
+                    .await
+                    .unwrap_or_default();
+            let summary = format!("{} files", list.len());
+            (true, summary, list.join("\n"), false, None, None)
+        }
+        "search_code" => {
+            let query = call
+                .arguments
+                .get("query")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            let glob = call
+                .arguments
+                .get("glob")
+                .and_then(Value::as_str)
+                .map(ToOwned::to_owned);
+            if query.is_empty() {
+                return (
+                    false,
+                    "missing query".to_string(),
+                    "search_code requires a non-empty `query`".to_string(),
+                    false,
+                    None,
+                    None,
+                );
+            }
+            let root = ws_root.to_path_buf();
+            let (hits, engine, _) = tokio::task::spawn_blocking(move || {
+                code_intel::search_files_in_root(&root, &query, false, false, glob.as_deref(), 40)
+            })
+            .await
+            .unwrap_or_else(|_| (Vec::new(), "error", false));
+            let formatted: Vec<String> = hits
+                .iter()
+                .map(|h| format!("{}:{}: {}", h.path, h.line, h.text.trim()))
+                .collect();
+            let summary = format!("{} matches ({engine})", hits.len());
+            (true, summary, formatted.join("\n"), false, None, None)
+        }
+        "read_file" => {
+            let rel = call
+                .arguments
+                .get("path")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
+            let start_line = call
+                .arguments
+                .get("start_line")
+                .and_then(Value::as_u64)
+                .unwrap_or(1)
+                .max(1) as usize;
+            let end_line = call
+                .arguments
+                .get("end_line")
+                .and_then(Value::as_u64)
+                .unwrap_or((start_line + 140) as u64) as usize;
+            let Some(full) = safe_join(ws_root, rel) else {
+                return (
+                    false,
+                    "invalid path".to_string(),
+                    format!("refused path outside workspace: {rel}"),
+                    false,
+                    None,
+                    None,
+                );
+            };
+            match fs::read_to_string(&full) {
+                Ok(content) => {
+                    let lines: Vec<String> = content
+                        .lines()
+                        .enumerate()
+                        .skip(start_line - 1)
+                        .take(end_line.saturating_sub(start_line) + 1)
+                        .map(|(i, l)| format!("{:>4} | {l}", i + 1))
+                        .collect();
+                    let summary = format!("{rel} ({} lines)", lines.len());
+                    (true, summary, lines.join("\n"), false, None, None)
+                }
+                Err(e) => (
+                    false,
+                    format!("read error: {rel}"),
+                    e.to_string(),
+                    false,
+                    None,
+                    None,
+                ),
+            }
+        }
+        "edit_file" => {
+            let rel = call
+                .arguments
+                .get("path")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim()
+                .trim_start_matches('/')
+                .to_string();
+            if rel.is_empty() || safe_join(ws_root, &rel).is_none() {
+                return (
+                    false,
+                    "invalid edit path".to_string(),
+                    format!("invalid workspace path `{rel}`"),
+                    false,
+                    None,
+                    None,
+                );
+            }
+            if permission_mode == "plan" {
+                return (
+                    false,
+                    "blocked in Plan mode".to_string(),
+                    "File writes are disabled in Plan mode; switch to Ask or Auto-Edit."
+                        .to_string(),
+                    false,
+                    None,
+                    None,
+                );
+            }
+            let summary_arg = call
+                .arguments
+                .get("summary")
+                .and_then(Value::as_str)
+                .unwrap_or("Agent edit")
+                .to_string();
+            let new_content =
+                if let Some(full_text) = call.arguments.get("content").and_then(Value::as_str) {
+                    full_text.to_string()
+                } else if let (Some(search), Some(replace)) = (
+                    call.arguments.get("search").and_then(Value::as_str),
+                    call.arguments.get("replace").and_then(Value::as_str),
+                ) {
+                    let existing = safe_join(ws_root, &rel)
+                        .and_then(|p| fs::read_to_string(p).ok())
+                        .unwrap_or_default();
+                    if !existing.contains(search) {
+                        return (
+                            false,
+                            format!("search block not found in {rel}"),
+                            "Provided `search` snippet was not found verbatim in target file."
+                                .to_string(),
+                            false,
+                            None,
+                            None,
+                        );
+                    }
+                    existing.replacen(search, replace, 1)
+                } else {
+                    return (
+                        false,
+                        "missing content or search/replace".to_string(),
+                        "edit_file requires `content` or `search`+`replace`".to_string(),
+                        false,
+                        None,
+                        None,
+                    );
+                };
+            let line_count = new_content.lines().count();
+            let verb = if matches!(permission_mode, "auto_edit" | "full_auto") {
+                "applied"
+            } else {
+                "proposed (awaiting approval)"
+            };
+            let edit = ProposedEdit {
+                path: rel.clone(),
+                summary: format!("{summary_arg} ({line_count} lines)"),
+                content: new_content,
+            };
+            (
+                true,
+                format!("{rel} {verb}"),
+                format!("Edit for {rel} {verb} ({line_count} lines)."),
+                false,
+                None,
+                Some(edit),
+            )
+        }
+        "run_command" => {
+            let cmd = call
+                .arguments
+                .get("command")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            if cmd.is_empty() {
+                return (
+                    false,
+                    "empty command".to_string(),
+                    "run_command requires a non-empty `command`".to_string(),
+                    false,
+                    None,
+                    None,
+                );
+            }
+            if permission_mode == "plan" {
+                return (
+                    false,
+                    "blocked in Plan mode".to_string(),
+                    "Shell execution is disabled in Plan mode.".to_string(),
+                    false,
+                    None,
+                    None,
+                );
+            }
+            let proj = project.to_string();
+            let root = ws_root.to_path_buf();
+            let res = tokio::task::spawn_blocking(move || {
+                sandbox::exec_in_project_vm(&proj, &root, &cmd)
+            })
+            .await;
+            match res {
+                Ok(Ok(out)) => {
+                    let ok = out.exit_code == 0;
+                    let combined = if out.stderr.trim().is_empty() {
+                        out.stdout.clone()
+                    } else if out.stdout.trim().is_empty() {
+                        out.stderr.clone()
+                    } else {
+                        format!("{}\n[stderr]\n{}", out.stdout, out.stderr)
+                    };
+                    let summary = format!(
+                        "exit {} · VM {} ({}ms)",
+                        out.exit_code,
+                        out.backend.as_str(),
+                        out.duration_ms
+                    );
+                    (
+                        ok,
+                        summary,
+                        combined,
+                        out.isolated,
+                        Some(out.backend.as_str().to_string()),
+                        None,
+                    )
+                }
+                Ok(Err(e)) => (false, "VM exec error".to_string(), e, false, None, None),
+                Err(e) => (
+                    false,
+                    "VM task join error".to_string(),
+                    e.to_string(),
+                    false,
+                    None,
+                    None,
+                ),
+            }
+        }
+        "git_diff" => {
+            let root = ws_root.to_path_buf();
+            let diff = tokio::task::spawn_blocking(move || git_diff_text(&root))
+                .await
+                .unwrap_or_default();
+            let summary = if diff.is_empty() {
+                "clean working tree".to_string()
+            } else {
+                format!("{} diff lines", diff.lines().count())
+            };
+            (true, summary, diff, false, None, None)
+        }
+        other => (
+            false,
+            format!("unknown tool `{other}`"),
+            "Supported tools: list_files, search_code, read_file, edit_file, run_command, git_diff"
+                .to_string(),
+            false,
+            None,
+            None,
+        ),
+    }
+}
+
+fn parse_tool_calls(text: &str) -> Vec<ParsedToolCall> {
+    let mut out = Vec::new();
+    let mut cursor = text;
+    while let Some(start) = cursor.find("<tool_call>") {
+        let rest = &cursor[start + "<tool_call>".len()..];
+        let Some(end) = rest.find("</tool_call>") else {
+            break;
+        };
+        let raw_json = rest[..end].trim();
+        if let Ok(val) = serde_json::from_str::<Value>(raw_json) {
+            if let Some(name) = val.get("name").and_then(Value::as_str) {
+                let arguments = val.get("arguments").cloned().unwrap_or_else(|| json!({}));
+                out.push(ParsedToolCall {
+                    name: name.trim().to_string(),
+                    arguments,
+                });
+            }
+        }
+        cursor = &rest[end + "</tool_call>".len()..];
+    }
+    out
+}
+
+fn strip_tool_call_tags(text: &str) -> String {
+    let mut result = String::new();
+    let mut cursor = text;
+    while let Some(start) = cursor.find("<tool_call>") {
+        result.push_str(&cursor[..start]);
+        let rest = &cursor[start + "<tool_call>".len()..];
+        if let Some(end) = rest.find("</tool_call>") {
+            cursor = &rest[end + "</tool_call>".len()..];
+        } else {
+            cursor = "";
+            break;
+        }
+    }
+    result.push_str(cursor);
+    result.trim().to_string()
+}
+
+fn summarize_args(args: &Value) -> String {
+    if let Some(cmd) = args.get("command").and_then(Value::as_str) {
+        return cmd.chars().take(80).collect();
+    }
+    if let Some(p) = args.get("path").and_then(Value::as_str) {
+        return p.to_string();
+    }
+    if let Some(q) = args.get("query").and_then(Value::as_str) {
+        return format!("`{q}`");
+    }
+    args.to_string().chars().take(72).collect()
+}
+
+fn chunk_text(text: &str, max_chars: usize) -> Vec<String> {
+    if text.is_empty() {
+        return Vec::new();
+    }
+    let mut chunks = Vec::new();
+    let mut buf = String::new();
+    for ch in text.chars() {
+        buf.push(ch);
+        if buf.len() >= max_chars && (ch.is_whitespace() || buf.len() >= max_chars + 24) {
+            chunks.push(std::mem::take(&mut buf));
+        }
+    }
+    if !buf.is_empty() {
+        chunks.push(buf);
+    }
+    chunks
+}
+
+fn resolve_agent_root(project: &str, root: Option<&str>) -> PathBuf {
+    if let Some(r) = root {
+        let trimmed = r.trim();
+        if !trimmed.is_empty() {
+            let pb = PathBuf::from(trimmed);
+            if pb.is_dir() {
+                return fs::canonicalize(&pb).unwrap_or(pb);
+            }
+        }
+    }
+    workspace_code::resolve_project_root_for_sandbox(project)
+}
+
+fn select_harness(
+    data_dir: &Path,
+    project: &str,
+    prompt: &str,
+    attached_files: &[String],
+    requested_id: Option<&str>,
+) -> Option<TaskSelectionResult> {
+    let root = data_dir.join("projects").join(project);
+    let catalog = HarnessCatalog::open(&root).ok()?;
+    let req = TaskSelectionRequest {
+        title: prompt.to_string(),
+        lane: Some("working".to_string()),
+        touched_paths: attached_files.to_vec(),
+        override_harness_id: requested_id
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && *s != "auto")
+            .map(ToOwned::to_owned),
+        ..Default::default()
+    };
+    catalog.select_for_task(&req, None).ok()
+}
+
+fn safe_join(root: &Path, rel: &str) -> Option<PathBuf> {
+    let clean = rel.trim().trim_start_matches('/');
+    if clean.is_empty() || clean.contains("..") {
+        return None;
+    }
+    let joined = root.join(clean);
+    if joined.starts_with(root) {
+        Some(joined)
+    } else {
+        None
+    }
+}
+
+fn list_workspace_files(root: &Path, filter_lower: &str, limit: usize) -> Vec<String> {
+    let mut out = Vec::new();
+    walk_files(root, root, filter_lower, &mut out, limit);
+    out.sort();
+    out
+}
+
+fn walk_files(
+    root: &Path,
+    current: &Path,
+    filter_lower: &str,
+    out: &mut Vec<String>,
+    limit: usize,
+) {
+    if out.len() >= limit {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(current) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if out.len() >= limit {
+            return;
+        }
+        let name = entry.file_name();
+        let name_str = name.to_string_lossy();
+        let path = entry.path();
+        let Ok(meta) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if meta.file_type().is_symlink() {
+            continue;
+        }
+        if meta.is_dir() {
+            if matches!(
+                name_str.as_ref(),
+                ".git"
+                    | "node_modules"
+                    | "target"
+                    | "dist"
+                    | "build"
+                    | ".next"
+                    | ".venv"
+                    | "__pycache__"
+            ) {
+                continue;
+            }
+            walk_files(root, &path, filter_lower, out, limit);
+        } else if meta.is_file() {
+            if let Ok(rel) = path.strip_prefix(root) {
+                let rel_s = rel.to_string_lossy().replace('\\', "/");
+                if filter_lower.is_empty() || rel_s.to_lowercase().contains(filter_lower) {
+                    out.push(rel_s);
+                }
+            }
+        }
+    }
+}
+
+fn git_diff_text(root: &Path) -> String {
+    Command::new("git")
+        .current_dir(root)
+        .args(["diff", "--no-color"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
+        .unwrap_or_default()
+}
+
+fn compute_turn_diff(root: &Path, paths: &[String]) -> Option<String> {
+    if paths.is_empty() {
+        return None;
+    }
+    let mut cmd = Command::new("git");
+    cmd.current_dir(root).args(["diff", "--no-color", "--"]);
+    for p in paths {
+        cmd.arg(p);
+    }
+    let out = cmd.output().ok()?;
+    let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    (!text.is_empty()).then_some(text)
+}

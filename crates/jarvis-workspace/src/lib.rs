@@ -13,6 +13,7 @@
 mod apple_vz;
 mod container;
 mod git;
+mod project_vm;
 mod worktree;
 
 pub use apple_vz::{
@@ -30,6 +31,11 @@ pub use container::{
     EgressEnforcement, EgressPolicy, EngineMode, Fidelity, FileSecretSource, GrantSecretSource,
     MapSecretSource, Reaped, RecordedEgress, ResourceBudget, ResourceUsage, SecretSource,
     UsageOutcome, CONTAINER_PROVIDER_KIND, DEFAULT_RETENTION_MS,
+};
+pub use project_vm::{
+    evaluate_egress, EgressCheckResult, EgressMode, ProjectVmRecord, ProjectVmStartSpec,
+    ProjectVmState, ProjectVmSupervisor, VmBackendKind, VmExecOutput, VmRuntimeProbe,
+    VmShellCommand, VmSnapshot,
 };
 pub use worktree::{
     ReapedWorktree, WorktreeCleanup, WorktreeDisposition, WorktreeLifecycleAction,

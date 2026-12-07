@@ -6,8 +6,10 @@
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 
+mod agent_loop;
 mod agent_registry;
 mod board_route;
+mod code_intel;
 mod commands;
 mod control;
 mod control_mx;
@@ -35,6 +37,7 @@ mod rate_limit;
 mod registry;
 mod review;
 mod roster;
+mod sandbox;
 mod search;
 mod secrets;
 mod sessions;
@@ -88,7 +91,7 @@ pub fn listen_addr(port: Option<u16>) -> SocketAddr {
 /// harness studio, workflow graph edits, the secrets-vault flag, project
 /// settings, worktree lifecycle, and crash-report export. The binary passes
 /// [`router_with_rate_limit`] so `JARVIS_RATE_LIMIT` and
-/// `JARVIS_RATE_LIMIT_WINDOW_SECS` apply.
+/// `JARVIS_RATE_LIMIT_WINDOW_ENV` apply.
 pub fn router() -> Router {
     router_with_rate_limit(RateLimitPolicy::default())
 }
@@ -131,6 +134,9 @@ pub fn router_with_rate_limit(policy: RateLimitPolicy) -> Router {
         .merge(lessons::router())
         .merge(settings::router())
         .merge(workspace_code::router())
+        .merge(code_intel::router())
+        .merge(agent_loop::router())
+        .merge(sandbox::router())
         .merge(worktree_lifecycle::router())
         .merge(crash_bundle::router())
         .merge(jarvis_pty::router(start::pty_manager()))
