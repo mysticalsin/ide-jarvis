@@ -21,6 +21,7 @@ mod factory;
 mod fleet;
 mod gates;
 mod gateway;
+mod git_graph;
 mod harness;
 mod healthz;
 mod hunks;
@@ -28,6 +29,7 @@ mod inspector;
 mod lessons;
 mod llm;
 mod llm_stream;
+mod lsp_bridge;
 mod memory;
 mod merge_pr;
 mod mobile;
@@ -138,6 +140,7 @@ pub fn router_with_rate_limit(policy: RateLimitPolicy) -> Router {
         .merge(onboarding::router())
         .merge(workspace_code::router())
         .merge(code_intel::router())
+        .merge(git_graph::router())
         .merge(agent_loop::router())
         .merge(sandbox::router())
         .merge(worktree_lifecycle::router())

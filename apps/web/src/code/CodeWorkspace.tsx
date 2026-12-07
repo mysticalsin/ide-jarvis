@@ -12,6 +12,7 @@ import { ProjectVmModal, ProjectVmPill, type ProjectVmResponse } from "../vm/Pro
 import { CodeEditorPane } from "./CodeEditorPane";
 import type { EditorDiagnostic } from "./CodeSyntax";
 import { CodeTerminalDrawer } from "./CodeTerminalDrawer";
+import { GitRail } from "./GitRail";
 import {
   fileAccentColor,
   type CodeThread,
@@ -20,7 +21,9 @@ import {
   type LlmModelChoice,
   type OpenFileTab,
   type ProposedEdit,
+  type RenameResult,
   type SearchHit,
+  type SymbolReference,
   type TreeEntry,
   type WorkspaceEntry,
   type WorkspaceSymbol,
@@ -150,6 +153,7 @@ export function CodeWorkspace({ search }: { search: string }) {
   const [inlineBusy, setInlineBusy] = useState(false);
   const [inlineError, setInlineError] = useState<string | null>(null);
   const [inlineProposal, setInlineProposal] = useState<InlineEditProposal | null>(null);
+  const [inlineStreamText, setInlineStreamText] = useState("");
 
   // Integrated Bottom PTY Terminal (Ctrl+`)
   const [terminalOpen, setTerminalOpen] = useState(false);
@@ -479,6 +483,7 @@ export function CodeWorkspace({ search }: { search: string }) {
   // Global keyboard shortcuts inside /code: Ctrl+P (Quick Open), Ctrl+Shift+F (Search), Ctrl+Shift+O (Symbols), Ctrl+` (Terminal), Ctrl+I (Composer)
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
       const mod = event.metaKey || event.ctrlKey;
       const lower = event.key.toLowerCase();
       if (mod && !event.shiftKey && lower === "p") {
@@ -812,30 +817,41 @@ export function CodeWorkspace({ search }: { search: string }) {
   }, [selectedModelKey]);
 
   const handleRequestComplete = useCallback(
-    async (prefix: string, suffix: string): Promise<string | null> => {
+    async (prefix: string, suffix: string, signal?: AbortSignal): Promise<string | null> => {
       if (!activeTab) return null;
-      const res = await fetch("/v1/code/complete", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          project,
-          path: activeTab.path,
-          language: activeTab.language,
-          prefix,
-          suffix,
-          provider_id: parsedModelChoice?.provider_id ?? null,
-          model: parsedModelChoice?.model ?? null,
-        }),
-      });
-      if (!res.ok) return null;
-      const body = (await res.json()) as { completion?: string };
-      return body.completion?.trim() ? body.completion : null;
+      try {
+        const res = await fetch("/v1/code/complete", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          signal,
+          body: JSON.stringify({
+            project,
+            path: activeTab.path,
+            language: activeTab.language,
+            prefix,
+            suffix,
+            provider_id: parsedModelChoice?.provider_id ?? null,
+            model: parsedModelChoice?.model ?? null,
+          }),
+        });
+        if (!res.ok) return null;
+        const body = (await res.json()) as { completion?: string };
+        return body.completion?.trim() ? body.completion : null;
+      } catch {
+        return null;
+      }
     },
     [activeTab, project, parsedModelChoice],
   );
 
   const handleLookupDefinition = useCallback(
-    async (symbol: string): Promise<WorkspaceSymbol[]> => {
+    async (
+      symbol: string,
+      path?: string,
+      line?: number,
+      column?: number,
+      content?: string,
+    ): Promise<WorkspaceSymbol[]> => {
       if (!activeRoot) return [];
       const res = await fetch("/v1/code/lsp/definition", {
         method: "POST",
@@ -844,7 +860,11 @@ export function CodeWorkspace({ search }: { search: string }) {
           project,
           root: activeRoot,
           symbol,
-          current_path: activeTab?.path ?? null,
+          current_path: path ?? activeTab?.path ?? null,
+          path: path ?? activeTab?.path ?? null,
+          line: line ?? null,
+          column: column ?? null,
+          content: content ?? null,
         }),
       });
       if (!res.ok) return [];
@@ -855,7 +875,13 @@ export function CodeWorkspace({ search }: { search: string }) {
   );
 
   const handleLookupHover = useCallback(
-    async (symbol: string): Promise<WorkspaceSymbol | null> => {
+    async (
+      symbol: string,
+      path?: string,
+      line?: number,
+      column?: number,
+      content?: string,
+    ): Promise<WorkspaceSymbol | null> => {
       if (!activeRoot) return null;
       const res = await fetch("/v1/code/lsp/hover", {
         method: "POST",
@@ -864,7 +890,11 @@ export function CodeWorkspace({ search }: { search: string }) {
           project,
           root: activeRoot,
           symbol,
-          current_path: activeTab?.path ?? null,
+          current_path: path ?? activeTab?.path ?? null,
+          path: path ?? activeTab?.path ?? null,
+          line: line ?? null,
+          column: column ?? null,
+          content: content ?? null,
         }),
       });
       if (!res.ok) return null;
@@ -874,16 +904,101 @@ export function CodeWorkspace({ search }: { search: string }) {
     [activeRoot, activeTab?.path, project],
   );
 
-  // Run Cmd+K / Alt+K Inline AI Edit
+  const handleLookupReferences = useCallback(
+    async (
+      symbol: string,
+      path?: string,
+      line?: number,
+      column?: number,
+      content?: string,
+    ): Promise<{ symbol: string; references: SymbolReference[]; engine?: string }> => {
+      if (!activeRoot) return { symbol, references: [] };
+      const res = await fetch("/v1/code/lsp/references", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          project,
+          root: activeRoot,
+          symbol,
+          current_path: path ?? activeTab?.path ?? null,
+          path: path ?? activeTab?.path ?? null,
+          line: line ?? null,
+          column: column ?? null,
+          content: content ?? null,
+        }),
+      });
+      if (!res.ok) return { symbol, references: [] };
+      const body = (await res.json()) as {
+        symbol?: string;
+        references?: SymbolReference[];
+        engine?: string;
+      };
+      return {
+        symbol: body.symbol || symbol,
+        references: Array.isArray(body.references) ? body.references : [],
+        engine: body.engine,
+      };
+    },
+    [activeRoot, activeTab?.path, project],
+  );
+
+  const handleRenameSymbol = useCallback(
+    async (
+      symbol: string,
+      newName: string,
+      path?: string,
+      line?: number,
+      column?: number,
+      content?: string,
+    ): Promise<RenameResult | { error: string }> => {
+      if (!activeRoot) return { error: "No active workspace" };
+      const res = await fetch("/v1/code/lsp/rename", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          project,
+          root: activeRoot,
+          symbol,
+          new_name: newName,
+          path: path ?? activeTab?.path ?? null,
+          line: line ?? null,
+          column: column ?? null,
+          content: content ?? null,
+          apply: true,
+        }),
+      });
+      const body = (await res.json().catch(() => ({}))) as RenameResult & { error?: string };
+      if (!res.ok) {
+        return { error: body.error || `Rename failed (${res.status})` };
+      }
+      const touchedPaths = new Set((body.edits ?? []).map((e) => e.path));
+      for (const tab of tabs) {
+        if (touchedPaths.has(tab.path) || touchedPaths.size === 0) {
+          await reloadOpenTabFromDisk(tab.path).catch(() => {});
+        }
+      }
+      await refreshWorkspaceFiles(activeRoot);
+      setSaveBanner(`Renamed ${body.symbol || symbol} → ${newName} (${body.total_edits} edits)`);
+      window.setTimeout(() => setSaveBanner(null), 2600);
+      return body;
+    },
+    [activeRoot, activeTab?.path, project, refreshWorkspaceFiles, reloadOpenTabFromDisk, tabs],
+  );
+
+  // Run Cmd+K / Cmd+I / Alt+K Inline AI Edit with live SSE token streaming
   const handleRunInlineEdit = async () => {
     if (!activeTab || !activeRoot || !inlineInstruction.trim()) return;
     setInlineBusy(true);
     setInlineError(null);
     setInlineProposal(null);
+    setInlineStreamText("");
     try {
       const response = await fetch("/v1/code/inline-edit", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: {
+          "content-type": "application/json",
+          accept: "text/event-stream",
+        },
         body: JSON.stringify({
           project,
           root: activeRoot,
@@ -897,11 +1012,70 @@ export function CodeWorkspace({ search }: { search: string }) {
           harness_id: harnessOverride === "auto" ? null : harnessOverride,
         }),
       });
-      const body = await response.json();
-      if (!response.ok) {
-        throw new Error(body?.error || `Inline edit failed (${response.status})`);
+      const contentType = response.headers.get("content-type") ?? "";
+      if (response.ok && contentType.includes("text/event-stream") && response.body) {
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        let acc = "";
+        let doneProposal: InlineEditProposal | null = null;
+        const processFrame = (frame: string) => {
+          const lines = frame.split("\n");
+          let evName = "message";
+          const dataLines: string[] = [];
+          for (const rawLine of lines) {
+            const line = rawLine.trimEnd();
+            if (line.startsWith("event:")) {
+              evName = line.slice(6).trim();
+            } else if (line.startsWith("data:")) {
+              dataLines.push(line.slice(5).trimStart());
+            }
+          }
+          if (dataLines.length === 0) return;
+          const payloadStr = dataLines.join("\n");
+          try {
+            const parsed = JSON.parse(payloadStr) as Record<string, unknown>;
+            if (evName === "delta" && typeof parsed.text === "string") {
+              acc += parsed.text;
+              setInlineStreamText(acc);
+            } else if (evName === "done") {
+              doneProposal = parsed as unknown as InlineEditProposal;
+              setInlineProposal(doneProposal);
+            } else if (evName === "error") {
+              const msg =
+                typeof parsed.error === "string" && parsed.error
+                  ? parsed.error
+                  : "Inline edit failed";
+              throw new Error(msg);
+            }
+          } catch (err) {
+            if (err instanceof Error && evName === "error") throw err;
+          }
+        };
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
+          let sepIdx = buffer.indexOf("\n\n");
+          while (sepIdx >= 0) {
+            const frame = buffer.slice(0, sepIdx);
+            buffer = buffer.slice(sepIdx + 2);
+            if (frame.trim()) processFrame(frame);
+            sepIdx = buffer.indexOf("\n\n");
+          }
+        }
+        buffer += decoder.decode().replace(/\r\n/g, "\n");
+        if (buffer.trim()) processFrame(buffer);
+        if (!doneProposal) {
+          throw new Error("Inline edit stream ended before completion");
+        }
+      } else {
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          throw new Error(body?.error || `Inline edit failed (${response.status})`);
+        }
+        setInlineProposal(body as InlineEditProposal);
       }
-      setInlineProposal(body as InlineEditProposal);
     } catch (err) {
       setInlineError(err instanceof Error ? err.message : "Inline edit failed");
     } finally {
@@ -922,6 +1096,7 @@ export function CodeWorkspace({ search }: { search: string }) {
       }
       setInlineOpen(false);
       setInlineProposal(null);
+      setInlineStreamText("");
       setInlineInstruction("");
     } finally {
       setInlineBusy(false);
@@ -1378,6 +1553,7 @@ export function CodeWorkspace({ search }: { search: string }) {
               setInlineRange({ start: cursor.selStart, end: cursor.selEnd });
               setInlineOpen((o) => !o);
               setInlineProposal(null);
+              setInlineStreamText("");
               setInlineError(null);
             }}
             title="Inline AI Edit (Alt+K)"
@@ -1615,6 +1791,25 @@ export function CodeWorkspace({ search }: { search: string }) {
                     ))}
                   </ul>
                 )}
+                <GitRail
+                  project={project}
+                  root={activeRoot}
+                  refreshSignal={git}
+                  onSelectRoot={(nextRoot) => {
+                    setActiveRoot(nextRoot);
+                    setTabs([]);
+                    setActivePath(null);
+                  }}
+                  onRepoChanged={async () => {
+                    await loadMeta();
+                    if (activeRoot) {
+                      await refreshWorkspaceFiles(activeRoot);
+                      for (const t of tabs) {
+                        await reloadOpenTabFromDisk(t.path).catch(() => {});
+                      }
+                    }
+                  }}
+                />
               </div>
             )}
           </aside>
@@ -1704,15 +1899,6 @@ export function CodeWorkspace({ search }: { search: string }) {
             ) : null}
           </div>
 
-          {activeTab ? (
-            <div className="code-breadcrumb mono muted">
-              <span>{activeTab.path}</span>
-              <span>
-                {activeTab.language} · Ln {cursor.line}, Col {cursor.col}
-              </span>
-            </div>
-          ) : null}
-
           <CodeEditorPane
             tab={activeTab}
             viewMode={viewMode}
@@ -1727,6 +1913,7 @@ export function CodeWorkspace({ search }: { search: string }) {
               setInlineRange({ start, end });
               setInlineOpen(true);
               setInlineProposal(null);
+              setInlineStreamText("");
               setInlineError(null);
             }}
             inlineOpen={inlineOpen}
@@ -1735,14 +1922,17 @@ export function CodeWorkspace({ search }: { search: string }) {
             inlineBusy={inlineBusy}
             inlineError={inlineError}
             inlineProposal={inlineProposal}
+            inlineStreamText={inlineStreamText}
             onInlineInstructionChange={setInlineInstruction}
             onInlineSubmit={() => void handleRunInlineEdit()}
             onInlineAccept={() => void handleAcceptInlineEdit()}
             onInlineClose={() => {
               setInlineOpen(false);
               setInlineProposal(null);
+              setInlineStreamText("");
               setInlineError(null);
             }}
+            cursor={{ line: cursor.line, col: cursor.col }}
             onCursorChange={(line, col, selStart, selEnd) =>
               setCursor({ line, col, selStart, selEnd })
             }
@@ -1751,6 +1941,8 @@ export function CodeWorkspace({ search }: { search: string }) {
             onRequestComplete={handleRequestComplete}
             onLookupDefinition={handleLookupDefinition}
             onLookupHover={handleLookupHover}
+            onLookupReferences={handleLookupReferences}
+            onRenameSymbol={handleRenameSymbol}
             onJumpToLocation={(p, l) => void handleJumpToLocation(p, l)}
             onRevertHunk={handleRevertHunk}
             emptyActions={{

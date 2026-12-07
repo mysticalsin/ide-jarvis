@@ -935,7 +935,70 @@ async fn spawn_workspace_terminal(Json(body): Json<TerminalBody>) -> Response {
     }
 }
 
-async fn inline_edit(Json(body): Json<InlineEditBody>) -> Response {
+async fn inline_edit(headers: HeaderMap, Json(body): Json<InlineEditBody>) -> Response {
+    let wants_stream = headers
+        .get(ACCEPT)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.contains("text/event-stream"));
+    if !wants_stream {
+        return inline_edit_inner(body, None).await;
+    }
+    let (tx, rx) = tokio::sync::mpsc::channel::<Result<Event, Infallible>>(64);
+    tokio::spawn(async move {
+        let (dtx, mut drx) = tokio::sync::mpsc::unbounded_channel::<(String, Option<u64>)>();
+        let fwd_tx = tx.clone();
+        let forward = tokio::spawn(async move {
+            while let Some((text, ttft)) = drx.recv().await {
+                if let Some(ms) = ttft {
+                    let status = Event::default()
+                        .event("status")
+                        .data(json!({ "phase": "streaming", "ttft_ms": ms }).to_string());
+                    if fwd_tx.send(Ok(status)).await.is_err() {
+                        break;
+                    }
+                }
+                let ev = Event::default()
+                    .event("delta")
+                    .data(json!({ "text": text }).to_string());
+                if fwd_tx.send(Ok(ev)).await.is_err() {
+                    break;
+                }
+            }
+        });
+        let resp = inline_edit_inner(body, Some(dtx)).await;
+        let _ = forward.await;
+        let status = resp.status();
+        let payload: Value = axum::body::to_bytes(resp.into_body(), usize::MAX)
+            .await
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_else(|| json!({}));
+        let ev = if status.is_success() {
+            Event::default().event("done").data(payload.to_string())
+        } else {
+            let message = payload
+                .get("error")
+                .and_then(Value::as_str)
+                .unwrap_or("request failed")
+                .to_owned();
+            Event::default()
+                .event("error")
+                .data(json!({ "error": message, "status": status.as_u16() }).to_string())
+        };
+        let _ = tx.send(Ok(ev)).await;
+    });
+    let stream = futures_util::stream::unfold(rx, |mut rx| async {
+        rx.recv().await.map(|item| (item, rx))
+    });
+    Sse::new(stream)
+        .keep_alive(KeepAlive::default())
+        .into_response()
+}
+
+async fn inline_edit_inner(
+    body: InlineEditBody,
+    delta_tx: Option<tokio::sync::mpsc::UnboundedSender<(String, Option<u64>)>>,
+) -> Response {
     let project = safe_project(&body.project);
     let instruction = body.instruction.trim();
     if instruction.is_empty() {
@@ -1017,7 +1080,7 @@ async fn inline_edit(Json(body): Json<InlineEditBody>) -> Response {
         after_ctx_end,
     );
 
-    let outcome = match llm::run_completion(llm::ChatBody {
+    let chat_body = llm::ChatBody {
         provider_id: body.provider_id,
         model: body.model,
         system: Some(system),
@@ -1026,9 +1089,21 @@ async fn inline_edit(Json(body): Json<InlineEditBody>) -> Response {
         temperature: Some(0.15),
         max_tokens: Some(2048),
         scrub_secrets: true,
-    })
-    .await
-    {
+    };
+    let llm_result = match delta_tx {
+        Some(dtx) => {
+            llm::run_completion_stream(
+                chat_body,
+                move |text, ttft| {
+                    let _ = dtx.send((text.to_owned(), ttft));
+                },
+                None,
+            )
+            .await
+        }
+        None => llm::run_completion(chat_body).await,
+    };
+    let outcome = match llm_result {
         Ok(res) => res,
         Err((status, message)) => return err_resp(status, message),
     };
@@ -2961,4 +3036,11 @@ pub(crate) fn now_ms_pub() -> i64 {
 
 pub(crate) fn next_seq_pub() -> u64 {
     next_seq()
+}
+
+pub(crate) fn resolve_allowed_root_pub(
+    project: &str,
+    requested: Option<&str>,
+) -> Result<PathBuf, (StatusCode, String)> {
+    resolve_allowed_root(project, requested)
 }

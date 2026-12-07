@@ -1,4 +1,5 @@
 import { Fragment, useState } from "react";
+import { DiffView } from "../code/DiffView";
 
 interface ParsedDiffLine {
   kind: "meta" | "hunk" | "add" | "del" | "ctx";
@@ -51,45 +52,28 @@ export function ParsedDiffView({
   emptyMessage,
   dataAttr,
   dataValue,
+  defaultPath,
+  compact,
+  onRevertHunk,
 }: {
   diff: string;
   emptyMessage: string;
   dataAttr?: "thr" | "code";
   dataValue?: string;
+  defaultPath?: string;
+  compact?: boolean;
+  onRevertHunk?: (path: string, hunkPatch: string) => Promise<void>;
 }) {
-  if (!diff.trim()) {
-    return (
-      <div
-        className={dataAttr === "code" ? "code-diff-empty" : "thr-diff-empty"}
-        data-thr-diff-empty={dataAttr === "thr" ? "" : undefined}
-        data-code-diff-empty={dataAttr === "code" ? "" : undefined}
-      >
-        <p>{emptyMessage}</p>
-      </div>
-    );
-  }
-  const rows = parseUnifiedDiff(diff);
   return (
-    <div
-      className="code-diff-view mono"
-      data-thr-diff-view={dataAttr === "thr" ? "" : undefined}
-      data-code-diff-view={dataAttr === "code" ? (dataValue ?? "") : undefined}
-    >
-      {rows.map((row, idx) => (
-        <div key={idx} className={`code-diff-line diff-${row.kind}`}>
-          <span className="code-diff-ln" aria-hidden="true">
-            {row.kind === "add"
-              ? row.newLine ?? ""
-              : row.kind === "del"
-                ? row.oldLine ?? ""
-                : row.kind === "ctx"
-                  ? row.newLine ?? row.oldLine ?? ""
-                  : ""}
-          </span>
-          <span className="code-diff-code">{row.text || " "}</span>
-        </div>
-      ))}
-    </div>
+    <DiffView
+      diff={diff}
+      emptyMessage={emptyMessage}
+      dataAttr={dataAttr}
+      dataValue={dataValue}
+      defaultPath={defaultPath ?? dataValue}
+      compact={compact ?? !dataAttr}
+      onRevertHunk={onRevertHunk}
+    />
   );
 }
 

@@ -20,7 +20,7 @@ use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::{llm, workspace_code};
+use crate::{llm, lsp_bridge, workspace_code};
 
 const MAX_SEARCH_HITS: usize = 250;
 const MAX_SYMBOL_FILES: usize = 1_500;
@@ -47,6 +47,8 @@ pub fn router() -> Router {
         .route("/v1/code/lsp/diagnostics", post(file_diagnostics))
         .route("/v1/code/lsp/definition", post(goto_definition))
         .route("/v1/code/lsp/hover", post(hover_symbol))
+        .route("/v1/code/lsp/references", post(symbol_references))
+        .route("/v1/code/lsp/rename", post(rename_symbol))
         .route("/v1/code/complete", post(inline_complete))
         .route("/v1/code/git/revert-hunk", post(revert_git_hunk))
 }
@@ -725,6 +727,7 @@ async fn lsp_status() -> Response {
         Json(json!({
             "servers": servers,
             "builtin_index": true,
+            "bridge_enabled": true,
         })),
     )
         .into_response()
@@ -748,8 +751,31 @@ async fn file_diagnostics(Json(body): Json<DiagnosticsBody>) -> Response {
     };
     let rel = body.path.clone();
     let content_opt = body.content.clone();
-    let res =
-        tokio::task::spawn_blocking(move || compute_diagnostics(&root, &rel, content_opt)).await;
+    let res = tokio::task::spawn_blocking(move || {
+        let content_for_lsp = content_opt
+            .clone()
+            .or_else(|| safe_join(&root, &rel).and_then(|p| fs::read_to_string(p).ok()));
+        if let Some(ref text) = content_for_lsp {
+            if let Some((server, items)) =
+                lsp_bridge::LspBridge::shared().diagnostics(&root, &rel, text)
+            {
+                let diags: Vec<CodeDiagnostic> = items
+                    .into_iter()
+                    .map(|d| CodeDiagnostic {
+                        path: d.path,
+                        line: d.line,
+                        column: d.column,
+                        severity: d.severity,
+                        message: d.message,
+                        source: d.source,
+                    })
+                    .collect();
+                return (diags, format!("lsp:{server}"));
+            }
+        }
+        compute_diagnostics(&root, &rel, content_opt)
+    })
+    .await;
     match res {
         Ok((diags, engine)) => (
             StatusCode::OK,
@@ -940,38 +966,111 @@ struct SymbolLookupBody {
     project: String,
     #[serde(default)]
     root: Option<String>,
+    #[serde(default)]
     symbol: String,
     #[serde(default)]
     current_path: Option<String>,
+    #[serde(default)]
+    path: Option<String>,
+    #[serde(default)]
+    line: Option<usize>,
+    #[serde(default)]
+    column: Option<usize>,
+    #[serde(default)]
+    content: Option<String>,
+}
+
+fn read_doc_content(root: &Path, rel: &str, override_text: Option<&str>) -> Option<String> {
+    if let Some(t) = override_text {
+        return Some(t.to_owned());
+    }
+    safe_join(root, rel).and_then(|p| fs::read_to_string(p).ok())
+}
+
+fn read_line_snippet(root: &Path, rel: &str, line_1: usize) -> String {
+    safe_join(root, rel)
+        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|text| {
+            text.lines()
+                .nth(line_1.saturating_sub(1))
+                .map(|l| l.trim().chars().take(160).collect())
+        })
+        .unwrap_or_default()
 }
 
 async fn goto_definition(Json(body): Json<SymbolLookupBody>) -> Response {
     let sym = body.symbol.trim().to_string();
-    if sym.is_empty() {
-        return (StatusCode::OK, Json(json!({ "definitions": [] }))).into_response();
-    }
     let root = match resolve_root(&body.project, body.root.as_deref()) {
         Ok(r) => r,
         Err(e) => return err_resp(StatusCode::BAD_REQUEST, e),
     };
+    let path_opt = body.path.clone().or_else(|| body.current_path.clone());
+    let line_opt = body.line;
+    let col_opt = body.column;
+    let content_opt = body.content.clone();
+
+    if sym.is_empty() && !(path_opt.is_some() && line_opt.is_some() && col_opt.is_some()) {
+        return (
+            StatusCode::OK,
+            Json(json!({ "definitions": [], "engine": "index" })),
+        )
+            .into_response();
+    }
+
     let current_path = body.current_path.clone();
+    let sym_for_worker = sym.clone();
     let res = tokio::task::spawn_blocking(move || {
+        if let (Some(rel), Some(line_1), Some(col_1)) = (path_opt.as_deref(), line_opt, col_opt) {
+            if let Some(text) = read_doc_content(&root, rel, content_opt.as_deref()) {
+                if let Some((server, locs)) =
+                    lsp_bridge::LspBridge::shared().definition(&root, rel, &text, line_1, col_1)
+                {
+                    let defs: Vec<Value> = locs
+                        .into_iter()
+                        .map(|loc| {
+                            let label = if sym_for_worker.is_empty() {
+                                loc.path.clone()
+                            } else {
+                                sym_for_worker.clone()
+                            };
+                            json!({
+                                "name": label,
+                                "kind": "definition",
+                                "path": loc.path,
+                                "line": loc.line,
+                                "column": loc.column,
+                                "signature": read_line_snippet(&root, &loc.path, loc.line),
+                                "doc": Value::Null,
+                            })
+                        })
+                        .collect();
+                    return (defs, format!("lsp:{server}"));
+                }
+            }
+        }
+        if sym_for_worker.is_empty() {
+            return (Vec::new(), "index".to_owned());
+        }
         let mut matches: Vec<WorkspaceSymbol> =
-            index_workspace_symbols(&root, &sym.to_lowercase(), 80)
+            index_workspace_symbols(&root, &sym_for_worker.to_lowercase(), 80)
                 .into_iter()
-                .filter(|s| s.name == sym)
+                .filter(|s| s.name == sym_for_worker)
                 .collect();
         if let Some(cur) = current_path {
             matches.sort_by_key(|s| usize::from(s.path != cur));
         }
-        matches
+        let vals = matches
+            .into_iter()
+            .filter_map(|m| serde_json::to_value(m).ok())
+            .collect();
+        (vals, "index".to_owned())
     })
     .await;
 
     match res {
-        Ok(defs) => (
+        Ok((defs, engine)) => (
             StatusCode::OK,
-            Json(json!({ "symbol": body.symbol, "definitions": defs })),
+            Json(json!({ "symbol": sym, "definitions": defs, "engine": engine })),
         )
             .into_response(),
         Err(e) => err_resp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
@@ -980,22 +1079,388 @@ async fn goto_definition(Json(body): Json<SymbolLookupBody>) -> Response {
 
 async fn hover_symbol(Json(body): Json<SymbolLookupBody>) -> Response {
     let sym = body.symbol.trim().to_string();
-    if sym.is_empty() {
-        return (StatusCode::OK, Json(json!({ "hover": null }))).into_response();
-    }
     let root = match resolve_root(&body.project, body.root.as_deref()) {
         Ok(r) => r,
         Err(e) => return err_resp(StatusCode::BAD_REQUEST, e),
     };
+    let path_opt = body.path.clone().or_else(|| body.current_path.clone());
+    let line_opt = body.line;
+    let col_opt = body.column;
+    let content_opt = body.content.clone();
+
+    if sym.is_empty() && !(path_opt.is_some() && line_opt.is_some() && col_opt.is_some()) {
+        return (
+            StatusCode::OK,
+            Json(json!({ "hover": null, "engine": "index" })),
+        )
+            .into_response();
+    }
+
+    let sym_for_worker = sym.clone();
     let res = tokio::task::spawn_blocking(move || {
-        index_workspace_symbols(&root, &sym.to_lowercase(), 40)
+        if let (Some(rel), Some(line_1), Some(col_1)) = (path_opt.as_deref(), line_opt, col_opt) {
+            if let Some(text) = read_doc_content(&root, rel, content_opt.as_deref()) {
+                if let Some((server, item)) =
+                    lsp_bridge::LspBridge::shared().hover(&root, rel, &text, line_1, col_1)
+                {
+                    let label = if sym_for_worker.is_empty() {
+                        extract_ident_at(&text, line_1, col_1)
+                            .unwrap_or_else(|| "symbol".to_owned())
+                    } else {
+                        sym_for_worker
+                    };
+                    return (
+                        Some(WorkspaceSymbol {
+                            name: label,
+                            kind: "lsp".to_owned(),
+                            path: rel.to_owned(),
+                            line: line_1,
+                            signature: item.signature,
+                            doc: item.doc,
+                        }),
+                        format!("lsp:{server}"),
+                    );
+                }
+            }
+        }
+        if sym_for_worker.is_empty() {
+            return (None, "index".to_owned());
+        }
+        let found = index_workspace_symbols(&root, &sym_for_worker.to_lowercase(), 40)
             .into_iter()
-            .find(|s| s.name == sym)
+            .find(|s| s.name == sym_for_worker);
+        (found, "index".to_owned())
     })
     .await;
 
     match res {
-        Ok(found) => (StatusCode::OK, Json(json!({ "hover": found }))).into_response(),
+        Ok((found, engine)) => (
+            StatusCode::OK,
+            Json(json!({ "hover": found, "engine": engine })),
+        )
+            .into_response(),
+        Err(e) => err_resp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+fn is_ident_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_' || b == b'$'
+}
+
+fn is_valid_identifier(s: &str) -> bool {
+    let bytes = s.as_bytes();
+    if bytes.is_empty() {
+        return false;
+    }
+    if !(bytes[0].is_ascii_alphabetic() || bytes[0] == b'_' || bytes[0] == b'$') {
+        return false;
+    }
+    bytes.iter().all(|&b| is_ident_byte(b))
+}
+
+fn extract_ident_at(text: &str, line_1: usize, col_1: usize) -> Option<String> {
+    let line = text.lines().nth(line_1.saturating_sub(1))?;
+    let bytes = line.as_bytes();
+    if bytes.is_empty() {
+        return None;
+    }
+    let idx = col_1.saturating_sub(1).min(bytes.len().saturating_sub(1));
+    if !is_ident_byte(bytes[idx]) {
+        return None;
+    }
+    let mut start = idx;
+    while start > 0 && is_ident_byte(bytes[start - 1]) {
+        start -= 1;
+    }
+    let mut end = idx + 1;
+    while end < bytes.len() && is_ident_byte(bytes[end]) {
+        end += 1;
+    }
+    std::str::from_utf8(&bytes[start..end])
+        .ok()
+        .map(str::to_owned)
+}
+
+fn find_word_boundary_positions(line: &str, symbol: &str) -> Vec<usize> {
+    if symbol.is_empty() {
+        return Vec::new();
+    }
+    let bytes = line.as_bytes();
+    let sym_len = symbol.len();
+    let mut cols = Vec::new();
+    let mut pos = 0usize;
+    while let Some(found) = line[pos..].find(symbol) {
+        let idx = pos + found;
+        let before_ok = idx == 0 || !is_ident_byte(bytes[idx - 1]);
+        let after_idx = idx + sym_len;
+        let after_ok = after_idx >= bytes.len() || !is_ident_byte(bytes[after_idx]);
+        if before_ok && after_ok {
+            cols.push(idx);
+        }
+        pos = idx + sym_len;
+    }
+    cols
+}
+
+fn replace_word_boundary(line: &str, symbol: &str, new_name: &str) -> (String, Vec<usize>) {
+    let matches = find_word_boundary_positions(line, symbol);
+    if matches.is_empty() {
+        return (line.to_owned(), Vec::new());
+    }
+    let mut out = String::with_capacity(line.len() + matches.len() * new_name.len());
+    let mut cursor = 0usize;
+    let mut cols_1 = Vec::with_capacity(matches.len());
+    for idx in matches {
+        out.push_str(&line[cursor..idx]);
+        out.push_str(new_name);
+        cols_1.push(idx + 1);
+        cursor = idx + symbol.len();
+    }
+    out.push_str(&line[cursor..]);
+    (out, cols_1)
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct ReferenceHit {
+    path: String,
+    line: usize,
+    column: usize,
+    text: String,
+}
+
+async fn symbol_references(Json(body): Json<SymbolLookupBody>) -> Response {
+    let root = match resolve_root(&body.project, body.root.as_deref()) {
+        Ok(r) => r,
+        Err(e) => return err_resp(StatusCode::BAD_REQUEST, e),
+    };
+    let path_opt = body.path.clone().or_else(|| body.current_path.clone());
+    let line_opt = body.line;
+    let col_opt = body.column;
+    let content_opt = body.content.clone();
+    let mut sym = body.symbol.trim().to_owned();
+
+    let res = tokio::task::spawn_blocking(move || {
+        if let (Some(rel), Some(line_1), Some(col_1)) = (path_opt.as_deref(), line_opt, col_opt) {
+            if let Some(text) = read_doc_content(&root, rel, content_opt.as_deref()) {
+                if sym.is_empty() {
+                    if let Some(id) = extract_ident_at(&text, line_1, col_1) {
+                        sym = id;
+                    }
+                }
+                if let Some((server, locs)) =
+                    lsp_bridge::LspBridge::shared().references(&root, rel, &text, line_1, col_1)
+                {
+                    let refs: Vec<ReferenceHit> = locs
+                        .into_iter()
+                        .map(|loc| ReferenceHit {
+                            text: read_line_snippet(&root, &loc.path, loc.line),
+                            path: loc.path,
+                            line: loc.line,
+                            column: loc.column,
+                        })
+                        .collect();
+                    return (sym, refs, format!("lsp:{server}"));
+                }
+            }
+        }
+        if sym.is_empty() {
+            return (sym, Vec::new(), "word-boundary".to_owned());
+        }
+        let mut files = Vec::new();
+        collect_text_files(&root, &root, &mut files, MAX_SYMBOL_FILES);
+        let mut refs = Vec::new();
+        for rel in files {
+            let Some(full) = safe_join(&root, &rel) else {
+                continue;
+            };
+            let Ok(text) = fs::read_to_string(&full) else {
+                continue;
+            };
+            for (line_idx, line) in text.lines().enumerate() {
+                for byte_col in find_word_boundary_positions(line, &sym) {
+                    refs.push(ReferenceHit {
+                        path: rel.clone(),
+                        line: line_idx + 1,
+                        column: byte_col + 1,
+                        text: line.trim().chars().take(160).collect(),
+                    });
+                    if refs.len() >= 250 {
+                        return (sym, refs, "word-boundary".to_owned());
+                    }
+                }
+            }
+        }
+        (sym, refs, "word-boundary".to_owned())
+    })
+    .await;
+
+    match res {
+        Ok((symbol, references, engine)) => (
+            StatusCode::OK,
+            Json(json!({
+                "symbol": symbol,
+                "references": references,
+                "engine": engine,
+            })),
+        )
+            .into_response(),
+        Err(e) => err_resp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+#[derive(Deserialize)]
+struct RenameBody {
+    #[serde(default = "default_project")]
+    project: String,
+    #[serde(default)]
+    root: Option<String>,
+    #[serde(default)]
+    symbol: Option<String>,
+    #[serde(default)]
+    path: Option<String>,
+    #[serde(default)]
+    line: Option<usize>,
+    #[serde(default)]
+    column: Option<usize>,
+    new_name: String,
+    #[serde(default = "default_true_bool")]
+    apply: bool,
+    #[serde(default)]
+    content: Option<String>,
+}
+
+fn default_true_bool() -> bool {
+    true
+}
+
+async fn rename_symbol(Json(body): Json<RenameBody>) -> Response {
+    let root = match resolve_root(&body.project, body.root.as_deref()) {
+        Ok(r) => r,
+        Err(e) => return err_resp(StatusCode::BAD_REQUEST, e),
+    };
+    let new_name = body.new_name.trim().to_owned();
+    if !is_valid_identifier(&new_name) {
+        return err_resp(
+            StatusCode::BAD_REQUEST,
+            format!("invalid replacement symbol name `{new_name}`"),
+        );
+    }
+    let apply = body.apply;
+    let mut old_sym = body.symbol.as_deref().unwrap_or("").trim().to_owned();
+    let path_opt = body.path.clone();
+    let line_opt = body.line;
+    let col_opt = body.column;
+    let content_opt = body.content.clone();
+
+    let res = tokio::task::spawn_blocking(move || -> Result<Value, String> {
+        if let (Some(rel), Some(line_1), Some(col_1)) = (path_opt.as_deref(), line_opt, col_opt) {
+            if let Some(text) = read_doc_content(&root, rel, content_opt.as_deref()) {
+                if old_sym.is_empty() {
+                    if let Some(id) = extract_ident_at(&text, line_1, col_1) {
+                        old_sym = id;
+                    }
+                }
+                if !old_sym.is_empty() && old_sym == new_name {
+                    return Err("new symbol name matches existing name".to_owned());
+                }
+                if let Some((server, edits)) = lsp_bridge::LspBridge::shared()
+                    .rename(&root, rel, &text, line_1, col_1, &new_name, apply)
+                {
+                    let mut touched = BTreeSet::new();
+                    let edit_items: Vec<Value> = edits
+                        .iter()
+                        .map(|e| {
+                            touched.insert(e.path.clone());
+                            json!({
+                                "path": e.path,
+                                "line": e.start_line,
+                                "column": e.start_column,
+                                "new_text": e.new_text,
+                            })
+                        })
+                        .collect();
+                    return Ok(json!({
+                        "ok": true,
+                        "applied": apply,
+                        "symbol": old_sym,
+                        "new_name": new_name,
+                        "files_changed": touched.len(),
+                        "total_edits": edit_items.len(),
+                        "edits": edit_items,
+                        "engine": format!("lsp:{server}"),
+                    }));
+                }
+            }
+        }
+
+        if !is_valid_identifier(&old_sym) {
+            return Err("source symbol cannot be empty".to_owned());
+        }
+        if old_sym == new_name {
+            return Err("new symbol name matches existing name".to_owned());
+        }
+
+        let mut files = Vec::new();
+        collect_text_files(&root, &root, &mut files, MAX_SYMBOL_FILES);
+        let mut edits = Vec::new();
+        let mut files_changed = 0usize;
+        for rel in files {
+            let Some(full) = safe_join(&root, &rel) else {
+                continue;
+            };
+            let Ok(text) = fs::read_to_string(&full) else {
+                continue;
+            };
+            if !text.contains(&old_sym) {
+                continue;
+            }
+            let trailing_nl = text.ends_with('\n');
+            let mut new_lines = Vec::new();
+            let mut file_hit_count = 0usize;
+            for (line_idx, line) in text.split('\n').enumerate() {
+                let (replaced, cols) = replace_word_boundary(line, &old_sym, &new_name);
+                if !cols.is_empty() {
+                    file_hit_count += cols.len();
+                    for col_1 in cols {
+                        edits.push(json!({
+                            "path": rel,
+                            "line": line_idx + 1,
+                            "column": col_1,
+                            "new_text": new_name,
+                        }));
+                    }
+                }
+                new_lines.push(replaced);
+            }
+            if file_hit_count > 0 {
+                files_changed += 1;
+                if apply {
+                    let mut rewritten = new_lines.join("\n");
+                    if trailing_nl && !rewritten.ends_with('\n') {
+                        rewritten.push('\n');
+                    }
+                    fs::write(&full, rewritten.as_bytes())
+                        .map_err(|e| format!("failed updating `{rel}`: {e}"))?;
+                }
+            }
+        }
+
+        Ok(json!({
+            "ok": true,
+            "applied": apply,
+            "symbol": old_sym,
+            "new_name": new_name,
+            "files_changed": files_changed,
+            "total_edits": edits.len(),
+            "edits": edits,
+            "engine": "word-boundary",
+        }))
+    })
+    .await;
+
+    match res {
+        Ok(Ok(payload)) => (StatusCode::OK, Json(payload)).into_response(),
+        Ok(Err(msg)) => err_resp(StatusCode::BAD_REQUEST, msg),
         Err(e) => err_resp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
     }
 }

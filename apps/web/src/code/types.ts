@@ -172,6 +172,31 @@ export interface LlmModelChoice {
   is_default: boolean;
 }
 
+export interface SymbolReference {
+  path: string;
+  line: number;
+  column: number;
+  text: string;
+}
+
+export interface RenameEdit {
+  path: string;
+  line: number;
+  column: number;
+  new_text: string;
+}
+
+export interface RenameResult {
+  ok: boolean;
+  applied: boolean;
+  symbol: string;
+  new_name: string;
+  files_changed: number;
+  total_edits: number;
+  edits: RenameEdit[];
+  engine: string;
+}
+
 export function countDiffStats(diff: string | null | undefined): {
   additions: number;
   deletions: number;

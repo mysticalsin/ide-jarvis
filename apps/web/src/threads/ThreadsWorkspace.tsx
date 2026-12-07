@@ -1116,6 +1116,30 @@ export function ThreadsWorkspace({ search }: { search: string }) {
     }
   };
 
+  const handleRevertHunk = useCallback(
+    async (relPath: string, hunkPatch: string) => {
+      if (!activeRoot) return;
+      const res = await fetch("/v1/code/git/revert-hunk", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          project,
+          root: activeRoot,
+          path: relPath,
+          hunk_patch: hunkPatch,
+        }),
+      });
+      if (!res.ok) {
+        const text = await res.text().catch(() => "");
+        showBanner(`Could not revert hunk in ${relPath}${text ? `: ${text}` : ""}`);
+        return;
+      }
+      showBanner(`Reverted hunk in ${relPath}`);
+      await refreshWorkspace(activeRoot);
+    },
+    [activeRoot, project, refreshWorkspace, showBanner],
+  );
+
   const handleGitPush = async () => {
     if (!activeRoot || gitActionBusy) return;
     setGitActionBusy(true);
@@ -2272,6 +2296,8 @@ export function ThreadsWorkspace({ search }: { search: string }) {
                   <ParsedDiffView
                     diff={git?.diff || ""}
                     dataAttr="thr"
+                    defaultPath={git?.changed_files.length === 1 ? git.changed_files[0].path : undefined}
+                    onRevertHunk={handleRevertHunk}
                     emptyMessage={`Working tree on ${activeBranchLabel} is clean.`}
                   />
                 )}
