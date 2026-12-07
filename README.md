@@ -9,12 +9,12 @@
 [![Rust 1.100.1](https://img.shields.io/badge/Rust-1.100.1-f97316?style=flat-square&logo=rust&logoColor=white)](rust-toolchain.toml)
 [![React 19 + Vite 8](https://img.shields.io/badge/React_19-Vite_8-38bdf8?style=flat-square&logo=react&logoColor=white)](apps/web/package.json)
 [![Tauri 2](https://img.shields.io/badge/Desktop-Tauri_2-8b5cf6?style=flat-square&logo=tauri&logoColor=white)](apps/desktop)
-[![Web E2E](https://img.shields.io/badge/Playwright_E2E-46_Suites-10b981?style=flat-square&logo=playwright&logoColor=white)](apps/web/package.json)
+[![Web E2E](https://img.shields.io/badge/Playwright_E2E-50_Suites-10b981?style=flat-square&logo=playwright&logoColor=white)](apps/web/package.json)
 [![Any LLM](https://img.shields.io/badge/LLMs-OpenAI%20%7C%20Claude%20%7C%20Gemini%20%7C%20Ollama-06b6d4?style=flat-square)](crates/jarvisd/src/llm.rs)
 
 <p>
   <strong>One person commanding a fleet of coding agents from idea to merged PR.</strong><br />
-  Event-sourced Rust daemon (<code>jarvisd</code>) · Per-Project Zero-Bloat VMs · Autonomous Streaming Tool Agent · 3-Pane Code IDE · Calm Thread Control Plane · Factory OS Fleet · Tauri 2 Desktop
+  Event-sourced Rust daemon (<code>jarvisd</code>) · Per-Project Zero-Bloat VMs · True SSE Token Streaming &amp; Ask Approvals · Cursor-Class Code IDE + Real Stdio LSP · Visual Git Rail · Factory OS Fleet · Tauri 2 Desktop
 </p>
 
 <p>
@@ -33,13 +33,13 @@
 
 ## 🎬 Live Walkthrough
 
-> Every GIF and snapshot below is captured directly from a live `jarvisd` daemon, real Git worktrees, real isolated Project VMs, real PTYs, and the React web IDE in headless Chromium — zero mockups.
+> Every GIF and snapshot below is captured directly from a live `jarvisd` daemon, real Git worktrees, real isolated Project VMs, real PTYs, and the React web IDE in headless Chromium — zero static mockups.
 
 <div align="center">
-  <img src="docs/media/demo-tour.gif" alt="IDE Jarvis full interactive tour across Threads Control Plane, 3-Pane Code IDE, 12-Lane Board Dark & Light, Multi-Pane PTY Control Room, Factory OS Fleet & Blast Radius, 2D Workflow Canvas, Harness Studio, and Models Hub" width="100%" />
+  <img src="docs/media/demo-tour.gif" alt="IDE Jarvis full interactive tour across Threads Control Plane, Streaming Ask Approvals, Cursor-Class Code IDE, Split Diff, Visual Git Rail, Project VM Sandbox, 12-Lane Board, Multi-Pane PTY Control Room, Factory OS Fleet & Blast Radius, Cmd+K Omnibar, Harness Studio, and Models Hub" width="100%" />
   <br />
   <sub>
-    <strong>Full IDE Jarvis Tour</strong> — Thread Control Plane (Dark &amp; Light) · 3-Pane Code IDE · Per-Project VM Sandbox · 12-Lane Event Board · Multi-Pane PTY Control Room · Factory OS Fleet &amp; Blast Radius · 2D Workflow Canvas · Harness Studio · Universal Multi-LLM Hub
+    <strong>Full IDE Jarvis Tour</strong> — Thread Control Plane · Ask-Mode Streaming VM Agent · Cursor-Class Code IDE · Side-by-Side Split Diff · Visual Git Rail · Per-Project VM · 12-Lane Board · PTY Control Room · Factory OS Fleet &amp; Blast Radius · Cmd+K Omnibar · Harness &amp; Models Studios
   </sub>
 </div>
 
@@ -50,52 +50,52 @@
 <table>
   <tr>
     <td width="50%" valign="top">
+      <h3>🧑‍💻 Cursor-Class 3-Pane Code IDE (<code>/code</code>)</h3>
+      Switch cleanly between <code>/threads</code> and a full split IDE featuring a <strong>real stdio LSP bridge</strong> (<code>rust-analyzer</code>, <code>typescript-language-server</code>, <code>pyright</code> with deterministic fallback for Diagnostics, <code>F12</code> Definition, Hover, <code>Shift+F12</code> References &amp; <code>F2</code> Cross-File Rename), <strong>Split/Unified syntax-highlighted DiffView</strong> with collapsible file trees &amp; per-hunk Accept/Revert, <strong>Visual Git Rail</strong> (SVG commit lane graph, squash, rebase, worktree create/prune), <strong>debounced Ghost Text</strong> with word-by-word accept (<code>Cmd/Alt+→</code>), streamed <code>Ctrl+I</code>/<code>Alt+K</code> Inline AI Edit, <strong>Multi-Cursor (<code>Ctrl+D</code> / <code>Alt+Click</code>)</strong>, AST Breadcrumbs, Sticky Scroll, and interactive Canvas Minimap.
+    </td>
+    <td width="50%" valign="top">
+      <h3>⚡ True SSE Streaming &amp; Ask-Mode VM Agent</h3>
+      Native wire-level SSE/NDJSON token streaming across OpenAI, Anthropic, Gemini, and Ollama powers a live <strong>StreamHud</strong> (measured <strong>TTFT</strong>, <code>tok/s</code>, token counts), 6-step <strong>AgentTimeline</strong>, and live scrubbed VM stdout streaming. In <strong>Ask mode</strong>, edits and shell commands pause cleanly on <strong>inline Approval cards</strong> with syntax-highlighted diff peeks, inline command editing, one-click Approve/Reject, instant <strong>Stop</strong>, and checkpoint-restored <strong>Retry</strong>.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
       <h3>🖥️ Per-Project Computer (Zero-Bloat VM)</h3>
       Give every project its own isolated runtime with <strong>zero extra dependencies</strong> — auto-tiered across <strong>Apple native <code>container</code> microVMs</strong> (macOS Apple Silicon), <strong>Linux <code>bwrap</code> / kernel user namespaces</strong> (~10ms boot, zero daemon), <strong>Docker / Podman OCI</strong>, and macOS Seatbelt. Enforces <code>0 host secrets</code> in VM env, isolated <code>/home</code> tmpfs, host-side <strong>SSRF / cloud metadata blocking</strong>, instant filesystem <strong>Snapshots &amp; Restore</strong>, and 1-click <strong>Open Shell in VM</strong> PTYs.
     </td>
     <td width="50%" valign="top">
-      <h3>⚡ Autonomous Streaming VM Agent Loop</h3>
-      Toggle <strong>Agent (VM)</strong> in <code>/threads</code> or <code>/code</code> to run a bounded, harness-governed multi-step SSE agent loop (<code>search_code</code> → <code>read_file</code> → <code>edit_file</code> with time-travel checkpoints → <code>run_command</code> <strong>strictly inside the project VM</strong>) with automatic <code>@codebase</code> ranking, live tool-trace cards, and persisted audit replay.
+      <h3>🧭 Calm Shell, Onboarding &amp; <code>Cmd+K</code> Omnibar</h3>
+      First-run <strong>4-step Welcome Wizard</strong> probes local Ollama endpoints, <code>$PATH</code> CLIs, repos, and VM tiers interactively without blocking, backed by a calm <strong>6-item primary rail</strong> with persistent disclosure, unified <strong><code>Cmd+K</code> Omnibar</strong> searching Files, Symbols, Threads, and Routes, and 5-second <strong>Undo toasts</strong> across deletes, VM stops, and hunk reverts.
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <h3>💬 Calm Thread-First Control Plane (<code>/threads</code>)</h3>
-      Spin up focused coding-agent threads on your local checkout or an <strong>isolated Git worktree per thread</strong>. Pin or settle threads with a 5-second <strong>Undo toast (<code>Mod+Z</code>)</strong>, run <strong>multi-model parallel races</strong>, switch models mid-thread with automatic handoff context, time-travel <strong>revert with on-disk file restoration</strong>, and ship via 1-click <strong>Commit / Push / Open PR</strong>.
+      Spin up focused coding-agent threads on your local checkout or an <strong>isolated Git worktree per thread</strong>. Pin or settle threads with Undo, run <strong>multi-model parallel races</strong>, switch models mid-thread with automatic handoff context, time-travel <strong>revert with on-disk file restoration</strong>, review diffs in Unified or Split layout, and ship via 1-click <strong>Commit / Push / Open PR</strong>.
     </td>
     <td width="50%" valign="top">
-      <h3>🧑‍💻 Cursor-on-Steroids 3-Pane Code IDE (<code>/code</code>)</h3>
-      Switch seamlessly between <code>/threads</code> and a full split IDE with <strong>60fps multi-language syntax highlighting</strong>, inline <strong>Ghost-Text Tab AI completion (<code>Alt+]</code>)</strong>, <strong>sub-20ms ripgrep Search &amp; Replace (<code>Ctrl+Shift+F</code>)</strong>, <strong>Workspace Symbols (<code>Ctrl+Shift+O</code>)</strong>, <strong>Go-to-Definition (<code>F12</code>)</strong>, Hover docs, live syntax diagnostics, <strong>surgical per-hunk Git revert</strong>, <code>Alt+K</code> Inline AI Edit, and integrated VM/workspace PTYs.
+      <h3>🖥️ Multi-Pane PTY Control Room (<code>/control-room</code>)</h3>
+      Command multiple live interactive agent and shell PTYs side by side with automatic <code>$PATH</code> CLI detection, <code>Shift+Ctrl+A</code> structured Chat View, <code>Ctrl+J</code> searchable <strong>Command Recipes</strong>, an <code>@mention</code> <strong>Agent Room Bus</strong>, measured <strong>Token Meter</strong>, live Linux <strong>Host Telemetry HUD</strong>, and LAN/Tailscale remote pairing codes.
     </td>
   </tr>
   <tr>
-    <td width="50%" valign="top">
-      <h3>🖥️ Multi-Pane PTY Control Room (<code>/control-room</code>)</h3>
-      Command multiple live interactive agent and shell PTYs side by side with automatic <code>$PATH</code> CLI detection, <code>Shift+Ctrl+A</code> structured Chat View, <code>Ctrl+J</code> searchable <strong>Command Recipes</strong>, an <code>@mention</code> <strong>Agent Room Bus</strong>, a measured <strong>Token Meter</strong>, live Linux <strong>Host Telemetry HUD</strong>, and LAN/Tailscale remote pairing codes.
-    </td>
     <td width="50%" valign="top">
       <h3>🌐 Factory OS Global Fleet &amp; Autopilot (<code>/fleet</code>)</h3>
       Monitor every project, active card, live terminal, and measured token burn from one screen. Clear cross-project <strong>Needs-You approvals in 1 click</strong>, decompose goals into harness-matched <strong>Autopilot missions</strong> dispatched directly onto the Board, and inspect real Cargo/NPM <strong>transitive blast-radius impact maps</strong>.
     </td>
-  </tr>
-  <tr>
     <td width="50%" valign="top">
       <h3>🧭 12-Lane Event-Sourced Board (<code>/board</code>)</h3>
       Every view is a projection of an append-only event log. Track tasks from <strong>Ideas → Specced → Ready → Working → Needs you → In review → QA → Ready to merge → Shipped</strong> with cross-family review enforcement, CI + owner merge gates, overlap conflict detection, and keyboard-first navigation.
     </td>
+  </tr>
+  <tr>
     <td width="50%" valign="top">
       <h3>🧬 Visual Harness Studio &amp; Auto-Routing (<code>/studio</code>)</h3>
       Visualize any harness as an interactive <strong>5-stage execution blueprint</strong>, compose custom harnesses with zero JSON, and let IDE Jarvis <strong>automatically route the right harness</strong> per task by keywords, file paths, and lane — with persistent manual overrides.
     </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>🔀 2D Drag-and-Drop Workflow Canvas (<code>/factory</code>)</h3>
-      Build multi-agent execution graphs visually on a zoomable 2D canvas with live Bezier wires, node inspection, custom hired agents in the dock, reusable templates (<code>Seven-agent chain</code>, <code>Bug fix loop</code>, <code>Software factory 12-stage</code>), and persistent graph storage.
-    </td>
     <td width="50%" valign="top">
       <h3>🔌 Connect Any Cloud or Local LLM (<code>/models</code>)</h3>
-      Native wire support for <strong>OpenAI-compatible</strong>, <strong>Anthropic</strong>, <strong>Google Gemini</strong>, and <strong>Ollama</strong> across 12 one-click presets (OpenRouter, DeepSeek, Groq, xAI Grok, LM Studio, vLLM, LiteLLM, etc.) with OS keychain storage, outbound secret redaction, model discovery, and a Live Playground.
+      Native wire support for <strong>OpenAI-compatible</strong>, <strong>Anthropic</strong>, <strong>Google Gemini</strong>, and <strong>Ollama</strong> across 12 presets plus 2D Drag-and-Drop <strong>Factory Workflow Canvas</strong> (<code>/factory</code>), OS keychain storage, outbound secret redaction, model discovery, and a Live Playground.
     </td>
   </tr>
 </table>
@@ -106,18 +106,18 @@
 
 ### 1. Calm Thread-First Control Plane — Worktrees, Mid-Thread Handoff, Checkpoints & 1-Click Ship
 
-Launch an isolated Git worktree thread in `Auto-Edit` mode, inspect the live `This Turn` diff, pin & rename the thread, hand off mid-conversation from `gpt-5.4` to `claude-sonnet-4-6` in `Plan` mode, inspect files in CodeMirror 6 and live PTYs, and toggle AstroCortex Light mode in one click.
+Launch an isolated Git worktree thread in `Auto-Edit` mode with live SSE token telemetry (`TTFT` / `tok/s`), inspect the `This Turn` diff in Unified or Split view, pin & rename the thread, hand off mid-conversation from `gpt-5.4` to `claude-sonnet-4-6` in `Plan` mode, inspect files and live PTYs, and toggle AstroCortex Light mode in one click.
 
 <div align="center">
   <img src="docs/media/demo-threads.gif" alt="IDE Jarvis Thread-First Control Plane creating an isolated Git worktree, auto-applying edits with live diff, handing off models mid-thread, and toggling Dark and Light mode" width="100%" />
 </div>
 
-### 2. Unified 3-Pane Code IDE — Agent Shimmer, `Alt+K` Inline AI Edit & Live Integrated PTY
+### 2. Cursor-Class 3-Pane Code IDE — LSP Intelligence, Sticky Scroll, Minimap, Split Diff & Visual Git Rail
 
-Open files with live board-agent shimmer indicators, invoke `Alt+K` Inline AI Edit with auto-selected harness routing and red/green diff preview, accept edits atomically to disk, review live Git diffs, and run commands directly inside the integrated workspace PTY.
+Navigate nested Rust/TypeScript/Python/Go scopes via **AST Breadcrumbs**, **Sticky Scroll**, and the interactive **Canvas Minimap**, edit with **`Ctrl+D` Multi-Cursor** and **debounced Ghost Text** (`Tab` / `Cmd+→`), stream `Ctrl+I` / `Alt+K` **Inline AI Edits**, review side-by-side **Split Diffs**, manage branches/worktrees/squash/rebase in the **Visual Git Rail**, and run commands in the integrated bottom PTY.
 
 <div align="center">
-  <img src="docs/media/demo-code-ide.gif" alt="IDE Jarvis 3-Pane Code IDE with live agent shimmer, Alt+K Inline AI Edit diff preview, live Git diff, and integrated PTY terminal" width="100%" />
+  <img src="docs/media/demo-code-ide.gif" alt="IDE Jarvis 3-Pane Code IDE with multi-cursor, Sticky Scroll, Canvas Minimap, streamed Inline AI Edit preview, Split Diff view, Visual Git Rail commit graph, and integrated PTY terminal" width="100%" />
 </div>
 
 ### 3. Multi-Pane PTY Control Room & Factory OS Fleet + Blast-Radius Map
@@ -156,7 +156,29 @@ Connect OpenAI, Anthropic Claude, Google Gemini, OpenRouter, Ollama, LM Studio, 
 
 ## 📸 Snapshot Gallery
 
-### Per-Project Computer (Zero-Bloat VM) & Autonomous VM Agent Loop
+### Cursor-Class Code IDE — Breadcrumbs, Minimap, Inline AI Edit, Split Diff & Visual Git Rail
+
+<div align="center">
+  <img src="docs/media/shot-code-ide.png" alt="IDE Jarvis 3-Pane Code IDE showing AST Breadcrumbs, Sticky Scroll, Canvas Minimap, LSP intelligence strip, streamed Inline AI Edit red/green preview, and Auto-Harness Composer" width="100%" />
+  <sub><strong>Code IDE (<code>/code</code>)</strong> — AST Breadcrumbs, Sticky Scroll, syntax-colored Canvas Minimap, LSP Intelligence strip, streamed Inline AI Edit &amp; Auto-Harness Composer</sub>
+</div>
+
+<br />
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/media/shot-diff-split.png" alt="IDE Jarvis side-by-side Split DiffView with file tree sidebar, syntax highlighting tokens, and per-hunk Accept and Revert buttons" width="100%" />
+      <p align="center"><sub><strong>Split Diff Viewer</strong> — Side-by-side syntax-highlighted diffs, file tree, collapsible hunks &amp; per-hunk revert</sub></p>
+    </td>
+    <td width="50%">
+      <img src="docs/media/shot-git-rail.png" alt="IDE Jarvis Visual Git Rail showing SVG commit lane graph, ahead/behind branch pills, worktrees, squash/rebase bar, and honest PR checks" width="100%" />
+      <p align="center"><sub><strong>Visual Git Rail</strong> — Multi-lane SVG commit graph, ahead/behind branch pills, worktree switcher, squash &amp; rebase</sub></p>
+    </td>
+  </tr>
+</table>
+
+### Per-Project Computer (VM) & Ask-Mode Streaming Agent Approvals
 
 <table>
   <tr>
@@ -165,8 +187,23 @@ Connect OpenAI, Anthropic Claude, Google Gemini, OpenRouter, Ollama, LM Studio, 
       <p align="center"><sub><strong>Project Computer (VM)</strong> — Auto-tiered microVM/namespace sandbox, <code>0 host secrets</code>, snapshots &amp; SSRF guard</sub></p>
     </td>
     <td width="50%">
-      <img src="docs/media/shot-threads-agent-vm.png" alt="IDE Jarvis Autonomous Streaming Agent Loop executing search_code, read_file, and isolated bwrap VM run_command inside /threads" width="100%" />
-      <p align="center"><sub><strong>Autonomous Agent (VM)</strong> — Live SSE tool traces executing commands strictly inside the project's isolated VM</sub></p>
+      <img src="docs/media/shot-threads-agent-vm.png" alt="IDE Jarvis Autonomous Streaming Agent Loop with live StreamHud (TTFT/tok/s), 6-step AgentTimeline, and Ask-mode inline Approval card with diff peek inside /threads" width="100%" />
+      <p align="center"><sub><strong>Streaming Agent Approvals (<code>/threads</code>)</strong> — Real <code>StreamHud</code> telemetry, 6-step <code>AgentTimeline</code> &amp; Ask-mode diff approval cards</sub></p>
+    </td>
+  </tr>
+</table>
+
+### Effortless Onboarding Wizard & Unified `Cmd+K` Omnibar
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/media/shot-onboarding.png" alt="IDE Jarvis 4-step Welcome Wizard detecting Local Ollama models and CLI tools on PATH" width="100%" />
+      <p align="center"><sub><strong>4-Step Welcome Wizard</strong> — Automatic local Ollama probe, <code>$PATH</code> CLI check, repo discovery &amp; Project VM boot</sub></p>
+    </td>
+    <td width="50%">
+      <img src="docs/media/shot-omnibar.png" alt="IDE Jarvis unified Cmd+K Omnibar showing grouped Files, Symbols, and Threads results" width="100%" />
+      <p align="center"><sub><strong>Unified <code>Cmd+K</code> Omnibar</strong> — Instant keyboard search across Files, Workspace Symbols, Threads &amp; Routes</sub></p>
     </td>
   </tr>
 </table>
@@ -186,27 +223,20 @@ Connect OpenAI, Anthropic Claude, Google Gemini, OpenRouter, Ollama, LM Studio, 
   </tr>
 </table>
 
-### Cursor-on-Steroids 3-Pane Code IDE & Multi-Pane PTY Control Room
+### Multi-Pane PTY Control Room & Factory OS Global Fleet
 
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/media/shot-code-ide.png" alt="IDE Jarvis 3-Pane Code IDE with 60fps multi-language syntax highlighting, Search & Symbols tabs, Tab AI Ghost-Text, Def/Hover bar, live VM pill, and Agent (VM) Composer" width="100%" />
-      <p align="center"><sub><strong>Code IDE (<code>/code</code>)</strong> — 60fps syntax highlighting, ripgrep Search, Symbols, Tab AI, Def/Hover &amp; live VM pill</sub></p>
-    </td>
-    <td width="50%">
       <img src="docs/media/shot-control-room.png" alt="IDE Jarvis Multi-Pane PTY Control Room with live terminal tiles, Agent Room Bus, Process Inspector, and Host Telemetry HUD" width="100%" />
       <p align="center"><sub><strong>Control Room (<code>/control-room</code>)</strong> — Side-by-side live PTYs, Room Bus, Token Meter &amp; Host Telemetry HUD</sub></p>
     </td>
+    <td width="50%">
+      <img src="docs/media/shot-fleet-autopilot.png" alt="Factory OS Global Fleet Dashboard showing cross-project telemetry, dispatched Autopilot cards, and real Cargo/NPM Change-Impact Blast Radius map" width="100%" />
+      <p align="center"><sub><strong>Fleet &amp; Autopilot (<code>/fleet</code>)</strong> — Live cross-project telemetry, 1-click approvals, Autopilot dispatch &amp; blast-radius map</sub></p>
+    </td>
   </tr>
 </table>
-
-### Factory OS Global Fleet, Autopilot & Transitive Blast-Radius Map
-
-<div align="center">
-  <img src="docs/media/shot-fleet-autopilot.png" alt="Factory OS Global Fleet Dashboard showing cross-project telemetry, dispatched Autopilot cards, and real Cargo/NPM Change-Impact Blast Radius map" width="100%" />
-  <sub><strong>Fleet &amp; Autopilot (<code>/fleet</code>)</strong> — Live cross-project telemetry, 1-click approvals, Autopilot dispatch &amp; exact transitive blast-radius regression commands</sub>
-</div>
 
 ### 12-Lane Event-Sourced Command Board — Dark & Light
 
@@ -247,6 +277,7 @@ Connect OpenAI, Anthropic Claude, Google Gemini, OpenRouter, Ollama, LM Studio, 
     </td>
   </tr>
 </table>
+
 
 ---
 
@@ -356,7 +387,7 @@ cargo fmt --check
 cargo clippy --all-targets --locked -- -D warnings
 cargo test --locked
 
-# Web TypeScript + 45 Playwright / browser suites
+# Web TypeScript + 50 Playwright / browser suites
 cd apps/web
 pnpm install --frozen-lockfile
 pnpm exec playwright install chromium

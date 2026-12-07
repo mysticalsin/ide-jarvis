@@ -7892,8 +7892,8 @@ button.btn-ghost-danger:hover {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 7px 12px;
+  gap: 6px;
+  padding: 4px 12px;
   border-bottom: 1px solid var(--line);
   background: var(--panel);
   flex-wrap: wrap;
@@ -7903,8 +7903,9 @@ button.btn-ghost-danger:hover {
 .code-topbar-right {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   min-width: 0;
+  flex-wrap: wrap;
 }
 
 .code-worktree-picker {
@@ -7928,7 +7929,9 @@ button.btn-ghost-danger:hover {
   color: var(--ink);
   font-size: 12px;
   font-family: var(--mono);
-  max-width: 260px;
+  max-width: 196px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
 }
 
@@ -7936,9 +7939,9 @@ button.btn-ghost-danger:hover {
   display: inline-flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  min-width: 195px;
-  padding: 5px 10px;
+  gap: 8px;
+  min-width: 148px;
+  padding: 4px 8px;
   border-radius: var(--control-radius);
   border: 1px solid var(--line);
   background: var(--bg);
@@ -7966,8 +7969,8 @@ button.btn-ghost-danger:hover {
 .code-toggle-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 9px;
+  gap: 5px;
+  padding: 3px 7px;
   border-radius: var(--control-radius);
   border: 1px solid var(--line);
   background: var(--bg);
@@ -8061,13 +8064,16 @@ button.btn-ghost-danger:hover {
 }
 
 .code-explorer-tabs {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
   border-bottom: 1px solid var(--line);
+  overflow-x: auto;
 }
 
 .code-explorer-tabs button {
-  padding: 8px 4px;
+  flex: 1 0 auto;
+  padding: 8px 6px;
   border: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
@@ -8078,10 +8084,8 @@ button.btn-ghost-danger:hover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 3px;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .code-explorer-tabs button.is-active {
@@ -11514,12 +11518,18 @@ button.btn-ghost-danger:hover {
 
 .thr-sidebar-head,
 .thr-topbar,
-.thr-inspector-tabs,
-.code-topbar {
+.thr-inspector-tabs {
   height: var(--topbar-height);
   min-height: var(--topbar-height);
   padding-top: 0;
   padding-bottom: 0;
+  box-sizing: border-box;
+}
+
+.code-topbar {
+  height: auto;
+  min-height: var(--topbar-height);
+  padding: 4px 12px;
   box-sizing: border-box;
 }
 
@@ -12212,8 +12222,9 @@ html[data-theme="light"] .cm-tok-attr {
 /* Compact Code Intelligence Bar, Hover Card & Diagnostics Strip */
 .code-intel-strip {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   padding: 4px 10px;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
