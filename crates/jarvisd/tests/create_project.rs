@@ -304,11 +304,7 @@ impl Daemon {
     }
 
     fn output(&mut self) -> (String, String) {
-        if let Some(child) = self.child.as_mut() {
-            if let Ok(Some(_)) = child.try_wait() {
-                let _ = child.wait();
-            }
-        }
+        self.kill_and_reap();
         let stdout = self
             .stdout
             .take()
@@ -389,8 +385,8 @@ fn http(
     body: Option<&str>,
 ) -> std::io::Result<(u16, String, String)> {
     let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
-    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(2))?;
-    stream.set_read_timeout(Some(Duration::from_secs(2)))?;
+    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(10))?;
+    stream.set_read_timeout(Some(Duration::from_secs(10)))?;
     let payload = body.unwrap_or("");
     let content_type = if body.is_some() {
         "Content-Type: application/json\r\n"
