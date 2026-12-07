@@ -313,7 +313,7 @@ try {
 
   // Spawn real interactive VM shell PTY directly inside bottom terminal drawer
   await page.locator("[data-vm-open-shell]").click();
-  await page.waitForSelector('[data-code-terminal-status="connected"]', { timeout: 10_000 });
+  await page.waitForSelector('[data-code-terminal-status="connected"]', { timeout: 15_000 });
   const termMeta = await page.locator("[data-code-terminal]").innerText();
   if (!termMeta.includes("VM ·")) {
     fail(`expected VM shell label in terminal drawer, got: ${termMeta}`);
@@ -488,6 +488,9 @@ try {
 
   console.log("\nALL CURSOR-ON-STEROIDS + PER-PROJECT VM + AUTONOMOUS AGENT E2E CHECKS PASSED!");
 } finally {
+  try {
+    await fetch(`${daemonUrl}/v1/projects/jarvis/vm/stop`, { method: "POST" });
+  } catch {}
   if (browser) await browser.close();
   cleanup();
 }

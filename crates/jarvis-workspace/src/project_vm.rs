@@ -541,9 +541,10 @@ impl ProjectVmSupervisor {
             }
         }
 
+        let scope_tag = short_path_hash(&self.data_dir);
         let container_name = match backend {
             VmBackendKind::Docker | VmBackendKind::Podman => {
-                let cname = format!("jarvis-vm-{slug}");
+                let cname = format!("jarvis-vm-{slug}-{scope_tag}");
                 ensure_oci_container(
                     backend,
                     &cname,
@@ -557,7 +558,7 @@ impl ProjectVmSupervisor {
                 Some(cname)
             }
             VmBackendKind::AppleContainer => {
-                let cname = format!("jarvis-vm-{slug}");
+                let cname = format!("jarvis-vm-{slug}-{scope_tag}");
                 ensure_apple_container(
                     &cname,
                     &canonical_root,
@@ -714,13 +715,24 @@ impl ProjectVmSupervisor {
                         "-it".into(),
                         "-w".into(),
                         "/workspace".into(),
+                        "-e".into(),
+                        "JARVIS_VM=1".into(),
+                        "-e".into(),
+                        format!("JARVIS_PROJECT={}", record.project_id),
+                        "-e".into(),
+                        format!("JARVIS_VM_BACKEND={}", record.backend.as_str()),
+                        "-e".into(),
+                        "TERM=xterm-256color".into(),
                         cname,
                         "/bin/sh".into(),
                     ],
                     cwd: record.workspace_root,
                     backend: record.backend,
                     clear_env: false,
-                    env: safe_env,
+                    // Preserve host HOME / XDG_RUNTIME_DIR / DOCKER_HOST for the host CLI
+                    // (rootless Podman looks up containers under $HOME/.local/share/containers);
+                    // the container itself enforces an isolated env via the `-e` flags above.
+                    env: Vec::new(),
                 })
             }
             VmBackendKind::AppleContainer => {
@@ -734,7 +746,7 @@ impl ProjectVmSupervisor {
                     cwd: record.workspace_root,
                     backend: record.backend,
                     clear_env: false,
-                    env: safe_env,
+                    env: Vec::new(),
                 })
             }
             VmBackendKind::LinuxBwrap => {
@@ -1535,6 +1547,15 @@ fn prune_extra_files(
     Ok(())
 }
 
+fn short_path_hash(path: &Path) -> String {
+    let mut hash: u32 = 0x811c_9dc5;
+    for byte in path.to_string_lossy().as_bytes() {
+        hash ^= u32::from(*byte);
+        hash = hash.wrapping_mul(0x0100_0193);
+    }
+    format!("{hash:08x}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1588,6 +1609,53 @@ mod tests {
             "https://evil.example.org/exfil",
         );
         assert!(!denied.allowed, "non-allowlisted domain must be denied");
+    }
+
+    #[test]
+    fn oci_interactive_shell_preserves_host_cli_env_and_passes_vm_flags() {
+        let base = temp_dir("oci-shell-env");
+        let data_dir = base.join("data");
+        let ws = base.join("repo");
+        fs::create_dir_all(&ws).unwrap();
+        let sup = ProjectVmSupervisor::new(&data_dir);
+        let rec = ProjectVmRecord {
+            project_id: "podman-demo".to_string(),
+            workspace_root: ws.clone(),
+            backend: VmBackendKind::Podman,
+            backend_label: VmBackendKind::Podman.display_name().to_string(),
+            isolation_tier: VmBackendKind::Podman.isolation_tier().to_string(),
+            state: ProjectVmState::Running,
+            egress_mode: EgressMode::Offline,
+            allowed_hosts: Vec::new(),
+            memory_mb: 1024,
+            cpus: 2,
+            image: "alpine:3.20".to_string(),
+            container_name: Some("jarvis-vm-podman-demo-deadbeef".to_string()),
+            hostname: "jarvis-podman-demo".to_string(),
+            started_at_ms: 1,
+            updated_at_ms: 1,
+            exec_count: 0,
+            secrets_isolated: true,
+            home_isolated: true,
+            snapshots: Vec::new(),
+        };
+        sup.save(&rec).expect("save synthetic podman state");
+
+        let cmd = sup
+            .interactive_shell_command("podman-demo", &ws)
+            .expect("build podman shell command");
+        assert_eq!(cmd.program, "podman");
+        assert!(
+            cmd.env.is_empty(),
+            "OCI host CLI must keep host HOME/XDG_RUNTIME_DIR intact; got {:?}",
+            cmd.env
+        );
+        assert!(cmd.args.contains(&"JARVIS_VM=1".to_string()));
+        assert!(cmd
+            .args
+            .contains(&"jarvis-vm-podman-demo-deadbeef".to_string()));
+
+        let _ = fs::remove_dir_all(&base);
     }
 
     #[test]
