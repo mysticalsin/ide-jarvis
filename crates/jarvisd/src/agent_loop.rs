@@ -458,10 +458,13 @@ async fn execute_agent_loop(
             // Extract any ```edit:path blocks from the final prose too.
             let fenced_edits = workspace_code::extract_proposed_edits_pub(&prose);
             for edit in fenced_edits {
+                let preview = diff_preview_for_edit(&ws_root, &edit);
                 apply_or_record_edit(
                     &ws_root,
                     &permission_mode,
+                    step,
                     edit,
+                    preview,
                     &mut collected_edits,
                     &mut checkpoints,
                     &mut checkpointed_paths,
@@ -502,15 +505,27 @@ async fn execute_agent_loop(
             .await;
 
             let t0 = Instant::now();
-            let (ok, summary, output, vm_iso, vm_be, maybe_edit) =
-                execute_single_tool(&project, &ws_root, &permission_mode, &call).await;
+            let cancel_flag = Arc::new(AtomicBool::new(false));
+            let (ok, summary, output, vm_iso, vm_be, maybe_edit, diff_preview) =
+                execute_single_tool(
+                    &project,
+                    &ws_root,
+                    &permission_mode,
+                    step,
+                    &call,
+                    tx,
+                    cancel_flag,
+                )
+                .await;
             let dur_ms = u64::try_from(t0.elapsed().as_millis()).unwrap_or(0);
 
             if let Some(edit) = maybe_edit {
                 apply_or_record_edit(
                     &ws_root,
                     &permission_mode,
+                    step,
                     edit,
+                    diff_preview.clone(),
                     &mut collected_edits,
                     &mut checkpoints,
                     &mut checkpointed_paths,
@@ -532,6 +547,7 @@ async fn execute_agent_loop(
                 duration_ms: dur_ms,
                 vm_isolated: vm_iso,
                 vm_backend: vm_be.clone(),
+                diff_preview,
             };
             let _ = send_sse(
                 tx,
@@ -648,11 +664,20 @@ async fn execute_agent_loop(
     Ok(())
 }
 
+fn diff_preview_for_edit(ws_root: &Path, edit: &ProposedEdit) -> Option<String> {
+    let full = safe_join(ws_root, &edit.path)?;
+    let before = fs::read_to_string(&full).unwrap_or_default();
+    let preview = build_unified_diff_preview(&edit.path, &before, &edit.content, 80);
+    (!preview.is_empty()).then_some(preview)
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn apply_or_record_edit(
     ws_root: &Path,
     permission_mode: &str,
+    step: usize,
     edit: ProposedEdit,
+    diff_preview: Option<String>,
     collected_edits: &mut Vec<ProposedEdit>,
     checkpoints: &mut Vec<FileCheckpoint>,
     checkpointed_paths: &mut BTreeSet<String>,
@@ -671,6 +696,7 @@ async fn apply_or_record_edit(
                     path: edit.path.clone(),
                     existed,
                     previous_content,
+                    step,
                 });
             }
             if let Some(parent) = full.parent() {
@@ -692,17 +718,23 @@ async fn apply_or_record_edit(
             "path": edit.path,
             "summary": edit.summary,
             "applied": applied_now,
+            "diff_preview": diff_preview,
         }),
     )
     .await;
     collected_edits.push(edit);
 }
 
+const MAX_LIVE_TOOL_OUTPUT_LINES: usize = 200;
+
 async fn execute_single_tool(
     project: &str,
     ws_root: &Path,
     permission_mode: &str,
+    step: usize,
     call: &ParsedToolCall,
+    tx: &mpsc::Sender<Result<Event, Infallible>>,
+    cancel: Arc<AtomicBool>,
 ) -> (
     bool,
     String,
@@ -710,6 +742,7 @@ async fn execute_single_tool(
     bool,
     Option<String>,
     Option<ProposedEdit>,
+    Option<String>,
 ) {
     match call.name.as_str() {
         "list_files" => {
@@ -725,7 +758,7 @@ async fn execute_single_tool(
                     .await
                     .unwrap_or_default();
             let summary = format!("{} files", list.len());
-            (true, summary, list.join("\n"), false, None, None)
+            (true, summary, list.join("\n"), false, None, None, None)
         }
         "search_code" => {
             let query = call
@@ -748,6 +781,7 @@ async fn execute_single_tool(
                     false,
                     None,
                     None,
+                    None,
                 );
             }
             let root = ws_root.to_path_buf();
@@ -761,7 +795,7 @@ async fn execute_single_tool(
                 .map(|h| format!("{}:{}: {}", h.path, h.line, h.text.trim()))
                 .collect();
             let summary = format!("{} matches ({engine})", hits.len());
-            (true, summary, formatted.join("\n"), false, None, None)
+            (true, summary, formatted.join("\n"), false, None, None, None)
         }
         "read_file" => {
             let rel = call
@@ -789,6 +823,7 @@ async fn execute_single_tool(
                     false,
                     None,
                     None,
+                    None,
                 );
             };
             match fs::read_to_string(&full) {
@@ -801,13 +836,14 @@ async fn execute_single_tool(
                         .map(|(i, l)| format!("{:>4} | {l}", i + 1))
                         .collect();
                     let summary = format!("{rel} ({} lines)", lines.len());
-                    (true, summary, lines.join("\n"), false, None, None)
+                    (true, summary, lines.join("\n"), false, None, None, None)
                 }
                 Err(e) => (
                     false,
                     format!("read error: {rel}"),
                     e.to_string(),
                     false,
+                    None,
                     None,
                     None,
                 ),
@@ -822,7 +858,10 @@ async fn execute_single_tool(
                 .trim()
                 .trim_start_matches('/')
                 .to_string();
-            if rel.is_empty() || safe_join(ws_root, &rel).is_none() {
+            let Some(full_path) = (!rel.is_empty())
+                .then(|| safe_join(ws_root, &rel))
+                .flatten()
+            else {
                 return (
                     false,
                     "invalid edit path".to_string(),
@@ -830,8 +869,9 @@ async fn execute_single_tool(
                     false,
                     None,
                     None,
+                    None,
                 );
-            }
+            };
             if permission_mode == "plan" {
                 return (
                     false,
@@ -839,6 +879,7 @@ async fn execute_single_tool(
                     "File writes are disabled in Plan mode; switch to Ask or Auto-Edit."
                         .to_string(),
                     false,
+                    None,
                     None,
                     None,
                 );
@@ -849,6 +890,7 @@ async fn execute_single_tool(
                 .and_then(Value::as_str)
                 .unwrap_or("Agent edit")
                 .to_string();
+            let before = fs::read_to_string(&full_path).unwrap_or_default();
             let new_content =
                 if let Some(full_text) = call.arguments.get("content").and_then(Value::as_str) {
                     full_text.to_string()
@@ -856,10 +898,7 @@ async fn execute_single_tool(
                     call.arguments.get("search").and_then(Value::as_str),
                     call.arguments.get("replace").and_then(Value::as_str),
                 ) {
-                    let existing = safe_join(ws_root, &rel)
-                        .and_then(|p| fs::read_to_string(p).ok())
-                        .unwrap_or_default();
-                    if !existing.contains(search) {
+                    if !before.contains(search) {
                         return (
                             false,
                             format!("search block not found in {rel}"),
@@ -868,9 +907,10 @@ async fn execute_single_tool(
                             false,
                             None,
                             None,
+                            None,
                         );
                     }
-                    existing.replacen(search, replace, 1)
+                    before.replacen(search, replace, 1)
                 } else {
                     return (
                         false,
@@ -879,8 +919,13 @@ async fn execute_single_tool(
                         false,
                         None,
                         None,
+                        None,
                     );
                 };
+            let diff_preview = {
+                let d = build_unified_diff_preview(&rel, &before, &new_content, 80);
+                (!d.is_empty()).then_some(d)
+            };
             let line_count = new_content.lines().count();
             let verb = if matches!(permission_mode, "auto_edit" | "full_auto") {
                 "applied"
@@ -899,6 +944,7 @@ async fn execute_single_tool(
                 false,
                 None,
                 Some(edit),
+                diff_preview,
             )
         }
         "run_command" => {
@@ -917,6 +963,7 @@ async fn execute_single_tool(
                     false,
                     None,
                     None,
+                    None,
                 );
             }
             if permission_mode == "plan" {
@@ -927,49 +974,10 @@ async fn execute_single_tool(
                     false,
                     None,
                     None,
+                    None,
                 );
             }
-            let proj = project.to_string();
-            let root = ws_root.to_path_buf();
-            let res = tokio::task::spawn_blocking(move || {
-                sandbox::exec_in_project_vm(&proj, &root, &cmd)
-            })
-            .await;
-            match res {
-                Ok(Ok(out)) => {
-                    let ok = out.exit_code == 0;
-                    let combined = if out.stderr.trim().is_empty() {
-                        out.stdout.clone()
-                    } else if out.stdout.trim().is_empty() {
-                        out.stderr.clone()
-                    } else {
-                        format!("{}\n[stderr]\n{}", out.stdout, out.stderr)
-                    };
-                    let summary = format!(
-                        "exit {} · VM {} ({}ms)",
-                        out.exit_code,
-                        out.backend.as_str(),
-                        out.duration_ms
-                    );
-                    (
-                        ok,
-                        summary,
-                        combined,
-                        out.isolated,
-                        Some(out.backend.as_str().to_string()),
-                        None,
-                    )
-                }
-                Ok(Err(e)) => (false, "VM exec error".to_string(), e, false, None, None),
-                Err(e) => (
-                    false,
-                    "VM task join error".to_string(),
-                    e.to_string(),
-                    false,
-                    None,
-                    None,
-                ),
-            }
+            run_vm_command_streaming(project, ws_root, step, &cmd, tx, cancel).await
         }
         "git_diff" => {
             let root = ws_root.to_path_buf();
@@ -981,7 +989,7 @@ async fn execute_single_tool(
             } else {
                 format!("{} diff lines", diff.lines().count())
             };
-            (true, summary, diff, false, None, None)
+            (true, summary, diff, false, None, None, None)
         }
         other => (
             false,
@@ -989,6 +997,132 @@ async fn execute_single_tool(
             "Supported tools: list_files, search_code, read_file, edit_file, run_command, git_diff"
                 .to_string(),
             false,
+            None,
+            None,
+            None,
+        ),
+    }
+}
+
+async fn run_vm_command_streaming(
+    project: &str,
+    ws_root: &Path,
+    step: usize,
+    cmd: &str,
+    tx: &mpsc::Sender<Result<Event, Infallible>>,
+    cancel: Arc<AtomicBool>,
+) -> (
+    bool,
+    String,
+    String,
+    bool,
+    Option<String>,
+    Option<ProposedEdit>,
+    Option<String>,
+) {
+    let proj = project.to_string();
+    let root = ws_root.to_path_buf();
+    let cmd_owned = cmd.to_string();
+    let (ltx, mut lrx) = mpsc::unbounded_channel::<(String, String)>();
+    let mut handle = tokio::task::spawn_blocking(move || {
+        let mut emit = |stream: jarvis_workspace::VmStream, line: &str| {
+            let _ = ltx.send((stream.as_str().to_string(), line.to_string()));
+        };
+        let cancel_ref = cancel;
+        sandbox::exec_in_project_vm_streaming(&proj, &root, &cmd_owned, &mut emit, &move || {
+            cancel_ref.load(std::sync::atomic::Ordering::SeqCst)
+        })
+    });
+
+    let mut streamed_lines = 0usize;
+    let mut truncated_sent = false;
+    let mut emit_line = |stream_name: String, raw_line: String| {
+        let mut list = Vec::new();
+        if streamed_lines < MAX_LIVE_TOOL_OUTPUT_LINES {
+            streamed_lines += 1;
+            let safe = crate::crash_bundle::redact_text(&raw_line);
+            list.push((
+                "tool_output",
+                json!({
+                    "step": step,
+                    "tool": "run_command",
+                    "stream": stream_name,
+                    "line": safe,
+                }),
+            ));
+        } else if !truncated_sent {
+            truncated_sent = true;
+            list.push((
+                "tool_output",
+                json!({
+                    "step": step,
+                    "tool": "run_command",
+                    "truncated": true,
+                }),
+            ));
+        }
+        list
+    };
+
+    let res = loop {
+        tokio::select! {
+            biased;
+            Some((stream_name, line)) = lrx.recv() => {
+                for (ev, payload) in emit_line(stream_name, line) {
+                    let _ = send_sse(tx, ev, payload).await;
+                }
+            }
+            out = &mut handle => break out,
+        }
+    };
+    while let Ok((stream_name, line)) = lrx.try_recv() {
+        for (ev, payload) in emit_line(stream_name, line) {
+            let _ = send_sse(tx, ev, payload).await;
+        }
+    }
+
+    match res {
+        Ok(Ok(out)) => {
+            let ok = out.exit_code == 0;
+            let combined_raw = if out.stderr.trim().is_empty() {
+                out.stdout.clone()
+            } else if out.stdout.trim().is_empty() {
+                out.stderr.clone()
+            } else {
+                format!("{}\n[stderr]\n{}", out.stdout, out.stderr)
+            };
+            let combined = crate::crash_bundle::redact_text(&combined_raw);
+            let summary = format!(
+                "exit {} · VM {} ({}ms)",
+                out.exit_code,
+                out.backend.as_str(),
+                out.duration_ms
+            );
+            (
+                ok,
+                summary,
+                combined,
+                out.isolated,
+                Some(out.backend.as_str().to_string()),
+                None,
+                None,
+            )
+        }
+        Ok(Err(e)) => (
+            false,
+            "VM exec error".to_string(),
+            crate::crash_bundle::redact_text(&e),
+            false,
+            None,
+            None,
+            None,
+        ),
+        Err(e) => (
+            false,
+            "VM task join error".to_string(),
+            e.to_string(),
+            false,
+            None,
             None,
             None,
         ),
@@ -1196,4 +1330,245 @@ fn compute_turn_diff(root: &Path, paths: &[String]) -> Option<String> {
     let out = cmd.output().ok()?;
     let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
     (!text.is_empty()).then_some(text)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DiffOp<'a> {
+    Ctx(&'a str, usize, usize),
+    Del(&'a str, usize),
+    Add(&'a str, usize),
+}
+
+/// Pure-Rust unified diff builder for in-memory or pre-write edit proposals (capped by
+/// `max_lines` and 4,000 chars). Returns empty string when `before == after`.
+pub(crate) fn build_unified_diff_preview(
+    path: &str,
+    before: &str,
+    after: &str,
+    max_lines: usize,
+) -> String {
+    if before == after {
+        return String::new();
+    }
+    let old: Vec<&str> = if before.is_empty() {
+        Vec::new()
+    } else {
+        before.lines().collect()
+    };
+    let new: Vec<&str> = if after.is_empty() {
+        Vec::new()
+    } else {
+        after.lines().collect()
+    };
+
+    let ops = diff_line_ops(&old, &new);
+    if !ops.iter().any(|op| !matches!(op, DiffOp::Ctx(..))) {
+        return String::new();
+    }
+
+    let mut out: Vec<String> = Vec::new();
+    if old.is_empty() {
+        out.push("--- /dev/null".to_string());
+    } else {
+        out.push(format!("--- a/{path}"));
+    }
+    if new.is_empty() {
+        out.push("+++ /dev/null".to_string());
+    } else {
+        out.push(format!("+++ b/{path}"));
+    }
+
+    let context = 2usize;
+    let changed_indices: Vec<usize> = ops
+        .iter()
+        .enumerate()
+        .filter_map(|(i, op)| (!matches!(op, DiffOp::Ctx(..))).then_some(i))
+        .collect();
+
+    let mut groups: Vec<(usize, usize)> = Vec::new();
+    for idx in changed_indices {
+        let start = idx.saturating_sub(context);
+        let end = (idx + context + 1).min(ops.len());
+        if let Some(last) = groups.last_mut() {
+            if start <= last.1 {
+                last.1 = last.1.max(end);
+                continue;
+            }
+        }
+        groups.push((start, end));
+    }
+
+    let cap = max_lines.max(8);
+    'outer: for (g_start, g_end) in groups {
+        let slice = &ops[g_start..g_end];
+        let mut old_start = 1usize;
+        let mut new_start = 1usize;
+        let mut old_count = 0usize;
+        let mut new_count = 0usize;
+        let mut set_old = false;
+        let mut set_new = false;
+        for op in slice {
+            match *op {
+                DiffOp::Ctx(_, oi, ni) => {
+                    if !set_old {
+                        old_start = oi + 1;
+                        set_old = true;
+                    }
+                    if !set_new {
+                        new_start = ni + 1;
+                        set_new = true;
+                    }
+                    old_count += 1;
+                    new_count += 1;
+                }
+                DiffOp::Del(_, oi) => {
+                    if !set_old {
+                        old_start = oi + 1;
+                        set_old = true;
+                    }
+                    old_count += 1;
+                }
+                DiffOp::Add(_, ni) => {
+                    if !set_new {
+                        new_start = ni + 1;
+                        set_new = true;
+                    }
+                    new_count += 1;
+                }
+            }
+        }
+        if !set_old {
+            old_start = if old.is_empty() { 0 } else { 1 };
+        }
+        if !set_new {
+            new_start = if new.is_empty() { 0 } else { 1 };
+        }
+        out.push(format!(
+            "@@ -{old_start},{old_count} +{new_start},{new_count} @@"
+        ));
+        for op in slice {
+            if out.len() >= cap {
+                out.push("... [diff preview truncated]".to_string());
+                break 'outer;
+            }
+            match *op {
+                DiffOp::Ctx(l, _, _) => out.push(format!(" {l}")),
+                DiffOp::Del(l, _) => out.push(format!("-{l}")),
+                DiffOp::Add(l, _) => out.push(format!("+{l}")),
+            }
+        }
+    }
+
+    let joined = out.join("\n");
+    if joined.len() > 4_000 {
+        let mut clipped: String = joined.chars().take(3_960).collect();
+        clipped.push_str("\n... [diff preview truncated]");
+        clipped
+    } else {
+        joined
+    }
+}
+
+fn diff_line_ops<'a>(old: &[&'a str], new: &[&'a str]) -> Vec<DiffOp<'a>> {
+    // Trim common prefix and suffix first to shrink any LCS table.
+    let mut prefix = 0usize;
+    while prefix < old.len() && prefix < new.len() && old[prefix] == new[prefix] {
+        prefix += 1;
+    }
+    let mut suffix = 0usize;
+    while suffix + prefix < old.len()
+        && suffix + prefix < new.len()
+        && old[old.len() - 1 - suffix] == new[new.len() - 1 - suffix]
+    {
+        suffix += 1;
+    }
+
+    let mut ops = Vec::with_capacity(old.len().max(new.len()) + 8);
+    for (idx, line) in old.iter().enumerate().take(prefix) {
+        ops.push(DiffOp::Ctx(line, idx, idx));
+    }
+
+    let mid_old = &old[prefix..old.len() - suffix];
+    let mid_new = &new[prefix..new.len() - suffix];
+    let n = mid_old.len();
+    let m = mid_new.len();
+
+    if n.saturating_mul(m) <= 200_000 {
+        let cols = m + 1;
+        let mut dp = vec![0u32; (n + 1) * cols];
+        for i in (0..n).rev() {
+            for j in (0..m).rev() {
+                dp[i * cols + j] = if mid_old[i] == mid_new[j] {
+                    dp[(i + 1) * cols + (j + 1)] + 1
+                } else {
+                    dp[(i + 1) * cols + j].max(dp[i * cols + (j + 1)])
+                };
+            }
+        }
+        let (mut i, mut j) = (0usize, 0usize);
+        while i < n && j < m {
+            if mid_old[i] == mid_new[j] {
+                ops.push(DiffOp::Ctx(mid_old[i], prefix + i, prefix + j));
+                i += 1;
+                j += 1;
+            } else if dp[(i + 1) * cols + j] >= dp[i * cols + (j + 1)] {
+                ops.push(DiffOp::Del(mid_old[i], prefix + i));
+                i += 1;
+            } else {
+                ops.push(DiffOp::Add(mid_new[j], prefix + j));
+                j += 1;
+            }
+        }
+        while i < n {
+            ops.push(DiffOp::Del(mid_old[i], prefix + i));
+            i += 1;
+        }
+        while j < m {
+            ops.push(DiffOp::Add(mid_new[j], prefix + j));
+            j += 1;
+        }
+    } else {
+        for (i, line) in mid_old.iter().enumerate() {
+            ops.push(DiffOp::Del(line, prefix + i));
+        }
+        for (j, line) in mid_new.iter().enumerate() {
+            ops.push(DiffOp::Add(line, prefix + j));
+        }
+    }
+
+    for k in 0..suffix {
+        let oi = old.len() - suffix + k;
+        let ni = new.len() - suffix + k;
+        ops.push(DiffOp::Ctx(old[oi], oi, ni));
+    }
+    ops
+}
+
+#[cfg(test)]
+mod tests {
+    use super::build_unified_diff_preview;
+
+    #[test]
+    fn diff_preview_handles_empty_identical_and_multi_hunk_edits() {
+        assert_eq!(
+            build_unified_diff_preview("a.rs", "x\ny\n", "x\ny\n", 80),
+            ""
+        );
+
+        let created = build_unified_diff_preview("new.txt", "", "hello\nworld\n", 80);
+        assert!(created.contains("--- /dev/null"), "{created}");
+        assert!(created.contains("+++ b/new.txt"), "{created}");
+        assert!(created.contains("+hello\n+world"), "{created}");
+
+        let before = "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n";
+        let after = "1\nTWO\n3\n4\n5\n6\n7\n8\nNINE\n10\n";
+        let multi = build_unified_diff_preview("num.txt", before, after, 80);
+        assert_eq!(
+            multi.lines().filter(|l| l.starts_with("@@ ")).count(),
+            2,
+            "{multi}"
+        );
+        assert!(multi.contains("-2\n+TWO"), "{multi}");
+        assert!(multi.contains("-9\n+NINE"), "{multi}");
+    }
 }

@@ -85,6 +85,20 @@ pub(crate) fn exec_in_project_vm(
         .map_err(|e| e.to_string())
 }
 
+/// Streaming variant of [`exec_in_project_vm`]: `on_line(stream, line)` sees each
+/// output line as the command writes it; `cancel()` returning true kills the command.
+pub(crate) fn exec_in_project_vm_streaming(
+    project: &str,
+    workspace_root: &Path,
+    command: &str,
+    on_line: &mut dyn FnMut(jarvis_workspace::VmStream, &str),
+    cancel: &dyn Fn() -> bool,
+) -> Result<VmExecOutput, String> {
+    let sup = supervisor()?;
+    sup.exec_streaming(project, workspace_root, command, on_line, cancel)
+        .map_err(|e| e.to_string())
+}
+
 /// Returns the active or recommended VM backend label for status display.
 pub(crate) fn active_vm_backend_label(project: &str) -> String {
     if let Ok(sup) = supervisor() {

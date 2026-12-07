@@ -330,6 +330,8 @@ pub(crate) struct FileCheckpoint {
     pub(crate) existed: bool,
     #[serde(default)]
     pub(crate) previous_content: Option<String>,
+    #[serde(default)]
+    pub(crate) step: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -345,6 +347,8 @@ pub(crate) struct AgentToolTrace {
     pub(crate) vm_isolated: bool,
     #[serde(default)]
     pub(crate) vm_backend: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) diff_preview: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1693,6 +1697,7 @@ async fn send_thread_message_inner(
                         path: rel.clone(),
                         existed,
                         previous_content: previous_content.clone(),
+                        step: 0,
                     });
                 }
                 if let Some(parent) = abs.parent() {
@@ -2837,7 +2842,7 @@ fn derive_thread_title(prompt: &str) -> String {
     }
 }
 
-fn safe_project(raw: &str) -> String {
+pub(crate) fn safe_project(raw: &str) -> String {
     let clean: String = raw
         .trim()
         .chars()

@@ -636,26 +636,7 @@ impl ProjectVmSupervisor {
         if trimmed.is_empty() {
             return Err(WorkspaceError::invalid("command cannot be empty"));
         }
-        let mut record = match self.load(project_id)? {
-            Some(rec) if rec.state == ProjectVmState::Running => rec,
-            Some(rec) => {
-                let spec = ProjectVmStartSpec {
-                    project_id: rec.project_id,
-                    workspace_root: rec.workspace_root,
-                    preferred_backend: Some(rec.backend),
-                    egress_mode: rec.egress_mode,
-                    allowed_hosts: rec.allowed_hosts,
-                    memory_mb: rec.memory_mb,
-                    cpus: rec.cpus,
-                    image: rec.image,
-                };
-                self.start(&spec)?
-            }
-            None => self.start(&ProjectVmStartSpec::default_for(
-                project_id,
-                workspace_root_fallback.to_path_buf(),
-            ))?,
-        };
+        let mut record = self.ensure_running(project_id, workspace_root_fallback)?;
 
         let started = Instant::now();
         let output = run_command_in_record(&record, trimmed)?;
@@ -679,6 +660,72 @@ impl ProjectVmSupervisor {
             stderr: truncate_utf8(&output.stderr, MAX_EXEC_OUTPUT_BYTES),
             duration_ms,
         })
+    }
+
+    /// Same as [`Self::exec`], but every stdout/stderr line is handed to `on_line` the
+    /// moment the command writes it. `cancel` is polled about every 50ms; returning
+    /// `true` kills the command (the output then reports exit code -1 or the signal).
+    pub fn exec_streaming(
+        &self,
+        project_id: &str,
+        workspace_root_fallback: &Path,
+        command: &str,
+        on_line: &mut dyn FnMut(VmStream, &str),
+        cancel: &dyn Fn() -> bool,
+    ) -> Result<VmExecOutput, WorkspaceError> {
+        let trimmed = command.trim();
+        if trimmed.is_empty() {
+            return Err(WorkspaceError::invalid("command cannot be empty"));
+        }
+        let mut record = self.ensure_running(project_id, workspace_root_fallback)?;
+        let started = Instant::now();
+        let (exit_code, stdout, stderr, _cancelled) =
+            run_command_streaming(&record, trimmed, on_line, cancel)?;
+        let duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        record.exec_count = record.exec_count.saturating_add(1);
+        record.updated_at_ms = now_ms();
+        let _ = self.save(&record);
+        Ok(VmExecOutput {
+            project_id: record.project_id,
+            backend: record.backend,
+            backend_label: record.backend_label,
+            isolation_tier: record.isolation_tier,
+            egress_mode: record.egress_mode,
+            isolated: true,
+            secrets_cleared: true,
+            command: trimmed.to_string(),
+            exit_code,
+            stdout: truncate_utf8(&stdout, MAX_EXEC_OUTPUT_BYTES),
+            stderr: truncate_utf8(&stderr, MAX_EXEC_OUTPUT_BYTES),
+            duration_ms,
+        })
+    }
+
+    fn ensure_running(
+        &self,
+        project_id: &str,
+        workspace_root_fallback: &Path,
+    ) -> Result<ProjectVmRecord, WorkspaceError> {
+        match self.load(project_id)? {
+            Some(rec) if rec.state == ProjectVmState::Running => Ok(rec),
+            Some(rec) => {
+                let spec = ProjectVmStartSpec {
+                    project_id: rec.project_id,
+                    workspace_root: rec.workspace_root,
+                    preferred_backend: Some(rec.backend),
+                    egress_mode: rec.egress_mode,
+                    allowed_hosts: rec.allowed_hosts,
+                    memory_mb: rec.memory_mb,
+                    cpus: rec.cpus,
+                    image: rec.image,
+                };
+                self.start(&spec)
+            }
+            None => self.start(&ProjectVmStartSpec::default_for(
+                project_id,
+                workspace_root_fallback.to_path_buf(),
+            )),
+        }
     }
 
     /// Builds an interactive PTY spawn specification running directly inside the project VM.
@@ -1370,10 +1417,12 @@ fn stop_oci_container(backend: VmBackendKind, cname: &str) -> Result<(), Workspa
     Ok(())
 }
 
-fn run_command_in_record(
+/// Builds the backend-specific `Command` for one VM exec (stdin closed, host env
+/// cleared where the backend runs on the host). `label` names the backend in errors.
+fn build_command_in_record(
     record: &ProjectVmRecord,
     command: &str,
-) -> Result<std::process::Output, WorkspaceError> {
+) -> Result<(Command, &'static str), WorkspaceError> {
     match record.backend {
         VmBackendKind::Docker | VmBackendKind::Podman => {
             let bin = if record.backend == VmBackendKind::Docker {
@@ -1385,22 +1434,27 @@ fn run_command_in_record(
                 .container_name
                 .as_deref()
                 .ok_or_else(|| WorkspaceError::invalid("missing container name"))?;
-            Command::new(bin)
-                .args(["exec", "-w", "/workspace", cname, "/bin/sh", "-c", command])
-                .stdin(Stdio::null())
-                .output()
-                .map_err(|e| WorkspaceError::unavailable(format!("{bin} exec failed: {e}")))
+            let mut cmd = Command::new(bin);
+            cmd.args(["exec", "-w", "/workspace", cname, "/bin/sh", "-c", command])
+                .stdin(Stdio::null());
+            Ok((
+                cmd,
+                if bin == "docker" {
+                    "docker exec"
+                } else {
+                    "podman exec"
+                },
+            ))
         }
         VmBackendKind::AppleContainer => {
             let cname = record
                 .container_name
                 .as_deref()
                 .ok_or_else(|| WorkspaceError::invalid("missing Apple container name"))?;
-            Command::new("container")
-                .args(["exec", cname, "/bin/sh", "-c", command])
-                .stdin(Stdio::null())
-                .output()
-                .map_err(|e| WorkspaceError::unavailable(format!("container exec failed: {e}")))
+            let mut cmd = Command::new("container");
+            cmd.args(["exec", cname, "/bin/sh", "-c", command])
+                .stdin(Stdio::null());
+            Ok((cmd, "container exec"))
         }
         VmBackendKind::LinuxBwrap => {
             let mut args = build_bwrap_args(record);
@@ -1408,12 +1462,9 @@ fn run_command_in_record(
             args.push("/bin/sh".into());
             args.push("-c".into());
             args.push(command.to_string());
-            Command::new("bwrap")
-                .args(&args)
-                .env_clear()
-                .stdin(Stdio::null())
-                .output()
-                .map_err(|e| WorkspaceError::unavailable(format!("bwrap exec failed: {e}")))
+            let mut cmd = Command::new("bwrap");
+            cmd.args(&args).env_clear().stdin(Stdio::null());
+            Ok((cmd, "bwrap exec"))
         }
         VmBackendKind::LinuxUnshare => {
             let mut args = build_unshare_args(record);
@@ -1428,8 +1479,7 @@ fn run_command_in_record(
             for (k, v) in sanitized_vm_env(record) {
                 cmd.env(k, v);
             }
-            cmd.output()
-                .map_err(|e| WorkspaceError::unavailable(format!("unshare exec failed: {e}")))
+            Ok((cmd, "unshare exec"))
         }
         VmBackendKind::MacosSeatbelt => {
             let profile = build_seatbelt_profile(record);
@@ -1441,10 +1491,136 @@ fn run_command_in_record(
             for (k, v) in sanitized_vm_env(record) {
                 cmd.env(k, v);
             }
-            cmd.output()
-                .map_err(|e| WorkspaceError::unavailable(format!("sandbox-exec failed: {e}")))
+            Ok((cmd, "sandbox-exec"))
         }
     }
+}
+
+fn run_command_in_record(
+    record: &ProjectVmRecord,
+    command: &str,
+) -> Result<std::process::Output, WorkspaceError> {
+    let (mut cmd, label) = build_command_in_record(record, command)?;
+    cmd.output()
+        .map_err(|e| WorkspaceError::unavailable(format!("{label} failed: {e}")))
+}
+
+/// Which pipe a streamed VM output line came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VmStream {
+    Stdout,
+    Stderr,
+}
+
+impl VmStream {
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Stdout => "stdout",
+            Self::Stderr => "stderr",
+        }
+    }
+}
+
+/// Spawns the command with piped stdout/stderr and hands every line to `on_line` as it
+/// is produced. `cancel` is polled while waiting; when it returns true the child is
+/// killed. Returns the exit status plus the full (byte-capped) stdout/stderr.
+fn run_command_streaming(
+    record: &ProjectVmRecord,
+    command: &str,
+    on_line: &mut dyn FnMut(VmStream, &str),
+    cancel: &dyn Fn() -> bool,
+) -> Result<(i32, Vec<u8>, Vec<u8>, bool), WorkspaceError> {
+    use std::io::{BufRead, BufReader};
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    let (mut cmd, label) = build_command_in_record(record, command)?;
+    cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| WorkspaceError::unavailable(format!("{label} failed: {e}")))?;
+    let (tx, rx) = mpsc::channel::<(VmStream, Vec<u8>)>();
+    let mut readers = Vec::new();
+    if let Some(out) = child.stdout.take() {
+        let tx = tx.clone();
+        readers.push(std::thread::spawn(move || {
+            let mut reader = BufReader::new(out);
+            let mut buf = Vec::new();
+            while matches!(reader.read_until(b'\n', &mut buf), Ok(n) if n > 0) {
+                if tx
+                    .send((VmStream::Stdout, std::mem::take(&mut buf)))
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        }));
+    }
+    if let Some(err) = child.stderr.take() {
+        let tx = tx.clone();
+        readers.push(std::thread::spawn(move || {
+            let mut reader = BufReader::new(err);
+            let mut buf = Vec::new();
+            while matches!(reader.read_until(b'\n', &mut buf), Ok(n) if n > 0) {
+                if tx
+                    .send((VmStream::Stderr, std::mem::take(&mut buf)))
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        }));
+    }
+    drop(tx);
+
+    let mut stdout = Vec::new();
+    let mut stderr = Vec::new();
+    let mut cancelled = false;
+    // A background grandchild can keep the pipes open after the command itself exited;
+    // stop reading 500ms after exit instead of hanging on it.
+    let mut exited_at: Option<Instant> = None;
+    let mut drained = false;
+    loop {
+        match rx.recv_timeout(Duration::from_millis(50)) {
+            Ok((stream, bytes)) => {
+                let target = match stream {
+                    VmStream::Stdout => &mut stdout,
+                    VmStream::Stderr => &mut stderr,
+                };
+                if target.len() < MAX_EXEC_OUTPUT_BYTES + 1 {
+                    target.extend_from_slice(&bytes);
+                }
+                let text = String::from_utf8_lossy(&bytes);
+                on_line(stream, text.trim_end_matches(['\n', '\r']));
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                if exited_at.is_none() && matches!(child.try_wait(), Ok(Some(_))) {
+                    exited_at = Some(Instant::now());
+                }
+                if exited_at.is_some_and(|t| t.elapsed() >= Duration::from_millis(500)) {
+                    break;
+                }
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                drained = true;
+                break;
+            }
+        }
+        if !cancelled && cancel() {
+            cancelled = true;
+            let _ = child.kill();
+        }
+    }
+    if drained {
+        for r in readers {
+            let _ = r.join();
+        }
+    }
+    let status = child
+        .wait()
+        .map_err(|e| WorkspaceError::unavailable(format!("{label} wait failed: {e}")))?;
+    Ok((status.code().unwrap_or(-1), stdout, stderr, cancelled))
 }
 
 fn truncate_utf8(bytes: &[u8], max: usize) -> String {
@@ -1726,6 +1902,93 @@ mod tests {
         let stopped = sup.stop("demo-vm").expect("stop VM");
         assert_eq!(stopped.state, ProjectVmState::Stopped);
 
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn exec_streaming_delivers_lines_and_matches_combined_output() {
+        let base = temp_dir("exec-stream-lines");
+        let data_dir = base.join("data");
+        let ws = base.join("repo");
+        fs::create_dir_all(&ws).unwrap();
+
+        let sup = ProjectVmSupervisor::new(&data_dir);
+        let vm = sup
+            .start(&ProjectVmStartSpec::default_for("stream-vm", ws.clone()))
+            .expect("start real project VM");
+        assert_eq!(vm.state, ProjectVmState::Running);
+
+        let mut seen: Vec<(VmStream, String)> = Vec::new();
+        let out = sup
+            .exec_streaming(
+                "stream-vm",
+                &ws,
+                "echo alpha; echo warn >&2; echo beta",
+                &mut |stream, line| seen.push((stream, line.to_string())),
+                &|| false,
+            )
+            .expect("exec_streaming");
+        assert_eq!(out.exit_code, 0, "stderr={}", out.stderr);
+        let stdout_lines: Vec<&str> = seen
+            .iter()
+            .filter(|(s, _)| *s == VmStream::Stdout)
+            .map(|(_, l)| l.as_str())
+            .collect();
+        let stderr_lines: Vec<&str> = seen
+            .iter()
+            .filter(|(s, _)| *s == VmStream::Stderr)
+            .map(|(_, l)| l.as_str())
+            .collect();
+        assert_eq!(stdout_lines, vec!["alpha", "beta"]);
+        assert_eq!(stderr_lines, vec!["warn"]);
+        assert!(out.stdout.contains("alpha") && out.stdout.contains("beta"));
+        assert!(out.stderr.contains("warn"));
+
+        let _ = sup.stop("stream-vm");
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn exec_streaming_cancels_sleeping_command_promptly() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+
+        let base = temp_dir("exec-stream-cancel");
+        let data_dir = base.join("data");
+        let ws = base.join("repo");
+        fs::create_dir_all(&ws).unwrap();
+
+        let sup = ProjectVmSupervisor::new(&data_dir);
+        let _vm = sup
+            .start(&ProjectVmStartSpec::default_for("cancel-vm", ws.clone()))
+            .expect("start real project VM");
+
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let cancel_flag = Arc::clone(&cancelled);
+        let cancel_trigger = Arc::clone(&cancelled);
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(120));
+            cancel_trigger.store(true, Ordering::SeqCst);
+        });
+
+        let started = Instant::now();
+        let out = sup
+            .exec_streaming(
+                "cancel-vm",
+                &ws,
+                "echo BEFORE_SLEEP && sleep 20",
+                &mut |_stream, _line| {},
+                &move || cancel_flag.load(Ordering::SeqCst),
+            )
+            .expect("cancelled exec_streaming should still return VmExecOutput");
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(5),
+            "cancel took too long: {:?}",
+            started.elapsed()
+        );
+        assert_ne!(out.exit_code, 0, "killed command must not exit 0");
+
+        let _ = sup.stop("cancel-vm");
         let _ = fs::remove_dir_all(&base);
     }
 }
