@@ -100,10 +100,15 @@ US-011, US-014, and US-023 stay `passes: false` with `BLOCKED` notes in `docs/pa
 ## Build
 
 ```sh
+bash scripts/check-no-t3-branding.sh
 cargo test
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 ```
+
+In `apps/web`: `pnpm typecheck && pnpm test`.
+
+GitHub Actions runs that set as one matrix. The branding cell scans every top-level path except `docs/pack`, and it rejects spaced, punctuated, joined, and logo-filename forms of the upstream editor name. `docs/pack` is the only tree allowed to carry the historical name.
 
 ## Desktop package (Linux)
 
