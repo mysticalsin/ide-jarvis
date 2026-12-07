@@ -323,11 +323,11 @@ export function CodeWorkspace({ search }: { search: string }) {
 
   // Save file to disk atomically
   const saveFile = useCallback(
-    async (relPath: string, overrideContent?: string) => {
-      if (!activeRoot) return;
+    async (relPath: string, overrideContent?: string): Promise<boolean> => {
+      if (!activeRoot) return false;
       const tab = tabs.find((t) => t.path === relPath);
       const contentToWrite = overrideContent ?? tab?.content;
-      if (contentToWrite === undefined) return;
+      if (contentToWrite === undefined) return false;
       const response = await fetch("/v1/code/file", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -338,7 +338,7 @@ export function CodeWorkspace({ search }: { search: string }) {
           content: contentToWrite,
         }),
       });
-      if (!response.ok) return;
+      if (!response.ok) return false;
       const body = (await response.json()) as {
         line_count: number;
         git_status: string | null;
@@ -361,6 +361,7 @@ export function CodeWorkspace({ search }: { search: string }) {
       setSaveBanner(`Saved ${relPath}`);
       window.setTimeout(() => setSaveBanner(null), 2000);
       void refreshWorkspaceFiles(activeRoot);
+      return true;
     },
     [activeRoot, project, refreshWorkspaceFiles, tabs],
   );
@@ -522,15 +523,22 @@ export function CodeWorkspace({ search }: { search: string }) {
   };
 
   const handleAcceptInlineEdit = async () => {
-    if (!inlineProposal || !activeTab) return;
+    if (!inlineProposal || !activeTab || inlineBusy) return;
     const nextContent = inlineProposal.full_proposed_content;
-    setTabs((prev) =>
-      prev.map((t) => (t.path === activeTab.path ? { ...t, content: nextContent } : t)),
-    );
-    setInlineOpen(false);
-    setInlineProposal(null);
-    setInlineInstruction("");
-    await saveFile(activeTab.path, nextContent);
+    setInlineBusy(true);
+    setInlineError(null);
+    try {
+      const ok = await saveFile(activeTab.path, nextContent);
+      if (!ok) {
+        setInlineError("Failed to save inline edit to disk");
+        return;
+      }
+      setInlineOpen(false);
+      setInlineProposal(null);
+      setInlineInstruction("");
+    } finally {
+      setInlineBusy(false);
+    }
   };
 
   // Create new composer thread
