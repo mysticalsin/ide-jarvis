@@ -2962,3 +2962,10 @@ pub(crate) fn now_ms_pub() -> i64 {
 pub(crate) fn next_seq_pub() -> u64 {
     next_seq()
 }
+
+pub(crate) fn resolve_allowed_root_pub(
+    project: &str,
+    requested: Option<&str>,
+) -> Result<PathBuf, (StatusCode, String)> {
+    resolve_allowed_root(project, requested)
+}

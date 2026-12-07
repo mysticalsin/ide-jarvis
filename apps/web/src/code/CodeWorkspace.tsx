@@ -12,6 +12,7 @@ import { ProjectVmModal, ProjectVmPill, type ProjectVmResponse } from "../vm/Pro
 import { CodeEditorPane } from "./CodeEditorPane";
 import type { EditorDiagnostic } from "./CodeSyntax";
 import { CodeTerminalDrawer } from "./CodeTerminalDrawer";
+import { GitRail } from "./GitRail";
 import {
   fileAccentColor,
   type CodeThread,
@@ -1615,6 +1616,25 @@ export function CodeWorkspace({ search }: { search: string }) {
                     ))}
                   </ul>
                 )}
+                <GitRail
+                  project={project}
+                  root={activeRoot}
+                  refreshSignal={git}
+                  onSelectRoot={(nextRoot) => {
+                    setActiveRoot(nextRoot);
+                    setTabs([]);
+                    setActivePath(null);
+                  }}
+                  onRepoChanged={async () => {
+                    await loadMeta();
+                    if (activeRoot) {
+                      await refreshWorkspaceFiles(activeRoot);
+                      for (const t of tabs) {
+                        await reloadOpenTabFromDisk(t.path).catch(() => {});
+                      }
+                    }
+                  }}
+                />
               </div>
             )}
           </aside>
