@@ -49,7 +49,7 @@ fn read_fold(org_id: &str, project_id: &str) -> Result<Json<BrainFold>, (StatusC
         )
     })?;
     let store = StubStore::open(data_dir.join(jarvis_memory::STUB_FILE)).map_err(|err| {
-        eprintln!("memory stub: {err}");
+        jarvis_log::error("jarvis.memory", &format!("memory stub: {err}"));
         (
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(json!({"error": "memory stub failed"})),
@@ -61,7 +61,7 @@ fn read_fold(org_id: &str, project_id: &str) -> Result<Json<BrainFold>, (StatusC
             Err((StatusCode::BAD_REQUEST, Json(json!({"error": reason}))))
         }
         Err(err) => {
-            eprintln!("memory stub: {err}");
+            jarvis_log::error("jarvis.memory", &format!("memory stub: {err}"));
             Err((
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({"error": "memory stub failed"})),

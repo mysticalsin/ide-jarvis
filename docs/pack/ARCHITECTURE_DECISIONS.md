@@ -124,7 +124,7 @@ Adapters never write to the event log directly; `jarvisd` maps `AdapterEvent` to
 
 ```
 jarvis/
-  crates/            jarvis-events, jarvis-board, jarvis-store, jarvis-pty, jarvis-workspace,
+  crates/            jarvis-events, jarvis-log, jarvis-board, jarvis-store, jarvis-pty, jarvis-workspace,
                      jarvis-git, jarvis-gates, jarvis-agents, jarvis-rbac, jarvis-secrets,
                      jarvis-voice, jarvisd, jarvisctl
   apps/web/          React client (from T4), Board, Factory, Control Room modes
@@ -134,3 +134,13 @@ jarvis/
   schema/            generated JSON Schemas
   .jarvis/           per-project workflows, harness pins
 ```
+
+## ADR-016: Operational logs are JSON lines, redacted before write
+
+**Decision.** `jarvis-log` writes one JSON object per line (`ts_ms`, `level`, `target`, `message`, `fields`) to the process log. Secret-shaped fields and secret-shaped text are replaced with `[REDACTED]` before the line reaches the sink. Provider stderr is read by the supervisor and written through the same redactor. This stream is not the event log. Adapters still do not write events. `jarvisd` maps provider stdout to events, and these lines are only the daemon's own operational record.
+
+**Alternatives.** (a) Plain `eprintln` text. Easy to read, and easy to leak a token that arrived inside an error string. (b) OpenTelemetry export now. FR-15.1 still wants OTLP traces of the event contract; that is a later export path, not a reason to log secrets while waiting for it.
+
+**Why.** A fleet log is useless if operators cannot ship it. Redaction has to happen in the writer so a later sink cannot undo it.
+
+**Revisit if** a measured trace pipeline replaces these lines, and that pipeline redacts at least the same shapes.

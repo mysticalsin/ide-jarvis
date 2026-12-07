@@ -1788,6 +1788,7 @@ version = "0.1.0"
 dependencies = [
  "agent-client-protocol-schema",
  "jarvis-events",
+ "jarvis-log",
  "serde",
  "serde_json",
  "tokio",
@@ -1848,6 +1849,14 @@ dependencies = [
 
 [[package]]
 name = "jarvis-harness"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "jarvis-log"
 version = "0.1.0"
 dependencies = [
  "serde",
@@ -1969,6 +1978,7 @@ dependencies = [
  "jarvis-events",
  "jarvis-gateway",
  "jarvis-harness",
+ "jarvis-log",
  "jarvis-memory",
  "jarvis-plugins",
  "jarvis-pty",

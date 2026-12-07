@@ -1,0 +1,990 @@
+=== cargo fmt --check ===
+fmt_exit:0
+=== cargo clippy --all-targets -- -D warnings ===
+    Checking serde v1.0.229
+    Checking futures-util v0.3.34
+    Checking ref-cast v1.0.27
+    Checking thiserror v2.0.21
+    Checking tokio v1.54.1
+    Checking serde_with v3.25.0
+    Checking thiserror v1.0.69
+    Checking strum v0.28.0
+    Checking derive_more v2.1.1
+   Compiling zerofrom v0.1.8
+    Checking tungstenite v0.29.0
+   Compiling gdk-sys v0.19.0
+    Checking filedescriptor v0.8.3
+    Checking tungstenite v0.30.0
+   Compiling yoke v0.8.4
+    Checking portable-pty v0.9.0
+   Compiling zerovec v0.11.9
+   Compiling phf_macros v0.14.0
+   Compiling cairo-sys-rs v0.22.9
+    Checking schemars v1.2.3
+    Checking serde_urlencoded v0.7.1
+    Checking jarvis-log v0.1.0 (/workspace/crates/jarvis-log)
+    Checking ahash v0.8.16
+    Checking jarvis-workspace v0.1.0 (/workspace/crates/jarvis-workspace)
+    Checking fluent-uri v0.4.1
+    Checking email_address v0.2.10
+    Checking jsonschema-value v0.64.1
+    Checking jarvis-rbac v0.1.0 (/workspace/crates/jarvis-rbac)
+    Checking jarvis-memory v0.1.0 (/workspace/crates/jarvis-memory)
+    Checking jarvis-events v0.1.0 (/workspace/crates/jarvis-events)
+    Checking jarvis-plugins v0.1.0 (/workspace/crates/jarvis-plugins)
+    Checking referencing v0.64.1
+   Compiling tinystr v0.8.5
+    Checking agent-client-protocol-schema v1.22.0
+   Compiling gdk-pixbuf-sys v0.22.9
+    Checking jarvis-board v0.1.0 (/workspace/crates/jarvis-board)
+    Checking jarvis-store v0.1.0 (/workspace/crates/jarvis-store)
+    Checking jsonschema v0.64.1
+   Compiling glib-macros v0.22.11
+   Compiling icu_locale_core v2.4.0
+   Compiling pango-sys v0.22.11
+   Compiling potential_utf v0.1.6
+   Compiling zerotrie v0.2.5
+    Checking futures-executor v0.3.34
+   Compiling atk-sys v0.19.0
+   Compiling icu_collections v2.4.0
+   Compiling phf v0.14.0
+   Compiling icu_provider v2.4.0
+   Compiling gtk-sys v0.19.0
+   Compiling web_atoms v0.3.0
+   Compiling icu_normalizer v2.4.0
+   Compiling icu_properties v2.4.0
+   Compiling cssparser-macros v0.7.1
+   Compiling regex-automata v0.4.19
+   Compiling cssparser v0.38.0
+   Compiling markup5ever v0.40.0
+   Compiling idna_adapter v1.2.2
+    Checking hyper v1.13.0
+    Checking tokio-tungstenite v0.29.0
+    Checking tower v0.5.3
+    Checking tokio-tungstenite v0.30.0
+   Compiling idna v1.1.0
+    Checking hyper-util v0.1.21
+   Compiling url v2.5.9
+    Checking glib v0.22.11
+    Checking axum v0.8.9
+   Compiling schemars v0.8.22
+   Compiling time v0.3.55
+   Compiling selectors v0.41.0
+   Compiling cfb v0.14.0
+   Compiling regex v1.13.2
+   Compiling bit-set v0.11.1
+   Compiling schemars_derive v0.8.22
+   Compiling memoffset v0.9.1
+   Compiling erased-serde v0.4.11
+   Compiling html5ever v0.40.1
+   Compiling camino v1.2.6
+   Compiling brotli-decompressor v6.4.2
+   Compiling jsonptr v0.8.2
+   Compiling field-offset v0.3.6
+   Compiling toml_edit v0.25.21+spec-1.1.0
+   Compiling quick-xml v0.42.0
+    Checking icu_normalizer_data v2.4.0
+    Checking icu_properties_data v2.4.0
+   Compiling system-deps v7.0.8
+    Checking jarvis-agents v0.1.0 (/workspace/crates/jarvis-agents)
+   Compiling cargo-platform v0.3.3
+   Compiling same-file v1.0.6
+   Compiling bytes v1.12.2
+    Checking jarvis-pty v0.1.0 (/workspace/crates/jarvis-pty)
+   Compiling tauri-utils v2.11.0
+   Compiling base64 v0.23.1
+   Compiling foldhash v0.2.0
+   Compiling dyn-clone v1.0.20
+   Compiling dunce v1.0.5
+   Compiling dom_query v0.30.0
+   Compiling soup3-sys v0.9.0
+   Compiling walkdir v2.5.1
+    Checking jarvisd v0.1.0 (/workspace/crates/jarvisd)
+   Compiling http v1.6.0
+   Compiling plist v1.10.5
+   Compiling brotli v9.1.5
+   Compiling proc-macro-crate v3.5.0
+   Compiling cargo_metadata v0.23.1
+   Compiling json-patch v5.0.0
+   Compiling serde-untagged v0.1.9
+   Compiling urlpattern v0.6.0
+   Compiling infer v0.22.0
+   Compiling anyhow v1.0.105
+   Compiling javascriptcore-rs-sys v2.1.0
+   Compiling gtk v0.19.0
+   Compiling ctor v1.0.14
+   Compiling glob v0.3.4
+   Compiling crossbeam-utils v0.8.23
+    Checking gio v0.22.11
+    Checking cairo-rs v0.22.11
+   Compiling simd-adler32 v0.3.10
+    Checking atk v0.19.0
+   Compiling gtk3-macros v0.19.0
+   Compiling time-macros v0.2.32
+   Compiling webkit2gtk-sys v3.1.0
+   Compiling x11 v2.21.0
+    Checking num-conv v0.2.2
+    Checking powerfmt v0.2.1
+    Checking time-core v0.1.9
+   Compiling crc32fast v1.5.6
+    Checking deranged v0.5.9
+   Compiling adler2 v2.0.1
+   Compiling typenum v1.20.1
+   Compiling gdkx11-sys v0.19.0
+    Checking alloc-no-stdlib v3.0.0
+    Checking alloc-stdlib v0.3.0
+   Compiling hybrid-array v0.4.15
+   Compiling miniz_oxide v0.9.1
+    Checking dpi v0.1.2
+    Checking typeid v1.0.3
+   Compiling cookie v0.18.3
+    Checking uuid v1.29.3
+   Compiling libdbus-sys v0.2.7
+   Compiling x11-dl v2.21.0
+    Checking siphasher v1.0.4
+    Checking fnv v1.0.7
+    Checking parking v2.2.1
+    Checking winnow v1.0.5
+    Checking web-time v1.1.0
+    Checking phf_shared v0.14.0
+    Checking event-listener v5.4.2
+   Compiling flate2 v1.1.11
+   Compiling crypto-common v0.2.2
+   Compiling block-buffer v0.12.1
+    Checking toml_parser v1.1.7+spec-1.1.0
+    Checking javascriptcore-rs v2.1.0
+   Compiling miniz_oxide v0.8.9
+   Compiling fdeflate v0.3.7
+    Checking toml_datetime v1.1.3+spec-1.1.0
+    Checking serde_spanned v1.1.3
+    Checking option-ext v0.2.0
+    Checking raw-window-handle v0.6.2
+   Compiling const-oid v0.10.3
+    Checking toml_writer v1.2.0+spec-1.1.0
+   Compiling digest v0.11.3
+   Compiling dirs-sys v0.5.0
+    Checking toml v1.2.3+spec-1.1.0
+   Compiling png v0.18.1
+    Checking event-listener-strategy v0.5.4
+    Checking concurrent-queue v2.5.0
+    Checking crossbeam-channel v0.5.17
+   Compiling embed-resource v3.0.12
+   Compiling dlopen2_derive v0.4.3
+   Compiling byteorder v1.5.1
+    Checking semver v1.0.28
+   Compiling wry v0.58.2
+   Compiling cpufeatures v0.3.1
+   Compiling tauri-runtime v2.13.0
+   Compiling sha2 v0.11.3
+    Checking dlopen2 v0.8.2
+   Compiling ico v0.6.0
+   Compiling tauri-winres v0.3.7
+    Checking async-channel v2.5.0
+    Checking dbus v0.9.12
+    Checking dirs v7.0.0
+    Checking gdkwayland-sys v0.19.0
+   Compiling cargo_toml v1.0.1
+   Compiling tauri-runtime-wry v2.13.0
+   Compiling muda v0.22.2
+   Compiling static_vcruntime v3.0.0
+    Checking keyboard-types v0.8.3
+   Compiling serialize-to-javascript-impl v0.1.2
+    Checking serialize-to-javascript v0.1.2
+   Compiling serde_repr v0.1.21
+    Checking jarvis-codegraph v0.1.0 (/workspace/crates/jarvis-codegraph)
+    Checking jarvis-voice v0.1.0 (/workspace/crates/jarvis-voice)
+    Checking jarvisctl v0.1.0 (/workspace/crates/jarvisctl)
+   Compiling tauri-build v2.8.0
+   Compiling tauri-codegen v2.8.0
+   Compiling tauri v2.13.0
+   Compiling jarvis-desktop v0.1.0 (/workspace/apps/desktop/src-tauri)
+   Compiling tauri-macros v2.8.0
+    Checking gdk-pixbuf v0.22.11
+    Checking pango v0.22.9
+    Checking soup3 v0.9.0
+    Checking gdk v0.19.0
+    Checking gdkx11 v0.19.0
+    Checking webkit2gtk v3.1.0
+    Checking tao v0.38.0
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 34.30s
+clippy_exit:0
+=== cargo test ===
+   Compiling jarvis-agents v0.1.0 (/workspace/crates/jarvis-agents)
+   Compiling gdk-sys v0.19.0
+   Compiling stable_deref_trait v1.2.1
+   Compiling num-conv v0.2.2
+   Compiling time-core v0.1.9
+   Compiling tinystr v0.8.5
+   Compiling cairo-sys-rs v0.22.9
+   Compiling gdk-pixbuf-sys v0.22.9
+   Compiling pango-sys v0.22.11
+   Compiling yoke v0.8.4
+   Compiling futures-executor v0.3.34
+   Compiling futures-channel v0.3.34
+   Compiling powerfmt v0.2.1
+   Compiling deranged v0.5.9
+   Compiling icu_locale_core v2.4.0
+   Compiling potential_utf v0.1.6
+   Compiling zerotrie v0.2.5
+   Compiling atk-sys v0.19.0
+   Compiling glib v0.22.11
+   Compiling icu_collections v2.4.0
+   Compiling typeid v1.0.3
+   Compiling zerovec v0.11.9
+   Compiling jarvisd v0.1.0 (/workspace/crates/jarvisd)
+   Compiling fnv v1.0.7
+   Compiling web-time v1.1.0
+   Compiling phf v0.14.0
+   Compiling parking_lot_core v0.9.12
+   Compiling string_cache_codegen v0.11.2
+   Compiling phf_codegen v0.14.0
+   Compiling icu_provider v2.4.0
+   Compiling alloc-no-stdlib v3.0.0
+   Compiling parking_lot v0.12.5
+   Compiling alloc-stdlib v0.3.0
+   Compiling web_atoms v0.3.0
+   Compiling icu_properties v2.4.0
+   Compiling icu_normalizer v2.4.0
+   Compiling gtk-sys v0.19.0
+   Compiling quick-xml v0.42.0
+   Compiling base64 v0.23.1
+   Compiling futures-io v0.3.34
+   Compiling string_cache v0.11.0
+   Compiling brotli-decompressor v6.4.2
+   Compiling serde_json v1.0.154
+   Compiling getrandom v0.4.3
+   Compiling same-file v1.0.6
+   Compiling dunce v1.0.5
+   Compiling walkdir v2.5.1
+   Compiling idna_adapter v1.2.2
+   Compiling uuid v1.29.3
+   Compiling idna v1.1.0
+   Compiling brotli v9.1.5
+   Compiling glob v0.3.4
+   Compiling ctor v1.0.14
+   Compiling cssparser v0.38.0
+   Compiling markup5ever v0.40.0
+   Compiling url v2.5.9
+   Compiling regex-automata v0.4.19
+   Compiling selectors v0.41.0
+   Compiling html5ever v0.40.1
+   Compiling cfb v0.14.0
+   Compiling jsonptr v0.8.2
+   Compiling time v0.3.55
+   Compiling erased-serde v0.4.11
+   Compiling toml_edit v0.25.21+spec-1.1.0
+   Compiling system-deps v7.0.8
+   Compiling option-ext v0.2.0
+   Compiling dom_query v0.30.0
+   Compiling regex v1.13.2
+   Compiling soup3-sys v0.9.0
+   Compiling proc-macro-crate v3.5.0
+   Compiling urlpattern v0.6.0
+   Compiling cargo_metadata v0.23.1
+   Compiling serde-untagged v0.1.9
+   Compiling json-patch v5.0.0
+   Compiling infer v0.22.0
+   Compiling plist v1.10.5
+   Compiling gio v0.22.11
+   Compiling cairo-rs v0.22.11
+   Compiling schemars v0.8.22
+   Compiling memoffset v0.9.1
+   Compiling javascriptcore-rs-sys v2.1.0
+   Compiling gtk v0.19.0
+   Compiling tauri-utils v2.11.0
+   Compiling field-offset v0.3.6
+   Compiling atk v0.19.0
+   Compiling gtk3-macros v0.19.0
+   Compiling time-macros v0.2.32
+   Compiling webkit2gtk-sys v3.1.0
+   Compiling crossbeam-utils v0.8.23
+   Compiling gdkx11-sys v0.19.0
+   Compiling x11 v2.21.0
+   Compiling crc32fast v1.5.6
+   Compiling dpi v0.1.2
+   Compiling parking v2.2.1
+   Compiling winnow v1.0.5
+   Compiling event-listener v5.4.2
+   Compiling flate2 v1.1.11
+   Compiling javascriptcore-rs v2.1.0
+   Compiling toml_parser v1.1.7+spec-1.1.0
+   Compiling phf_shared v0.14.0
+   Compiling toml_datetime v1.1.3+spec-1.1.0
+   Compiling serde_spanned v1.1.3
+   Compiling raw-window-handle v0.6.2
+   Compiling toml v1.2.3+spec-1.1.0
+   Compiling png v0.18.1
+   Compiling cookie v0.18.3
+   Compiling libdbus-sys v0.2.7
+   Compiling x11-dl v2.21.0
+   Compiling event-listener-strategy v0.5.4
+   Compiling crossbeam-channel v0.5.17
+   Compiling concurrent-queue v2.5.0
+   Compiling dirs-sys v0.5.0
+   Compiling embed-resource v3.0.12
+   Compiling semver v1.0.28
+   Compiling ico v0.6.0
+   Compiling tauri-winres v0.3.7
+   Compiling dirs v7.0.0
+   Compiling wry v0.58.2
+   Compiling dlopen2 v0.8.2
+   Compiling async-channel v2.5.0
+   Compiling dbus v0.9.12
+   Compiling gdkwayland-sys v0.19.0
+   Compiling cargo_toml v1.0.1
+   Compiling keyboard-types v0.8.3
+   Compiling serialize-to-javascript v0.1.2
+   Compiling jarvis-voice v0.1.0 (/workspace/crates/jarvis-voice)
+   Compiling jarvis-codegraph v0.1.0 (/workspace/crates/jarvis-codegraph)
+   Compiling tauri-codegen v2.8.0
+   Compiling tauri-build v2.8.0
+   Compiling gdk-pixbuf v0.22.11
+   Compiling pango v0.22.9
+   Compiling soup3 v0.9.0
+   Compiling jarvis-pty v0.1.0 (/workspace/crates/jarvis-pty)
+   Compiling tauri v2.13.0
+   Compiling jarvis-desktop v0.1.0 (/workspace/apps/desktop/src-tauri)
+   Compiling gdk v0.19.0
+   Compiling tauri-macros v2.8.0
+   Compiling jarvis-memory v0.1.0 (/workspace/crates/jarvis-memory)
+   Compiling jarvisctl v0.1.0 (/workspace/crates/jarvisctl)
+   Compiling jarvis-plugins v0.1.0 (/workspace/crates/jarvis-plugins)
+   Compiling jarvis-rbac v0.1.0 (/workspace/crates/jarvis-rbac)
+   Compiling jarvis-store v0.1.0 (/workspace/crates/jarvis-store)
+   Compiling jarvis-workspace v0.1.0 (/workspace/crates/jarvis-workspace)
+   Compiling gdkx11 v0.19.0
+   Compiling jarvis-log v0.1.0 (/workspace/crates/jarvis-log)
+   Compiling jarvis-board v0.1.0 (/workspace/crates/jarvis-board)
+   Compiling jarvis-events v0.1.0 (/workspace/crates/jarvis-events)
+   Compiling webkit2gtk v3.1.0
+   Compiling tao v0.38.0
+   Compiling muda v0.22.2
+   Compiling tauri-runtime v2.13.0
+   Compiling tauri-runtime-wry v2.13.0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 45.07s
+     Running unittests src/lib.rs (target/debug/build/jarvis-agents/1228802c6945d754/out/jarvis_agents-1228802c6945d754)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/acceptance.rs (target/debug/build/jarvis-agents/0b83015cb3124217/out/acceptance-0b83015cb3124217)
+
+running 1 test
+test a_bridge_maps_t4_session_events_to_jarvis_events_start_approval_turn_and_nonzero_exit ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/acp_contract.rs (target/debug/build/jarvis-agents/58db62a08e63ae98/out/acp_contract-58db62a08e63ae98)
+
+running 36 tests
+test acp_schema_1_22_0_pins_protocol_version_1 ... ok
+test acp_schema_1_22_0_prompt_stop_reason_end_turn_maps_to_agent_finished ... ok
+test acp_schema_1_22_0_permission_without_tool_detail_is_rejected ... ok
+test acp_schema_1_22_0_command_permission_maps_to_agent_needs_input_kind_command ... ok
+test acp_schema_1_22_0_edit_inside_workspace_is_not_kind_file_write_outside_workspace ... ok
+test acp_schema_1_22_0_fetch_maps_to_kind_network ... ok
+test acp_schema_1_22_0_edit_outside_workspace_maps_to_kind_file_write_outside_workspace ... ok
+test acp_schema_1_22_0_v2_subject_permission_without_tool_call_is_rejected ... ok
+test acp_schema_1_22_0_permission_answer_selects_an_offered_option_and_parses ... ok
+test acp_schema_1_22_0_secret_read_maps_to_kind_secret ... ok
+test acp_schema_1_22_0_unknown_session_update_tag_is_rejected ... ok
+test acp_schema_1_22_0_session_update_tool_call_and_agent_message_chunk_parse_and_do_not_emit_needs_input ... ok
+test claude_code_2_1_220_assistant_text_normalizes_to_acp_agent_message_chunk ... ok
+test adapter_maps_do_not_emit_review_verdict_or_merged ... ok
+test claude_code_2_1_220_allow_and_deny_control_responses_match_the_request_id ... ok
+test claude_code_2_1_220_can_use_tool_missing_tool_name_is_rejected ... ok
+test claude_code_2_1_220_can_use_tool_bash_maps_to_kind_command ... ok
+test claude_code_2_1_220_system_init_maps_to_agent_started_and_result_maps_to_agent_finished ... ok
+test claude_code_2_1_220_secret_read_maps_to_kind_secret ... ok
+test codex_app_server_v2_command_approval_maps_to_kind_command ... ok
+test codex_app_server_v2_approval_missing_command_and_network_is_rejected ... ok
+test codex_app_server_v2_file_change_outside_workspace_maps_to_kind_file_write_outside_workspace ... ok
+test claude_code_2_1_220_write_outside_workspace_maps_to_kind_file_write_outside_workspace ... ok
+test claude_code_2_1_220_webfetch_maps_to_kind_network ... ok
+test codex_app_server_v2_secret_command_maps_to_kind_secret ... ok
+test codex_app_server_v2_accept_decline_and_cancel_decisions ... ok
+test codex_app_server_v2_permissions_write_outside_workspace_maps_to_kind_file_write_outside_workspace ... ok
+test gemini_cli_acp_edit_outside_workspace_maps_to_kind_file_write_outside_workspace ... ok
+test codex_app_server_v2_network_only_approval_maps_to_kind_network ... ok
+test codex_app_server_v2_turn_started_item_started_and_turn_completed_map_to_start_tool_event_and_finished ... ok
+test gemini_cli_acp_mcp_meta_is_preserved_on_the_schema_1_22_0_tool_call ... ok
+test gemini_cli_acp_fetch_maps_to_kind_network ... ok
+test gemini_cli_acp_secret_read_maps_to_kind_secret ... ok
+test gemini_cli_acp_unknown_option_id_is_rejected ... ok
+test gemini_cli_acp_session_update_tool_call_parses ... ok
+test gemini_cli_acp_permission_options_proceed_once_and_cancel_map_to_kind_command ... ok
+
+test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/lib.rs (target/debug/build/jarvis-board/7b7ddbb258faa38f/out/jarvis_board-7b7ddbb258faa38f)
+
+running 34 tests
+test canvas::tests::each_card_sits_on_the_stage_of_its_board_lane ... ok
+test canvas::tests::factory_canvas_projects_twelve_board_stages_from_the_event_log ... ok
+test acceptance::given_a_card_in_ready_to_merge_with_no_ci_result_when_merge_approved_arrives_then_the_result_is_rejection_ci_not_green ... ok
+test canvas::tests::elapsed_time_comes_from_lane_history_and_token_and_cost_figures_are_absent ... ok
+test canvas::tests::needs_input_shows_waiting_on_the_human_gate_stage ... ok
+test acceptance::given_a_review_verdict_from_the_authors_model_family_when_applied_then_the_result_is_rejection_same_family_review_and_the_card_stays_in_review ... ok
+test canvas::tests::qa_failure_shows_the_card_on_the_builder_stage_as_failed_and_the_verifier_stage_idle ... ok
+test acceptance::given_fewer_than_5_completed_visits_per_lane_when_eta_is_requested_then_it_returns_none ... ok
+test canvas::tests::template_edges_do_not_change_when_events_arrive ... ok
+test factory::tests::tony_states_land_in_needs_you ... ok
+test canvas::tests::live_state_is_idle_running_waiting_passed_failed_or_skipped ... ok
+test merge_intel::tests::a_failed_gate_is_a_failed_readiness_signal_and_is_not_shown_as_recorded ... ok
+test canvas::tests::gate_failure_and_red_ci_also_fail_the_builder_stage ... ok
+test merge_intel::tests::a_merged_card_does_not_raise_conflict_risk_against_an_open_card ... ok
+test merge_intel::tests::a_passing_gate_cross_family_review_qa_and_green_ci_are_recorded_readiness_signals ... ok
+test merge_intel::tests::a_same_family_review_leaves_cross_family_review_not_recorded ... ok
+test merge_intel::tests::conflict_risk_is_unknown_when_a_card_declares_no_touched_paths ... ok
+test merge_intel::tests::conflict_risk_names_the_overlapping_paths_when_two_open_cards_share_a_file ... ok
+test merge_intel::tests::distinct_files_in_the_same_directory_stay_clear ... ok
+test merge_intel::tests::parse_touched_paths_reads_a_list_and_an_inline_line ... ok
+test merge_intel::tests::review_readiness_stays_not_recorded_until_the_event_log_has_the_signal ... ok
+test merge_intel::tests::a_new_agent_finished_clears_stale_review_readiness ... ok
+test tests::advisory_gate_result_does_not_fail_the_card ... ok
+test acceptance::given_factory_machines_json_exported_from_the_factory_when_every_card_state_in_the_factory_has_a_lane_runs_then_all_roadmap_execution_autopilot_ship_and_proposal_states_map_to_a_lane ... ok
+test tests::agent_started_records_a_worktree_and_clears_other_workspaces_and_the_gates_note ... ok
+test tests::failed_gate_sends_work_back_and_needs_you_resumes_in_place ... ok
+test tests::happy_path_reaches_learned ... ok
+test tests::merge_needs_green_ci_and_human_approval ... ok
+test tests::out_of_order_and_unknown_cards_are_kept_for_audit ... ok
+test tests::needs_you_sorts_longest_wait_first ... ok
+test tests::same_family_review_is_rejected ... ok
+test tests::eta_refuses_to_guess_without_history_then_uses_percentiles ... ok
+test factory::tests::every_card_state_in_the_factory_has_a_lane ... ok
+test acceptance::crates_jarvis_board_implements_the_lane_table_in_docs_pack_research_board_landscape_md ... ok
+
+test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/jarvis-codegraph/52dc997e294d6408/out/jarvis_codegraph-52dc997e294d6408)
+
+running 1 test
+test spec::tests::duplicate_bullets_collapse ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/acceptance.rs (target/debug/build/jarvis-codegraph/28c43447ad182767/out/acceptance-28c43447ad182767)
+
+running 21 tests
+test a_graph_or_conflict_fixture_without_mock_is_refused ... ok
+test code_log_malformed_line_is_reported_with_its_number ... ok
+test duplicate_card_seq_is_rejected_and_the_stored_event_is_unchanged ... ok
+test fr_8_1_when_a_card_is_about_to_start_predict_overlap_from_touched_paths_and_callers_and_warn_past_the_threshold ... ok
+test fr_8_1_caller_overlap_warns_without_blocking_a_different_file ... ok
+test fr_8_1_overlap_ratio_is_shared_paths_over_expanded_paths ... ok
+test conflict_assign_back_is_a_mock_stub_and_does_not_invent_a_resolution ... ok
+test fr_8_1_callers_are_one_hop_and_callees_are_not_treated_as_overlap ... ok
+test fr_8_2_a_module_claim_covers_paths_inside_the_module ... ok
+test fr_8_2_a_path_claim_does_not_cover_children ... ok
+test fr_8_2_a_second_card_that_needs_a_claimed_path_is_sequenced_after_the_first ... ok
+test fr_8_1_prediction_replays_from_the_event_log_without_reading_the_graph ... ok
+test fr_8_1_overlap_at_the_threshold_does_not_warn ... ok
+test fr_8_2_a_second_card_that_needs_a_claimed_path_waits ... ok
+test fr_8_2_after_the_holder_releases_the_sequenced_card_can_claim ... ok
+test fr_8_6_conflict_is_assigned_back_to_the_owning_agent_with_both_diffs_and_the_base ... ok
+test replay_rejects_a_second_claim_on_a_held_path_and_keeps_the_first_owner ... ok
+test fr_8_2_overlapping_pair_is_sequenced_and_a_disjoint_card_claims_immediately ... ok
+test fr_8_2_closing_the_holder_frees_the_path ... ok
+test touched_paths_are_read_from_the_spec_section_and_ignore_other_mentions ... ok
+test replay_fixture_matches_the_proposer ... ok
+
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/jarvis-desktop/342556e9bd47938f/out/jarvis_desktop-342556e9bd47938f)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (target/debug/build/jarvis-desktop/7111f27f4541c30f/out/jarvis_desktop-7111f27f4541c30f)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/jarvis-events/282c347596ed4b00/out/jarvis_events-282c347596ed4b00)
+
+running 6 tests
+test tests::bad_line_is_reported_with_its_number ... ok
+test tests::spec_approved_without_touched_paths_parses_as_an_empty_list ... ok
+test tests::acceptance_jsonl_file_malformed_on_line_2_errors_starting_with_line_2 ... ok
+test tests::round_trips_through_json ... ok
+test tests::acceptance_envelope_correlation_and_event_kind_match_the_contract ... ok
+test tests::acceptance_json_schema_file_is_generated_from_the_rust_types ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/jarvis-log/3afc2b193b240882/out/jarvis_log-3afc2b193b240882)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/acceptance.rs (target/debug/build/jarvis-log/bbed855145557ff8/out/acceptance-bbed855145557ff8)
+
+running 12 tests
+test github_openai_aws_slack_and_xai_token_prefixes_are_redacted ... ok
+test pem_private_key_is_redacted_before_the_line_is_written ... ok
+test api_key_assignment_is_redacted_before_the_line_is_written ... ok
+test multiple_secrets_in_one_message_are_all_absent_from_the_sink ... ok
+test jwt_is_redacted_before_the_line_is_written ... ok
+test nested_secret_field_is_redacted ... ok
+test bearer_authorization_value_is_redacted_before_the_line_is_written ... ok
+test redaction_happens_before_write_so_the_sink_never_receives_the_secret ... ok
+test query_string_secret_is_redacted ... ok
+test password_field_value_is_redacted_and_absent_from_the_sink ... ok
+test structured_line_is_one_json_object_with_ts_ms_level_target_message_and_fields ... ok
+test text_with_no_secret_is_unchanged ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/jarvis-memory/1a2375bcfa7656d3/out/jarvis_memory-1a2375bcfa7656d3)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/acceptance.rs (target/debug/build/jarvis-memory/3e04f56331992db9/out/acceptance-3e04f56331992db9)
+
+running 7 tests
+test fr_10_2_learned_card_retains_done_failed_and_why_linked_to_the_cards_events ... ok
+test fr_10_3_lesson_stores_id_source_run_scope_root_cause_evidence_action_status_confidence_version_and_date ... ok
+test fr_10_1_hindsight_banks_per_user_project_and_agent_role_and_agent_reads_only_named_banks ... ok
+test fr_10_5_measure_whether_the_warned_failure_still_happens_and_retire_after_the_window ... ok
+test fr_10_4_retrieve_at_most_n_lessons_default_5_ranked_by_scope_match_and_measured_effect ... ok
+test fr_20_5_brain_fold_regroups_by_bank_and_lights_lessons_by_measured_effect ... ok
+test persistence_stub_reopens_the_same_sqlite_file_and_is_not_a_hindsight_service ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running unittests src/lib.rs (target/debug/build/jarvis-plugins/9a146f9f394bd30e/out/jarvis_plugins-9a146f9f394bd30e)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/acceptance.rs (target/debug/build/jarvis-plugins/e8ca35104388f495/out/acceptance-e8ca35104388f495)
+
+running 6 tests
+test skill_manifest_reads_skill_md_frontmatter_name_and_description ... ok
+test a_named_secret_stays_disabled_until_explicit_admin_approval ... ok
+test fr_12_6_marketplace_catalog_stays_separate_from_the_runtime_registry ... ok
+test install_and_remove_hooks_are_identifiers_recorded_without_running ... ok
+test fr_12_4_plugin_manifest_has_id_version_compatibility_permissions_config_schema_secrets_health_check_install_and_remove_hooks ... ok
+test fr_12_5_shell_on_host_network_any_host_or_secrets_stay_disabled_until_explicit_admin_approval ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/jarvis-pty/e3fa40e780fff647/out/jarvis_pty-e3fa40e780fff647)
+
+running 10 tests
+test detect::tests::a_prompt_without_a_newline_is_still_the_ending_line ... ok
+test detect::tests::ansi_color_and_carriage_return_still_see_the_prompt ... ok
+test scrollback::tests::a_line_split_across_pushes_is_one_line ... ok
+test scrollback::tests::search_is_case_insensitive_and_a_blank_query_matches_nothing ... ok
+test detect::tests::new_output_after_the_flag_clears_it ... ok
+test detect::tests::each_pattern_matches_at_500ms_and_keeps_the_line_case ... ok
+test detect::tests::ordinary_output_cancels_a_pending_prompt ... ok
+test detect::tests::new_output_before_500ms_restarts_the_quiet_period ... ok
+test detect::tests::ordinary_output_never_arms_the_timer ... ok
+test scrollback::tests::keeps_the_last_10000_lines_and_drops_the_rest ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/control_room.rs (target/debug/build/jarvis-pty/966295791dee784d/out/control_room-966295791dee784d)
+
+running 4 tests
+test the_process_inspector_reads_pid_cwd_program_and_running_state_from_the_pty_session ... ok
+test the_terminal_wall_lists_every_pty_labelled_with_project_card_agent_and_owner ... ok
+test searchable_scrollback_returns_matching_lines_from_the_daemon_buffer ... ok
+test a_terminal_waiting_for_input_is_flagged_on_the_wall ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.51s
+
+     Running tests/needs_input.rs (target/debug/build/jarvis-pty/217a24aa7a240295/out/needs_input-217a24aa7a240295)
+
+running 3 tests
+test given_output_ending_with_a_line_matching_yn_password_continue_or_press_enter_when_500_ms_pass_with_no_new_output_then_the_session_emits_agent_needs_input_with_that_line_as_reason ... ok
+test given_a_human_owned_session_when_the_same_output_appears_then_only_a_ui_flag_is_set_and_no_board_event_is_emitted ... ok
+test given_new_output_after_the_flag_then_the_flag_clears_and_agent_resumed_is_emitted_for_agent_owned_sessions ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.02s
+
+     Running tests/sessions.rs (target/debug/build/jarvis-pty/8e6403935829d011/out/sessions-8e6403935829d011)
+
+running 3 tests
+test new_crate_jarvis_pty_spawns_a_pty_in_a_given_cwd_with_given_env_exposes_resize_write_and_an_output_stream_sessions_keyed_by_id ... ok
+test given_the_client_disconnects_and_reconnects_when_reattached_then_the_last_10000_lines_of_scrollback_are_replayed ... ok
+test get_v1_terminals_id_attach_websocket_streams_output_and_accepts_input ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/throughput.rs (target/debug/build/jarvis-pty/e4bd7038c6b675d1/out/throughput-e4bd7038c6b675d1)
+
+running 1 test
+test given_a_session_running_yes_pipe_head_c_50000000_when_attached_then_all_50_mb_arrive_and_the_process_stays_under_300_mb_rss ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 16.40s
+
+     Running unittests src/lib.rs (target/debug/build/jarvis-rbac/87670b32f075cc6f/out/jarvis_rbac-87670b32f075cc6f)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/acceptance.rs (target/debug/build/jarvis-rbac/27f3977279a979e7/out/acceptance-27f3977279a979e7)
+
+running 14 tests
+test first_release_feature_flag_defaults_to_single_org ... ok
+test an_agent_grant_cannot_include_human_only_permissions_and_a_member_cannot_grant ... ok
+test given_the_flag_is_off_when_another_org_is_requested_then_the_result_is_not_found ... ok
+test agents_never_inherit_the_humans_full_permissions ... ok
+test every_table_in_the_first_migration_carries_org_id ... ok
+test roles_are_owner_admin_member_and_viewer ... ok
+test audit_entries_are_append_only ... ok
+test given_a_viewer_in_the_same_org_when_they_request_merge_approve_then_the_result_is_forbidden ... ok
+test an_agent_grant_of_read_does_not_allow_the_humans_other_permissions ... ok
+test given_an_organisation_b_record_is_requested_by_an_organisation_a_user_when_the_flag_is_on_then_the_result_is_not_found ... ok
+test given_the_flag_is_off_when_the_default_org_is_requested_then_access_is_allowed ... ok
+test multi_tenancy_rows_can_exist_while_the_flag_off_release_stays_single_org ... ok
+test opening_the_directory_twice_keeps_migration_1_and_one_local_org_seed ... ok
+test when_the_flag_is_on_the_local_operator_bypass_is_not_found ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running unittests src/lib.rs (target/debug/build/jarvis-store/95841160e939bed4/out/jarvis_store-95841160e939bed4)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/append_only.rs (target/debug/build/jarvis-store/59ac62321d70df29/out/append_only-59ac62321d70df29)
+
+running 4 tests
+test there_is_no_update_or_delete_api_on_the_events_table ... ok
+test given_an_event_with_an_existing_card_id_seq_when_inserted_then_the_insert_fails_with_a_duplicate_error_and_the_stored_event_is_unchanged ... ok
+test new_crate_jarvis_store_writes_events_to_sqlite_table_events_with_id_text_pk_org_id_project_id_card_id_seq_integer_ts_ms_integer_kind_text_body_json_and_unique_index_on_card_id_seq ... ok
+test given_10000_events_written_then_the_process_killed_with_sigkill_when_reopened_then_all_committed_events_read_back_in_seq_order ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s
+
+     Running unittests src/lib.rs (target/debug/build/jarvis-voice/94968e396cc25ade/out/jarvis_voice-94968e396cc25ade)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/acceptance.rs (target/debug/build/jarvis-voice/3697512a4e027921/out/acceptance-3697512a4e027921)
+
+running 10 tests
+test cascade_config_uses_gpt_realtime_whisper_and_elevenlabs ... ok
+test local_pipeline_audio_stays_on_the_machine ... ok
+test elevenagents_conversation_endpoint_is_the_prd_websocket ... ok
+test speech_to_speech_config_picks_gpt_realtime_2_gemini_3_8_live_or_elevenagents ... ok
+test speech_to_speech_requires_a_configured_model ... ok
+test unknown_speech_model_is_not_allowed ... ok
+test gemini_live_2_5_flash_native_audio_is_rejected ... ok
+test switching_speech_model_is_a_config_change ... ok
+test voice_provider_trait_config_selects_local_cascade_and_speech_to_speech ... ok
+test voice_config_json_round_trip_and_invalid_json_fails ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/jarvis-workspace/f2b5856f4d5c9da4/out/jarvis_workspace-f2b5856f4d5c9da4)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/acceptance.rs (target/debug/build/jarvis-workspace/557e4bb8c4017107/out/acceptance-557e4bb8c4017107)
+
+running 4 tests
+test given_card_c42_with_slug_fix_login_on_repo_r_at_base_commit_b_when_ensure_runs_then_a_worktree_exists_at_data_worktrees_r_c42_on_branch_jarvis_c42_fix_login_whose_parent_commit_is_b ... ok
+test given_ensure_runs_twice_then_the_second_call_returns_the_same_workspace_without_error ... ok
+test new_crate_jarvis_workspace_with_trait_workspace_provider_ensure_stop_reset_destroy_list_and_worktree_provider_implementation ... ok
+test given_the_branch_name_already_exists_on_the_remote_when_ensure_runs_then_it_appends_2_and_records_the_final_name ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running tests/apple_vz.rs (target/debug/build/jarvis-workspace/e6a1671f4eb6eec9/out/apple_vz-e6a1671f4eb6eec9)
+
+running 6 tests
+test a_path_segment_that_escapes_the_guest_root_is_rejected_and_creates_nothing ... ok
+test virtualization_framework_is_not_linked_and_no_linux_guest_is_available ... ok
+test golden_snapshot_hook_exposes_an_under_5_second_readiness_target_that_is_not_measured ... ok
+test framework_backend_refuses_ensure_stop_reset_destroy_and_list_without_starting_a_guest ... ok
+test given_mock_ensure_runs_twice_then_the_second_call_attaches_the_same_guest ... ok
+test apple_vz_provider_implements_workspace_provider_and_records_provision_attach_and_destroy_as_mock ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/container_provider.rs (target/debug/build/jarvis-workspace/5ff1de7c26233613/out/container_provider-5ff1de7c26233613)
+
+running 6 tests
+test fr_7_5_injects_only_secrets_named_by_the_card_manifest ... ok
+test fr_7_4_egress_allowlist_allows_model_gateway_package_registries_and_git_host_only ... ok
+test fr_7_1_container_provider_optional_gvisor_runsc_or_runc_and_not_a_microvm ... ok
+test container_supervisor_ensure_stop_reset_destroy_list_and_second_ensure_returns_the_same_workspace ... ok
+test fr_7_6_merged_or_dropped_archives_then_destroys_after_retention ... ok
+test fr_7_7_budget_pause_sets_blocked_reason_for_cpu_memory_and_time ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (target/debug/build/jarvisctl/98030093dce6305e/out/jarvisctl-98030093dce6305e)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/jarvisd/d5ae90085e8c00ae/out/jarvisd-d5ae90085e8c00ae)
+
+running 2 tests
+test mobile::tests::host_must_be_http_or_https ... ok
+test mobile::tests::qr_payload_is_a_jarvis_pair_url_with_the_host_and_code ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (target/debug/build/jarvisd/973ee3dee6bb022c/out/jarvisd-973ee3dee6bb022c)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/acceptance.rs (target/debug/build/jarvisd/0e68e4ddb3ea2cb1/out/acceptance-0e68e4ddb3ea2cb1)
+
+running 3 tests
+test given_the_port_is_taken_when_the_daemon_starts_then_it_exits_with_code_2_and_prints_port_7341_in_use ... ok
+test given_the_daemon_is_running_when_get_v1_health_is_called_then_it_returns_200_with_status_ok_and_version_crate_version ... ok
+test new_binary_crate_jarvisd_tokio_axum_binds_127_0_0_1_7341_by_default_port_overrides ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/board.rs (target/debug/build/jarvisd/1e73ab2df12f85b5/out/board-1e73ab2df12f85b5)
+
+running 3 tests
+test get_v1_projects_id_board_returns_lanes_in_the_order_used_by_jarvis_board_with_cards_and_eta_fields ... ok
+test given_the_sample_log_examples_events_jsonl_imported_when_the_board_is_requested_then_pty_pool_is_in_needs_you_and_one_rejection_same_family_review_is_listed ... ok
+test given_the_daemon_restarts_when_the_board_is_requested_then_it_equals_the_board_before_restart ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+     Running tests/brain.rs (target/debug/build/jarvisd/fc6188fac7787acc/out/brain-fc6188fac7787acc)
+
+running 1 test
+test get_brain_returns_the_local_stub_fold_for_that_project_without_inventing_neurons ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/desktop.rs (target/debug/build/jarvisd/dd90399320d1820e/out/desktop-dd90399320d1820e)
+
+running 2 tests
+test given_jarvisd_is_already_running_the_shell_connects_instead_of_starting_a_second_one ... ok
+test tauri_shell_starts_jarvisd_if_it_is_not_running ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/enterprise.rs (target/debug/build/jarvisd/26d8ceff14fbab57/out/enterprise-26d8ceff14fbab57)
+
+running 2 tests
+test given_jarvis_enterprise_rbac_is_1_when_get_v1_enterprise_is_called_then_the_mode_is_multi_org ... ok
+test given_the_daemon_starts_without_jarvis_enterprise_rbac_when_get_v1_enterprise_is_called_then_the_mode_is_single_org ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/event_contract_replay.rs (target/debug/build/jarvisd/b7cc5be34f0a0b96/out/event_contract_replay-b7cc5be34f0a0b96)
+
+running 7 tests
+test import_batch_with_a_duplicate_card_seq_rolls_back_and_replay_omits_it ... ok
+test post_v1_events_out_of_order_illegal_transition_and_duplicate_idea_are_absent_after_restart_replay ... ok
+test replay_learned_and_dropped_are_terminal_and_drop_from_shipped_needs_you_and_ideas_survives_restart ... ok
+test replay_seq_gap_file_order_unknown_card_duplicate_idea_and_illegal_transition_match_after_restart ... ok
+test replay_rejections_are_exactly_the_event_contract_set_and_match_board_apply_after_restart ... ok
+test replay_review_family_gates_and_needs_you_resume_match_after_restart ... ok
+test replay_merge_ci_lessons_blocked_and_pr_flags_match_after_restart ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+     Running tests/events.rs (target/debug/build/jarvisd/9ded5a1ff2cea9e2/out/events-9ded5a1ff2cea9e2)
+
+running 4 tests
+test get_v1_events_stream_is_a_websocket_that_pushes_each_stored_event_and_each_rejection_to_subscribers ... ok
+test post_v1_events_validates_against_schema_stores_via_event_store_append_applies_with_board_apply_and_returns_201_rejection_is_409_and_is_not_stored ... ok
+test given_an_event_whose_org_id_is_b_posted_with_a_token_bound_to_org_a_when_processed_then_the_response_is_404_and_nothing_is_stored ... ok
+test given_a_subscriber_connected_when_an_event_is_posted_then_the_subscriber_receives_it_within_250_ms ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
+
+     Running tests/factory.rs (target/debug/build/jarvisd/10c1f77bcbfc8949/out/factory-10c1f77bcbfc8949)
+
+running 4 tests
+test given_the_factory_checkout_is_missing_then_the_board_shows_factory_not_connected_and_keeps_native_cards ... ok
+test a_ticket_adapter_calls_roadmap_items_through_the_python_sidecar_and_emits_idea_captured_for_each_new_ticket_and_one_event_per_new_log_line ... ok
+test given_a_stale_version_token_when_jarvis_writes_then_the_write_is_refused_and_no_event_is_emitted ... ok
+test status_changes_go_through_roadmap_update_with_the_version_token_and_jarvis_never_writes_ticket_files ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+     Running tests/gates.rs (target/debug/build/jarvisd/b13e047d8e23af0b/out/gates-b13e047d8e23af0b)
+
+running 4 tests
+test given_a_gate_command_missing_on_the_machine_then_gate_result_is_failed_with_command_not_found_and_the_install_hint ... ok
+test when_agent_finished_is_posted_jarvisd_runs_each_commands_entry_and_emits_gate_result_with_exit_status_and_evidence ... ok
+test given_a_repo_without_gates_json_then_the_card_shows_no_gates_configured_and_stays_in_review ... ok
+test advisory_gates_emit_results_but_never_fail_the_card ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.48s
+
+     Running tests/merge_pr.rs (target/debug/build/jarvisd/0b2577863b183d8d/out/merge_pr-0b2577863b183d8d)
+
+running 3 tests
+test given_branch_protection_rejects_the_merge_the_card_shows_the_github_error_and_stays_in_ready_to_merge ... ok
+test merge_executes_via_the_github_api_squash_by_default_and_posts_merged_sha ... ok
+test merge_approval_is_refused_unless_ci_is_green_and_a_green_card_posts_merge_approved_by ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+
+     Running tests/mobile.rs (target/debug/build/jarvisd/48368767e4a5e097/out/mobile-48368767e4a5e097)
+
+running 7 tests
+test post_v1_mobile_pairings_returns_a_one_time_code_and_a_jarvis_pair_qr_payload ... ok
+test given_a_valid_code_when_the_phone_redeems_it_then_it_receives_a_device_token_and_the_device_is_listed ... ok
+test given_a_revoked_device_when_the_mobile_board_is_requested_then_it_is_unauthorized ... ok
+test given_a_paired_device_when_the_mobile_board_is_requested_then_it_matches_the_desktop_projection_and_a_foreign_org_is_404 ... ok
+test given_the_daemon_restarts_when_a_code_minted_before_the_restart_is_redeemed_then_the_device_token_works ... ok
+test given_an_expired_or_already_redeemed_code_when_redeem_is_called_then_no_device_token_is_issued ... ok
+test given_needs_you_and_a_green_merge_when_approvals_are_listed_then_a_decision_is_a_stub_that_writes_no_event ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+
+     Running tests/registry.rs (target/debug/build/jarvisd/e70006bbf4e81154/out/registry-e70006bbf4e81154)
+
+running 2 tests
+test fr_12_6_marketplace_get_is_unchanged_when_the_runtime_registry_gains_an_entry ... ok
+test fr_12_5_enable_before_admin_approval_is_refused ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/review.rs (target/debug/build/jarvisd/6baf29f8d0350330/out/review-6baf29f8d0350330)
+
+running 3 tests
+test given_no_agent_of_another_family_is_registered_the_api_refuses_with_no_reviewer_from_another_model_family ... ok
+test request_review_starts_a_different_family_on_a_read_only_checkout_of_the_head_sha_with_the_factory_prompt ... ok
+test the_reviewers_verdict_posts_review_verdict_with_its_family_and_the_sha ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+     Running tests/start_claude.rs (target/debug/build/jarvisd/b55f6d6f7889aa7b/out/start_claude-b55f6d6f7889aa7b)
+
+running 3 tests
+test given_a_card_not_in_ready_when_start_is_called_then_it_returns_409_with_the_current_lane ... ok
+test given_claude_code_is_not_installed_or_not_logged_in_when_start_is_called_then_it_returns_424_and_the_card_stays_ready ... ok
+test post_v1_cards_id_start_ensures_the_worktree_opens_a_pty_and_starts_claude_code_through_the_sidecar ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+     Running tests/start_codex.rs (target/debug/build/jarvisd/f8b9779c77372c92/out/start_codex-f8b9779c77372c92)
+
+running 2 tests
+test same_contract_as_us_011_for_codex_cli_with_family_open_ai ... ok
+test given_both_agents_started_on_two_cards_then_both_stream_output_concurrently_and_the_board_shows_both_in_working ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+     Running tests/t4_sidecar.rs (target/debug/build/jarvisd/76548dc005a14368/out/t4_sidecar-76548dc005a14368)
+
+running 3 tests
+test the_t4_server_runs_as_a_child_process_of_jarvisd_with_its_home_in_data_t4 ... ok
+test given_the_sidecar_crashes_when_jarvisd_detects_it_then_it_restarts_within_5_s_and_emits_blocked ... ok
+test integration_test_with_a_fake_provider_script_covers_each_mapping ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+   Doc-tests jarvis_agents
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests jarvis_board
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests jarvis_codegraph
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests jarvis_desktop
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests jarvis_events
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests jarvis_log
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests jarvis_memory
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests jarvis_plugins
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests jarvis_pty
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests jarvis_rbac
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests jarvis_store
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests jarvis_voice
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests jarvis_workspace
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests jarvisd
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+test_exit:0
+=== scripts/check-no-t3-branding.sh ===
+No upstream editor branding in distributed surfaces.
+brand_exit:0

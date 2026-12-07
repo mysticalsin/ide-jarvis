@@ -10,6 +10,7 @@ publish = false
 # tokio 1.54.1 MIT. jarvis-events is the in-workspace contract (UNLICENSED).
 [dependencies]
 jarvis-events = { path = "../jarvis-events" }
+jarvis-log = { path = "../jarvis-log" }
 serde.workspace = true
 serde_json.workspace = true
 tokio = { version = "=1.54.1", features = ["io-util", "macros", "process", "rt", "sync", "time"] }

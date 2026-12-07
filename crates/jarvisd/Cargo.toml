@@ -23,6 +23,7 @@ rusqlite = { version = "=0.43.0", features = ["bundled"] }
 sha2 = "=0.11.3"
 hex = "=0.4.3"
 jarvis-events = { path = "../jarvis-events" }
+jarvis-log = { path = "../jarvis-log" }
 jarvis-board = { path = "../jarvis-board" }
 jarvis-harness = { path = "../jarvis-harness" }
 jarvis-store = { path = "../jarvis-store" }
