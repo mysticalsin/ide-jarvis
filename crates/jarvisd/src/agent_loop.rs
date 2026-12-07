@@ -859,7 +859,7 @@ async fn execute_agent_loop(
                 break 'outer;
             }
             let call_name = call.name.clone();
-            let args_summary = summarize_args(&call.arguments);
+            let mut args_summary = summarize_args(&call.arguments);
             let _ = send_sse(
                 tx,
                 "tool_start",
@@ -894,6 +894,7 @@ async fn execute_agent_loop(
                     .await
                     {
                         AskOutcome::Run(approved_call, pre_edit, forced_apply) => {
+                            args_summary = summarize_args(&approved_call.arguments);
                             if let Some(prep) = pre_edit {
                                 (
                                     true,
