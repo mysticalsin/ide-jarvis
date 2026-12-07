@@ -14,6 +14,8 @@ import { GlobalSearch } from "./GlobalSearch";
 import { Inspector } from "./Inspector";
 import { LessonHook } from "../lessons/LessonHook";
 import { FactoryMergePanel, MergePanel, SignalRow } from "./MergeIntel";
+import { ReviewQueue } from "./ReviewQueue";
+import { reviewQueue } from "./reviewQueue";
 import { StickyNotesLayer, StickyNotesProvider, StickyNotesToggle } from "./StickyNotes";
 import type { BoardResponse, Card } from "./types";
 
@@ -278,6 +280,7 @@ export function BoardPage({ search }: BoardPageProps) {
   const [factoryError, setFactoryError] = useState<{ id: string; message: string } | null>(null);
   const [searchActive, setSearchActive] = useState(false);
   const [matchIds, setMatchIds] = useState<string[]>([]);
+  const [queueOpen, setQueueOpen] = useState(false);
 
   const requestId = useRef(0);
   const reload = useCallback(async () => {
@@ -475,6 +478,7 @@ export function BoardPage({ search }: BoardPageProps) {
   }, []);
 
   const nowMs = now ?? Date.now();
+  const queued = board ? reviewQueue(board, agents, nowMs) : [];
   const lines = board ? formatBoardLines(board, nowMs) : "";
   const cards = board ? board.lanes.flatMap((column) => column.cards) : [];
   const matchSet = new Set(matchIds);
@@ -500,6 +504,15 @@ export function BoardPage({ search }: BoardPageProps) {
           New idea
         </button>
         <StickyNotesToggle />
+        <button
+          type="button"
+          data-review-queue-toggle=""
+          data-review-queue-count={queued.length}
+          aria-expanded={queueOpen}
+          onClick={() => setQueueOpen((open) => !open)}
+        >
+          Review queue {queued.length}
+        </button>
         <button
           type="button"
           data-audit-toggle=""
@@ -565,6 +578,9 @@ export function BoardPage({ search }: BoardPageProps) {
           {board ? (
             <>
             <FleetStrip board={board} agents={agents} nowMs={nowMs} project={project} />
+            {queueOpen ? (
+              <ReviewQueue board={board} agents={agents} nowMs={nowMs} onRequest={requestReview} />
+            ) : null}
             <MergePanel cards={cards} />
             <FactoryMergePanel
               status={board.factory_status ?? "factory not connected"}
