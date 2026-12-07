@@ -64,12 +64,14 @@ function parseQuery(search: string): {
   project: string;
   initialThreadId: string | null;
   initialPrompt: string;
+  initialAutorun: boolean;
 } {
   const params = new URLSearchParams(search);
   return {
     project: params.get("project") || "jarvis",
     initialThreadId: params.get("thread") || null,
     initialPrompt: (params.get("prompt") ?? "").slice(0, 4000),
+    initialAutorun: params.get("autorun") === "1",
   };
 }
 
@@ -104,7 +106,7 @@ function shortTime(ts: number): string {
 }
 
 export function ThreadsWorkspace({ search }: { search: string }) {
-  const { project, initialThreadId, initialPrompt } = parseQuery(search);
+  const { project, initialThreadId, initialPrompt, initialAutorun } = parseQuery(search);
 
   // Core data
   const [ready, setReady] = useState(false);
@@ -148,7 +150,7 @@ export function ThreadsWorkspace({ search }: { search: string }) {
   const [prompt, setPrompt] = useState(initialPrompt);
   const [attachedFiles, setAttachedFiles] = useState<string[]>([]);
   const [includeDiff, setIncludeDiff] = useState(false);
-  const [agentMode, setAgentMode] = useState(false);
+  const [agentMode, setAgentMode] = useState(initialAutorun);
   const [agentApprovalMode, setAgentApprovalMode] = useState<"auto" | "ask">("auto");
   const [autoCodebase, setAutoCodebase] = useState(true);
   const [liveAgent, setLiveAgent] = useState<LiveAgentState | null>(null);
@@ -438,6 +440,7 @@ export function ThreadsWorkspace({ search }: { search: string }) {
     const params = new URLSearchParams(window.location.search);
     params.set("project", project);
     params.delete("prompt");
+    params.delete("autorun");
     if (activeThreadId) params.set("thread", activeThreadId);
     else params.delete("thread");
     const nextUrl = `/threads?${params.toString()}`;
@@ -689,6 +692,62 @@ export function ThreadsWorkspace({ search }: { search: string }) {
     },
     [activeThread, sending, executeAutonomousRun],
   );
+
+  const autorunFiredRef = useRef(false);
+  useEffect(() => {
+    if (!ready || !initialAutorun || autorunFiredRef.current) return;
+    if (models.length === 0) {
+      autorunFiredRef.current = true;
+      showBanner("Connect an LLM in Models & LLMs to run this prompt");
+      return;
+    }
+    const text = initialPrompt.trim();
+    if (!text) {
+      autorunFiredRef.current = true;
+      return;
+    }
+    if (!selectedModelKey || sending) return;
+    autorunFiredRef.current = true;
+    void (async () => {
+      setSending(true);
+      setSendError(null);
+      try {
+        let targetThread = activeThread;
+        if (!targetThread) {
+          targetThread = await createThreadRecord({
+            title: text.slice(0, 56),
+            workspaceMode: draftWorkspaceMode,
+            branchName: draftBranchName,
+            permMode: permissionMode,
+          });
+          setThreads((prev) => [targetThread!, ...prev]);
+          setActiveThreadId(targetThread.id);
+        }
+        setPrompt("");
+        await executeAutonomousRun({ thread: targetThread, promptText: text });
+      } catch (err) {
+        if ((err as Error)?.name !== "AbortError") {
+          setSendError(err instanceof Error ? err.message : "Failed to run starter prompt");
+        }
+        setLiveAgent(null);
+      } finally {
+        setSending(false);
+      }
+    })();
+  }, [
+    ready,
+    initialAutorun,
+    initialPrompt,
+    models.length,
+    selectedModelKey,
+    sending,
+    activeThread,
+    draftWorkspaceMode,
+    draftBranchName,
+    permissionMode,
+    executeAutonomousRun,
+    showBanner,
+  ]);
 
   // Send prompt (single thread OR multi-model parallel race!)
   const handleSend = async (event?: React.FormEvent) => {

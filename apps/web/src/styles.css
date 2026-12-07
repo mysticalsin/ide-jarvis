@@ -13948,3 +13948,23 @@ html[data-theme="light"] .cm-tok-attr {
     animation: none;
   }
 }
+
+/* ── P0-4 Welcome starter Run now ───────────────────────────────────────── */
+.welcome-template-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.welcome-template-card .welcome-template {
+  flex: 1;
+}
+
+.welcome-run-now {
+  width: 100%;
+  justify-content: center;
+  border-radius: var(--control-radius);
+  font-size: var(--text-xs);
+  min-height: var(--row-height);
+}

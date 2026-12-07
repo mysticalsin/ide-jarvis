@@ -142,10 +142,11 @@ async function readJson<T>(response: Response): Promise<T & { error?: string }> 
   return (await response.json().catch(() => ({}))) as T & { error?: string };
 }
 
-export function threadsHref(project: string, prompt: string): string {
+export function threadsHref(project: string, prompt: string, autorun = false): string {
   const params = new URLSearchParams();
   params.set("project", project);
   params.set("prompt", prompt);
+  if (autorun) params.set("autorun", "1");
   return `/threads?${params.toString()}`;
 }
 
@@ -895,21 +896,31 @@ function FirstTaskStep({ project, onLaunch }: { project: string; onLaunch: (href
       <div className="welcome-templates">
         {FIRST_TASKS.map((task) => {
           const href = threadsHref(project, task.prompt);
+          const runHref = threadsHref(project, task.prompt, true);
           return (
-            <a
-              key={task.id}
-              className="welcome-template"
-              href={href}
-              data-welcome-template={task.id}
-              onClick={(event) => {
-                if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
-                event.preventDefault();
-                void onLaunch(href);
-              }}
-            >
-              <strong>{task.label}</strong>
-              <span>{task.prompt}</span>
-            </a>
+            <div key={task.id} className="welcome-template-card">
+              <a
+                className="welcome-template"
+                href={href}
+                data-welcome-template={task.id}
+                onClick={(event) => {
+                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+                  event.preventDefault();
+                  void onLaunch(href);
+                }}
+              >
+                <strong>{task.label}</strong>
+                <span>{task.prompt}</span>
+              </a>
+              <button
+                type="button"
+                className="btn-accent welcome-run-now"
+                data-welcome-run-now={task.id}
+                onClick={() => void onLaunch(runHref)}
+              >
+                Run now
+              </button>
+            </div>
           );
         })}
       </div>
