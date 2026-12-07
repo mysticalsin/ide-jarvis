@@ -428,11 +428,39 @@ pub(crate) fn probe_ollama(address: &str) -> OllamaProbe {
     }
 }
 
+/// Decode an HTTP/1.1 `Transfer-Encoding: chunked` body; `None` on malformed framing.
+fn dechunk(body: &str) -> Option<String> {
+    let mut out = String::new();
+    let mut rest = body;
+    loop {
+        let (size_line, after) = rest.split_once("\r\n")?;
+        let size_hex = size_line.split(';').next().unwrap_or("").trim();
+        let size = usize::from_str_radix(size_hex, 16).ok()?;
+        if size == 0 {
+            return Some(out);
+        }
+        let chunk = after.get(..size)?;
+        out.push_str(chunk);
+        rest = after.get(size..)?.strip_prefix("\r\n")?;
+    }
+}
+
 fn parse_ollama_tags(response: &str) -> Vec<String> {
-    let body = response
-        .split_once("\r\n\r\n")
-        .map(|(_, b)| b)
-        .unwrap_or("");
+    let Some((head, raw_body)) = response.split_once("\r\n\r\n") else {
+        return Vec::new();
+    };
+    let chunked = head.lines().any(|line| {
+        let lower = line.to_ascii_lowercase();
+        lower.starts_with("transfer-encoding:") && lower.contains("chunked")
+    });
+    let body = if chunked {
+        match dechunk(raw_body) {
+            Some(decoded) => decoded,
+            None => return Vec::new(),
+        }
+    } else {
+        raw_body.to_string()
+    };
     let Ok(parsed) = serde_json::from_str::<Value>(body.trim()) else {
         return Vec::new();
     };
@@ -575,5 +603,22 @@ mod tests {
         assert!(!probe.reachable);
         assert!(probe.models.is_empty());
         assert!(started.elapsed() < Duration::from_secs(2));
+    }
+
+    /// P0-1: a chunked `/api/tags` answer (as Go's net/http may send) still yields model names.
+    #[test]
+    fn ollama_tags_parse_handles_chunked_transfer_encoding() {
+        let body = r#"{"models":[{"name":"llama3.3:latest"}]}"#;
+        let (a, b) = body.split_at(10);
+        let response = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n{:x}\r\n{a}\r\n{:x}\r\n{b}\r\n0\r\n\r\n",
+            a.len(),
+            b.len()
+        );
+        assert_eq!(parse_ollama_tags(&response), ["llama3.3:latest"]);
+        assert!(parse_ollama_tags(
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n{}\r\n0\r\n\r\n"
+        )
+        .is_empty());
     }
 }
