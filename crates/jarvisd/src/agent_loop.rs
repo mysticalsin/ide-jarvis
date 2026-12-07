@@ -9,25 +9,27 @@
 //!   enforced egress policy), feeding stdout/stderr/exit_code back into the loop so the
 //!   agent can self-heal compiler and test failures automatically!
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::convert::Infallible;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::AtomicBool;
-use std::sync::Arc;
-use std::time::Instant;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
-use axum::extract::Path as AxumPath;
+use axum::extract::{Path as AxumPath, Query};
 use axum::http::StatusCode;
 use axum::response::sse::{Event, KeepAlive, Sse};
-use axum::routing::post;
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use futures_util::stream::Stream;
+use jarvis_events::RequestKind;
 use jarvis_harness::{HarnessCatalog, TaskSelectionRequest, TaskSelectionResult};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot, Notify};
 
 use crate::llm_stream::ToolCallFilter;
 use crate::workspace_code::{AgentToolTrace, FileCheckpoint, ProposedEdit, ThreadTurn};
@@ -36,8 +38,70 @@ use crate::{board_route, code_intel, llm, sandbox, workspace_code};
 const MAX_TOOL_OUTPUT_CHARS: usize = 6_000;
 const MAX_AGENT_STEPS_CAP: usize = 8;
 
+#[derive(Debug, Clone)]
+enum ApprovalDecision {
+    Approve,
+    Reject,
+    Edit {
+        command: Option<String>,
+        content: Option<String>,
+    },
+}
+
+struct ActiveRun {
+    thread_id: String,
+    cancelled: Arc<AtomicBool>,
+    cancel_notify: Arc<Notify>,
+    pending: Mutex<HashMap<String, oneshot::Sender<ApprovalDecision>>>,
+}
+
+static ACTIVE_RUNS: OnceLock<Mutex<HashMap<String, Arc<ActiveRun>>>> = OnceLock::new();
+static RUN_SEQ: AtomicU64 = AtomicU64::new(1);
+
+fn active_runs() -> &'static Mutex<HashMap<String, Arc<ActiveRun>>> {
+    ACTIVE_RUNS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+struct RunGuard(String);
+
+impl Drop for RunGuard {
+    fn drop(&mut self) {
+        if let Ok(mut map) = active_runs().lock() {
+            if let Some(run) = map.remove(&self.0) {
+                if let Ok(mut pending) = run.pending.lock() {
+                    pending.clear();
+                }
+            }
+        }
+    }
+}
+
+fn next_run_id() -> String {
+    let seq = RUN_SEQ.fetch_add(1, Ordering::Relaxed);
+    let ts = workspace_code::now_ms_pub();
+    format!("run-{ts}-{seq}")
+}
+
+fn approval_timeout() -> Duration {
+    let ms = std::env::var("JARVIS_APPROVAL_TIMEOUT_MS")
+        .ok()
+        .and_then(|s| s.trim().parse::<u64>().ok())
+        .unwrap_or(300_000)
+        .clamp(50, 600_000);
+    Duration::from_millis(ms)
+}
+
 pub fn router() -> Router {
-    Router::new().route("/v1/code/threads/{id}/agent-run", post(run_agent_stream))
+    Router::new()
+        .route("/v1/code/threads/{id}/agent-run", post(run_agent_stream))
+        .route(
+            "/v1/code/threads/{id}/agent-run/{run_id}/decision",
+            post(post_agent_decision),
+        )
+        .route(
+            "/v1/code/threads/{id}/permissions",
+            get(list_thread_permissions),
+        )
 }
 
 fn default_project() -> String {
@@ -66,11 +130,164 @@ struct AgentRunBody {
     #[serde(default)]
     permission_mode: Option<String>,
     #[serde(default)]
+    mode: Option<String>,
+    #[serde(default)]
+    allow_tools: Vec<String>,
+    #[serde(default)]
     max_steps: Option<usize>,
 }
 
 fn default_true() -> bool {
     true
+}
+
+#[derive(Deserialize)]
+struct DecisionBody {
+    #[serde(default)]
+    approval_id: Option<String>,
+    decision: String,
+    #[serde(default)]
+    command: Option<String>,
+    #[serde(default)]
+    content: Option<String>,
+}
+
+#[derive(Deserialize, Default)]
+struct PermissionsQuery {
+    #[serde(default)]
+    project: Option<String>,
+}
+
+async fn post_agent_decision(
+    AxumPath((thread_id, run_id)): AxumPath<(String, String)>,
+    Json(body): Json<DecisionBody>,
+) -> Response {
+    let raw_dec = body.decision.trim().to_ascii_lowercase();
+    let parsed_decision = match raw_dec.as_str() {
+        "approve" => ApprovalDecision::Approve,
+        "reject" => ApprovalDecision::Reject,
+        "edit" => {
+            let cmd = body
+                .command
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(ToOwned::to_owned);
+            let content = body.content.clone();
+            if cmd.is_none() && content.is_none() {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({ "error": "decision=edit requires non-empty command or content" })),
+                )
+                    .into_response();
+            }
+            ApprovalDecision::Edit {
+                command: cmd,
+                content,
+            }
+        }
+        other => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "error": format!("unknown decision `{other}`; expected approve|reject|edit") })),
+            )
+                .into_response();
+        }
+    };
+
+    let run = {
+        let Ok(map) = active_runs().lock() else {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "error": "active runs lock poisoned" })),
+            )
+                .into_response();
+        };
+        map.get(&run_id)
+            .filter(|r| r.thread_id == thread_id)
+            .cloned()
+    };
+    let Some(run) = run else {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(json!({ "error": format!("active run not found: {run_id}") })),
+        )
+            .into_response();
+    };
+
+    let (chosen_id, sender) = {
+        let Ok(mut pending) = run.pending.lock() else {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "error": "pending lock poisoned" })),
+            )
+                .into_response();
+        };
+        let key = if let Some(aid) = body
+            .approval_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            aid.to_string()
+        } else if pending.len() == 1 {
+            pending.keys().next().cloned().unwrap_or_default()
+        } else if pending.is_empty() {
+            return (
+                StatusCode::NOT_FOUND,
+                Json(json!({ "error": "no pending approval for run" })),
+            )
+                .into_response();
+        } else {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "error": "multiple approvals pending; specify approval_id" })),
+            )
+                .into_response();
+        };
+        let Some(tx) = pending.remove(&key) else {
+            return (
+                StatusCode::NOT_FOUND,
+                Json(json!({ "error": format!("pending approval `{key}` not found") })),
+            )
+                .into_response();
+        };
+        (key, tx)
+    };
+
+    if sender.send(parsed_decision).is_err() {
+        return (
+            StatusCode::GONE,
+            Json(json!({ "error": "approval waiter already closed" })),
+        )
+            .into_response();
+    }
+
+    (
+        StatusCode::OK,
+        Json(json!({
+            "ok": true,
+            "run_id": run_id,
+            "approval_id": chosen_id,
+            "decision": raw_dec,
+        })),
+    )
+        .into_response()
+}
+
+async fn list_thread_permissions(
+    AxumPath(thread_id): AxumPath<String>,
+    Query(query): Query<PermissionsQuery>,
+) -> Response {
+    let project = query.project.as_deref().unwrap_or("jarvis");
+    match board_route::list_agent_permission_events(project, &thread_id) {
+        Ok(events) => (StatusCode::OK, Json(json!({ "events": events }))).into_response(),
+        Err(msg) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": msg })),
+        )
+            .into_response(),
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -257,6 +474,28 @@ async fn execute_agent_loop(
             .as_deref()
             .or(Some(existing.permission_mode.as_str())),
     );
+    let approval_mode = if permission_mode == "plan" {
+        "plan"
+    } else if body.mode.as_deref() == Some("ask")
+        || (body.mode.is_none() && permission_mode == "ask")
+    {
+        "ask"
+    } else {
+        "auto"
+    };
+
+    let run_id = next_run_id();
+    let active_run = Arc::new(ActiveRun {
+        thread_id: thread_id.clone(),
+        cancelled: Arc::new(AtomicBool::new(false)),
+        cancel_notify: Arc::new(Notify::new()),
+        pending: Mutex::new(HashMap::new()),
+    });
+    if let Ok(mut map) = active_runs().lock() {
+        map.insert(run_id.clone(), Arc::clone(&active_run));
+    }
+    let _run_guard = RunGuard(run_id.clone());
+
     let root_str = body.root.as_deref().or(existing.workspace_root.as_deref());
     let ws_root = resolve_agent_root(&project, root_str);
 
@@ -283,8 +522,10 @@ async fn execute_agent_loop(
         "status",
         json!({
             "phase": "started",
+            "run_id": run_id,
             "thread_id": thread_id,
             "permission_mode": permission_mode,
+            "approval_mode": approval_mode,
             "max_steps": max_steps,
             "vm_backend": vm_backend,
             "harness": harness_pick.as_ref().map(|h| json!({
@@ -417,11 +658,11 @@ async fn execute_agent_loop(
     let mut total_scrubbed = 0usize;
     let mut hud = HudTotals::default();
 
-    for step in 1..=max_steps {
+    'outer: for step in 1..=max_steps {
         let _ = send_sse(
             tx,
             "status",
-            json!({ "phase": "thinking", "step": step, "max_steps": max_steps }),
+            json!({ "phase": "thinking", "run_id": run_id, "step": step, "max_steps": max_steps }),
         )
         .await;
 
@@ -462,6 +703,7 @@ async fn execute_agent_loop(
                 apply_or_record_edit(
                     &ws_root,
                     &permission_mode,
+                    false,
                     step,
                     edit,
                     preview,
@@ -491,38 +733,121 @@ async fn execute_agent_loop(
         });
 
         let mut tool_results_block = String::new();
-        for call in calls {
+        for (call_idx, call) in calls.into_iter().enumerate() {
+            let call_name = call.name.clone();
             let args_summary = summarize_args(&call.arguments);
             let _ = send_sse(
                 tx,
                 "tool_start",
                 json!({
                     "step": step,
-                    "tool": call.name,
+                    "tool": call_name,
                     "args_summary": args_summary,
                 }),
             )
             .await;
 
             let t0 = Instant::now();
-            let cancel_flag = Arc::new(AtomicBool::new(false));
-            let (ok, summary, output, vm_iso, vm_be, maybe_edit, diff_preview) =
-                execute_single_tool(
-                    &project,
-                    &ws_root,
-                    &permission_mode,
-                    step,
-                    &call,
-                    tx,
-                    cancel_flag,
-                )
-                .await;
+            let needs_approval = approval_mode == "ask"
+                && !body.allow_tools.iter().any(|allowed| allowed == &call_name)
+                && matches!(call_name.as_str(), "run_command" | "edit_file");
+
+            let (ok, summary, output, vm_iso, vm_be, maybe_edit, diff_preview, force_apply) =
+                if needs_approval {
+                    match await_ask_approval(
+                        &active_run,
+                        &run_id,
+                        &project,
+                        existing.card_id.as_deref(),
+                        &thread_id,
+                        &ws_root,
+                        &permission_mode,
+                        step,
+                        call_idx,
+                        call,
+                        tx,
+                    )
+                    .await
+                    {
+                        AskOutcome::Run(approved_call, pre_edit, forced_apply) => {
+                            if let Some(prep) = pre_edit {
+                                (
+                                    true,
+                                    prep.summary,
+                                    prep.output,
+                                    false,
+                                    None,
+                                    Some(prep.edit),
+                                    prep.diff_preview,
+                                    forced_apply,
+                                )
+                            } else {
+                                let (ok, sum, out, iso, be, ed, dp) = execute_single_tool(
+                                    &project,
+                                    &ws_root,
+                                    &permission_mode,
+                                    step,
+                                    &approved_call,
+                                    tx,
+                                    Arc::clone(&active_run.cancelled),
+                                )
+                                .await;
+                                (ok, sum, out, iso, be, ed, dp, forced_apply)
+                            }
+                        }
+                        AskOutcome::Denied(reason) => {
+                            let cancelled_now = active_run.cancelled.load(Ordering::SeqCst);
+                            let dur_ms = u64::try_from(t0.elapsed().as_millis()).unwrap_or(0);
+                            let trace = AgentToolTrace {
+                                step,
+                                tool: reason.tool.clone(),
+                                args_summary: args_summary.clone(),
+                                ok: false,
+                                summary: reason.message.clone(),
+                                output_preview: reason.message.clone(),
+                                duration_ms: dur_ms,
+                                vm_isolated: false,
+                                vm_backend: None,
+                                diff_preview: None,
+                            };
+                            let _ = send_sse(
+                                tx,
+                                "tool_result",
+                                serde_json::to_value(&trace).unwrap_or(json!({})),
+                            )
+                            .await;
+                            tool_traces.push(trace);
+                            tool_results_block.push_str(&format!(
+                                "<tool_result name=\"{}\" ok=\"false\">\n{}\n</tool_result>\n",
+                                reason.tool, reason.message
+                            ));
+                            if cancelled_now {
+                                break 'outer;
+                            }
+                            continue;
+                        }
+                    }
+                } else {
+                    let (ok, sum, out, iso, be, ed, dp) = execute_single_tool(
+                        &project,
+                        &ws_root,
+                        &permission_mode,
+                        step,
+                        &call,
+                        tx,
+                        Arc::clone(&active_run.cancelled),
+                    )
+                    .await;
+                    (ok, sum, out, iso, be, ed, dp, false)
+                };
+
             let dur_ms = u64::try_from(t0.elapsed().as_millis()).unwrap_or(0);
 
             if let Some(edit) = maybe_edit {
                 apply_or_record_edit(
                     &ws_root,
                     &permission_mode,
+                    force_apply,
                     step,
                     edit,
                     diff_preview.clone(),
@@ -539,7 +864,7 @@ async fn execute_agent_loop(
             let preview: String = output.chars().take(1_200).collect();
             let trace = AgentToolTrace {
                 step,
-                tool: call.name.clone(),
+                tool: call_name.clone(),
                 args_summary: args_summary.clone(),
                 ok,
                 summary: summary.clone(),
@@ -560,7 +885,7 @@ async fn execute_agent_loop(
             let bounded: String = output.chars().take(MAX_TOOL_OUTPUT_CHARS).collect();
             tool_results_block.push_str(&format!(
                 "<tool_result name=\"{}\" ok=\"{}\">\n{}\n</tool_result>\n",
-                call.name, ok, bounded
+                call_name, ok, bounded
             ));
         }
 
@@ -664,6 +989,234 @@ async fn execute_agent_loop(
     Ok(())
 }
 
+struct PreparedEditProposal {
+    edit: ProposedEdit,
+    diff_preview: Option<String>,
+    summary: String,
+    output: String,
+    before_content: String,
+}
+
+struct DeniedReason {
+    tool: String,
+    message: String,
+}
+
+enum AskOutcome {
+    Run(ParsedToolCall, Option<Box<PreparedEditProposal>>, bool),
+    Denied(DeniedReason),
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn await_ask_approval(
+    active_run: &ActiveRun,
+    run_id: &str,
+    project: &str,
+    card_id: Option<&str>,
+    thread_id: &str,
+    ws_root: &Path,
+    permission_mode: &str,
+    step: usize,
+    call_idx: usize,
+    mut call: ParsedToolCall,
+    tx: &mpsc::Sender<Result<Event, Infallible>>,
+) -> AskOutcome {
+    let tool_name = call.name.clone();
+    let args_summary = summarize_args(&call.arguments);
+
+    // Pre-validate before nagging the user: invalid path, missing search text, or empty command
+    // fails immediately with the real validation error.
+    let (prepared_edit, command_opt, req_kind, reason_str, mut req_payload) =
+        if tool_name == "edit_file" {
+            match prepare_edit_proposal(ws_root, permission_mode, true, &call) {
+                Ok(prep) => {
+                    let reason = format!("edit {}", prep.edit.path);
+                    let payload = json!({
+                        "run_id": run_id,
+                        "step": step,
+                        "tool": tool_name,
+                        "args_summary": args_summary,
+                        "path": prep.edit.path,
+                        "summary": prep.edit.summary,
+                        "diff_preview": prep.diff_preview,
+                    });
+                    (
+                        Some(prep),
+                        None,
+                        RequestKind::FileWriteOutsideWorkspace,
+                        reason,
+                        payload,
+                    )
+                }
+                Err((_sum, msg)) => {
+                    return AskOutcome::Denied(DeniedReason {
+                        tool: tool_name,
+                        message: msg,
+                    });
+                }
+            }
+        } else {
+            let cmd = call
+                .arguments
+                .get("command")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            if cmd.is_empty() {
+                return AskOutcome::Denied(DeniedReason {
+                    tool: tool_name,
+                    message: "run_command requires a non-empty `command`".to_string(),
+                });
+            }
+            let reason = format!("run `{cmd}`");
+            let payload = json!({
+                "run_id": run_id,
+                "step": step,
+                "tool": tool_name,
+                "args_summary": args_summary,
+                "command": cmd,
+            });
+            (None, Some(cmd), RequestKind::Command, reason, payload)
+        };
+
+    if active_run.cancelled.load(Ordering::SeqCst) {
+        return AskOutcome::Denied(DeniedReason {
+            tool: tool_name,
+            message: "cancelled".to_string(),
+        });
+    }
+
+    let timeout = approval_timeout();
+    let timeout_ms = u64::try_from(timeout.as_millis()).unwrap_or(300_000);
+    let approval_id = format!("apr-{step}-{}", call_idx + 1);
+    let (atx, arx) = oneshot::channel::<ApprovalDecision>();
+    if let Ok(mut pending) = active_run.pending.lock() {
+        pending.insert(approval_id.clone(), atx);
+    }
+
+    board_route::record_agent_permission_event(
+        project,
+        card_id,
+        run_id,
+        &approval_id,
+        thread_id,
+        &tool_name,
+        req_kind,
+        None,
+        &reason_str,
+    );
+
+    if let Some(obj) = req_payload.as_object_mut() {
+        obj.insert("approval_id".to_string(), json!(approval_id));
+        obj.insert("timeout_ms".to_string(), json!(timeout_ms));
+    }
+    let _ = send_sse(tx, "approval_required", req_payload).await;
+    let _ = send_sse(
+        tx,
+        "status",
+        json!({
+            "phase": "awaiting_approval",
+            "run_id": run_id,
+            "step": step,
+            "approval_id": approval_id,
+            "tool": tool_name,
+        }),
+    )
+    .await;
+
+    let decision_result = tokio::select! {
+        biased;
+        _ = active_run.cancel_notify.notified() => None,
+        res = arx => match res {
+            Ok(dec) => Some(Ok(dec)),
+            Err(_) => None,
+        },
+        _ = tokio::time::sleep(timeout) => Some(Err("approval timed out")),
+    };
+
+    if let Ok(mut pending) = active_run.pending.lock() {
+        pending.remove(&approval_id);
+    }
+
+    let mut edited_cmd_out: Option<String> = None;
+    let mut final_edit = prepared_edit;
+    let (decision_label, reject_msg): (&str, Option<String>) = match decision_result {
+        Some(Ok(ApprovalDecision::Approve)) => ("approve", None),
+        Some(Ok(ApprovalDecision::Edit { command, content })) => {
+            if tool_name == "run_command" {
+                if let Some(new_cmd) = command {
+                    if let Some(obj) = call.arguments.as_object_mut() {
+                        obj.insert("command".to_string(), Value::String(new_cmd.clone()));
+                    } else {
+                        call.arguments = json!({ "command": new_cmd });
+                    }
+                    edited_cmd_out = Some(new_cmd);
+                }
+            } else if let (Some(new_content), Some(ref mut prep)) = (content, &mut final_edit) {
+                let d = build_unified_diff_preview(
+                    &prep.edit.path,
+                    &prep.before_content,
+                    &new_content,
+                    80,
+                );
+                prep.diff_preview = (!d.is_empty()).then_some(d);
+                let line_count = new_content.lines().count();
+                prep.edit.content = new_content;
+                prep.summary = format!("{} applied ({line_count} lines)", prep.edit.path);
+                prep.output = format!("Edit for {} applied ({line_count} lines).", prep.edit.path);
+            }
+            ("edit", None)
+        }
+        Some(Ok(ApprovalDecision::Reject)) => ("reject", Some("rejected by user".to_string())),
+        Some(Err(timeout_msg)) => ("timeout", Some(timeout_msg.to_string())),
+        None => {
+            let msg = if active_run.cancelled.load(Ordering::SeqCst) {
+                "cancelled".to_string()
+            } else {
+                "approval channel closed".to_string()
+            };
+            ("cancel", Some(msg))
+        }
+    };
+
+    let _ = command_opt;
+    board_route::record_agent_permission_event(
+        project,
+        card_id,
+        run_id,
+        &approval_id,
+        thread_id,
+        &tool_name,
+        req_kind,
+        Some(decision_label),
+        &reason_str,
+    );
+
+    let _ = send_sse(
+        tx,
+        "approval_resolved",
+        json!({
+            "run_id": run_id,
+            "approval_id": approval_id,
+            "step": step,
+            "tool": tool_name,
+            "decision": decision_label,
+            "edited_command": edited_cmd_out,
+        }),
+    )
+    .await;
+
+    if let Some(msg) = reject_msg {
+        return AskOutcome::Denied(DeniedReason {
+            tool: tool_name,
+            message: msg,
+        });
+    }
+
+    AskOutcome::Run(call, final_edit.map(Box::new), true)
+}
+
 fn diff_preview_for_edit(ws_root: &Path, edit: &ProposedEdit) -> Option<String> {
     let full = safe_join(ws_root, &edit.path)?;
     let before = fs::read_to_string(&full).unwrap_or_default();
@@ -675,6 +1228,7 @@ fn diff_preview_for_edit(ws_root: &Path, edit: &ProposedEdit) -> Option<String> 
 async fn apply_or_record_edit(
     ws_root: &Path,
     permission_mode: &str,
+    force_apply: bool,
     step: usize,
     edit: ProposedEdit,
     diff_preview: Option<String>,
@@ -685,7 +1239,7 @@ async fn apply_or_record_edit(
     auto_applied: &mut bool,
     tx: &mpsc::Sender<Result<Event, Infallible>>,
 ) {
-    let can_write = matches!(permission_mode, "auto_edit" | "full_auto");
+    let can_write = force_apply || matches!(permission_mode, "auto_edit" | "full_auto");
     let mut applied_now = false;
     if can_write {
         if let Some(full) = safe_join(ws_root, &edit.path) {
@@ -849,104 +1403,18 @@ async fn execute_single_tool(
                 ),
             }
         }
-        "edit_file" => {
-            let rel = call
-                .arguments
-                .get("path")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .trim()
-                .trim_start_matches('/')
-                .to_string();
-            let Some(full_path) = (!rel.is_empty())
-                .then(|| safe_join(ws_root, &rel))
-                .flatten()
-            else {
-                return (
-                    false,
-                    "invalid edit path".to_string(),
-                    format!("invalid workspace path `{rel}`"),
-                    false,
-                    None,
-                    None,
-                    None,
-                );
-            };
-            if permission_mode == "plan" {
-                return (
-                    false,
-                    "blocked in Plan mode".to_string(),
-                    "File writes are disabled in Plan mode; switch to Ask or Auto-Edit."
-                        .to_string(),
-                    false,
-                    None,
-                    None,
-                    None,
-                );
-            }
-            let summary_arg = call
-                .arguments
-                .get("summary")
-                .and_then(Value::as_str)
-                .unwrap_or("Agent edit")
-                .to_string();
-            let before = fs::read_to_string(&full_path).unwrap_or_default();
-            let new_content =
-                if let Some(full_text) = call.arguments.get("content").and_then(Value::as_str) {
-                    full_text.to_string()
-                } else if let (Some(search), Some(replace)) = (
-                    call.arguments.get("search").and_then(Value::as_str),
-                    call.arguments.get("replace").and_then(Value::as_str),
-                ) {
-                    if !before.contains(search) {
-                        return (
-                            false,
-                            format!("search block not found in {rel}"),
-                            "Provided `search` snippet was not found verbatim in target file."
-                                .to_string(),
-                            false,
-                            None,
-                            None,
-                            None,
-                        );
-                    }
-                    before.replacen(search, replace, 1)
-                } else {
-                    return (
-                        false,
-                        "missing content or search/replace".to_string(),
-                        "edit_file requires `content` or `search`+`replace`".to_string(),
-                        false,
-                        None,
-                        None,
-                        None,
-                    );
-                };
-            let diff_preview = {
-                let d = build_unified_diff_preview(&rel, &before, &new_content, 80);
-                (!d.is_empty()).then_some(d)
-            };
-            let line_count = new_content.lines().count();
-            let verb = if matches!(permission_mode, "auto_edit" | "full_auto") {
-                "applied"
-            } else {
-                "proposed (awaiting approval)"
-            };
-            let edit = ProposedEdit {
-                path: rel.clone(),
-                summary: format!("{summary_arg} ({line_count} lines)"),
-                content: new_content,
-            };
-            (
+        "edit_file" => match prepare_edit_proposal(ws_root, permission_mode, false, call) {
+            Ok(prep) => (
                 true,
-                format!("{rel} {verb}"),
-                format!("Edit for {rel} {verb} ({line_count} lines)."),
+                prep.summary,
+                prep.output,
                 false,
                 None,
-                Some(edit),
-                diff_preview,
-            )
-        }
+                Some(prep.edit),
+                prep.diff_preview,
+            ),
+            Err((sum, msg)) => (false, sum, msg, false, None, None, None),
+        },
         "run_command" => {
             let cmd = call
                 .arguments
@@ -1002,6 +1470,86 @@ async fn execute_single_tool(
             None,
         ),
     }
+}
+
+fn prepare_edit_proposal(
+    ws_root: &Path,
+    permission_mode: &str,
+    force_apply: bool,
+    call: &ParsedToolCall,
+) -> Result<PreparedEditProposal, (String, String)> {
+    let rel = call
+        .arguments
+        .get("path")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .trim_start_matches('/')
+        .to_string();
+    let Some(full_path) = (!rel.is_empty())
+        .then(|| safe_join(ws_root, &rel))
+        .flatten()
+    else {
+        return Err((
+            "invalid edit path".to_string(),
+            format!("invalid workspace path `{rel}`"),
+        ));
+    };
+    if permission_mode == "plan" {
+        return Err((
+            "blocked in Plan mode".to_string(),
+            "File writes are disabled in Plan mode; switch to Ask or Auto-Edit.".to_string(),
+        ));
+    }
+    let summary_arg = call
+        .arguments
+        .get("summary")
+        .and_then(Value::as_str)
+        .unwrap_or("Agent edit")
+        .to_string();
+    let before = fs::read_to_string(&full_path).unwrap_or_default();
+    let new_content = if let Some(full_text) = call.arguments.get("content").and_then(Value::as_str)
+    {
+        full_text.to_string()
+    } else if let (Some(search), Some(replace)) = (
+        call.arguments.get("search").and_then(Value::as_str),
+        call.arguments.get("replace").and_then(Value::as_str),
+    ) {
+        if !before.contains(search) {
+            return Err((
+                format!("search block not found in {rel}"),
+                "Provided `search` snippet was not found verbatim in target file.".to_string(),
+            ));
+        }
+        before.replacen(search, replace, 1)
+    } else {
+        return Err((
+            "missing content or search/replace".to_string(),
+            "edit_file requires `content` or `search`+`replace`".to_string(),
+        ));
+    };
+    let diff_preview = {
+        let d = build_unified_diff_preview(&rel, &before, &new_content, 80);
+        (!d.is_empty()).then_some(d)
+    };
+    let line_count = new_content.lines().count();
+    let verb = if force_apply || matches!(permission_mode, "auto_edit" | "full_auto") {
+        "applied"
+    } else {
+        "proposed (awaiting approval)"
+    };
+    let edit = ProposedEdit {
+        path: rel.clone(),
+        summary: format!("{summary_arg} ({line_count} lines)"),
+        content: new_content,
+    };
+    Ok(PreparedEditProposal {
+        edit,
+        diff_preview,
+        summary: format!("{rel} {verb}"),
+        output: format!("Edit for {rel} {verb} ({line_count} lines)."),
+        before_content: before,
+    })
 }
 
 async fn run_vm_command_streaming(
