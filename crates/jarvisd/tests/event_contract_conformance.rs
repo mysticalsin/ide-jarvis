@@ -1052,45 +1052,72 @@ struct Daemon {
 
 impl Daemon {
     fn spawn(data_dir: &Path) -> Self {
-        let port = free_port();
-        let mut child = Command::new(env!("CARGO_BIN_EXE_jarvisd"))
-            .args(["--port", &port.to_string(), "--data-dir"])
-            .arg(data_dir)
-            .env("JARVIS_DATA_DIR", data_dir)
-            .env("JARVIS_ORG_TOKENS", format!("{TOKEN}={ORG}"))
-            .current_dir(data_dir)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .expect("spawn jarvisd");
-        let stdout = pipe_to_string(child.stdout.take().expect("stdout"));
-        let stderr = pipe_to_string(child.stderr.take().expect("stderr"));
-        Self {
-            port,
-            child: Some(child),
-            stdout: Some(stdout),
-            stderr: Some(stderr),
+        let mut last = String::new();
+        for attempt in 1..=8 {
+            let port = free_port();
+            let mut child = Command::new(env!("CARGO_BIN_EXE_jarvisd"))
+                .args(["--port", &port.to_string(), "--data-dir"])
+                .arg(data_dir)
+                .env("JARVIS_DATA_DIR", data_dir)
+                .env("JARVIS_ORG_TOKENS", format!("{TOKEN}={ORG}"))
+                .current_dir(data_dir)
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .expect("spawn jarvisd");
+            let stdout = pipe_to_string(child.stdout.take().expect("stdout"));
+            let stderr = pipe_to_string(child.stderr.take().expect("stderr"));
+            let mut daemon = Self {
+                port,
+                child: Some(child),
+                stdout: Some(stdout),
+                stderr: Some(stderr),
+            };
+            match daemon.wait_ready() {
+                Ok(()) => return daemon,
+                Err(detail) if detail.contains("in use") && attempt < 8 => last = detail,
+                Err(detail) => panic!("{detail}"),
+            }
         }
+        panic!("jarvisd could not bind a free port after 8 attempts\n{last}");
     }
 
-    fn ready(&mut self) {
+    fn wait_ready(&mut self) -> Result<(), String> {
         let start = Instant::now();
         let mut last = String::from("not tried");
         while start.elapsed() < Duration::from_secs(5) {
             if self.try_wait().is_some() {
                 let (stdout, stderr) = self.output();
-                panic!("jarvisd exited before health\nstdout:\n{stdout}\nstderr:\n{stderr}");
+                return Err(format!(
+                    "jarvisd exited before health\nstdout:\n{stdout}\nstderr:\n{stderr}"
+                ));
             }
             match exchange(self.port, "GET", "/v1/health", None, "") {
-                Ok((200, _)) => return,
+                Ok((200, _)) => {
+                    if self.try_wait().is_some() {
+                        let (stdout, stderr) = self.output();
+                        return Err(format!(
+                            "jarvisd exited right after health\nstdout:\n{stdout}\nstderr:\n{stderr}"
+                        ));
+                    }
+                    return Ok(());
+                }
                 Ok((status, body)) => last = format!("{status} {body}"),
                 Err(err) => last = err,
             }
             thread::sleep(Duration::from_millis(20));
         }
         let (stdout, stderr) = self.output();
-        panic!("GET /v1/health failed ({last})\nstdout:\n{stdout}\nstderr:\n{stderr}");
+        Err(format!(
+            "GET /v1/health failed ({last})\nstdout:\n{stdout}\nstderr:\n{stderr}"
+        ))
+    }
+
+    fn ready(&mut self) {
+        if let Err(detail) = self.wait_ready() {
+            panic!("{detail}");
+        }
     }
 
     fn post_event(&mut self, event: &Envelope) -> (u16, String) {
@@ -1302,8 +1329,21 @@ fn pipe_to_string(mut pipe: impl Read + Send + 'static) -> JoinHandle<String> {
 }
 
 fn free_port() -> u16 {
-    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind ephemeral port");
-    listener.local_addr().expect("ephemeral addr").port()
+    static USED: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<u16>>> =
+        std::sync::OnceLock::new();
+    let used = USED.get_or_init(|| std::sync::Mutex::new(std::collections::HashSet::new()));
+    loop {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind ephemeral port");
+        let port = listener.local_addr().expect("ephemeral addr").port();
+        drop(listener);
+        if used
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .insert(port)
+        {
+            return port;
+        }
+    }
 }
 
 struct TempDir(PathBuf);
