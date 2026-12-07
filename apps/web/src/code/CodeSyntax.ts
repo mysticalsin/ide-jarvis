@@ -352,13 +352,19 @@ class GhostTextWidget extends WidgetType {
     wrap.textContent = this.text;
     const hint = document.createElement("span");
     hint.className = "cm-ghost-hint";
-    hint.textContent = "Tab";
+    hint.textContent = "Tab · ⌘→";
     wrap.appendChild(hint);
     return wrap;
   }
   ignoreEvent() {
     return true;
   }
+}
+
+export function takeNextGhostWord(text: string): string {
+  if (!text) return "";
+  const match = text.match(/^(?:\r?\n[ \t]*|[ \t]*(?:[A-Za-z0-9_]+|[^\sA-Za-z0-9_]+)|[ \t]+)/);
+  return match ? match[0] : text.slice(0, 1);
 }
 
 export const ghostTextField = StateField.define<{ pos: number; text: string } | null>({
@@ -386,6 +392,21 @@ export const ghostTextField = StateField.define<{ pos: number; text: string } | 
     }),
 });
 
+function acceptNextGhostWord(view: EditorView): boolean {
+  const ghost = view.state.field(ghostTextField, false);
+  if (!ghost || !ghost.text) return false;
+  const word = takeNextGhostWord(ghost.text);
+  if (!word) return false;
+  const rest = ghost.text.slice(word.length);
+  const nextPos = ghost.pos + word.length;
+  view.dispatch({
+    changes: { from: ghost.pos, to: ghost.pos, insert: word },
+    selection: { anchor: nextPos },
+    effects: setGhostTextEffect.of(rest ? { pos: nextPos, text: rest } : null),
+  });
+  return true;
+}
+
 export function ghostTextKeymap(onTriggerComplete: () => void) {
   return keymap.of([
     {
@@ -400,6 +421,14 @@ export function ghostTextKeymap(onTriggerComplete: () => void) {
         });
         return true;
       },
+    },
+    {
+      key: "Mod-ArrowRight",
+      run: acceptNextGhostWord,
+    },
+    {
+      key: "Alt-ArrowRight",
+      run: acceptNextGhostWord,
     },
     {
       key: "Escape",

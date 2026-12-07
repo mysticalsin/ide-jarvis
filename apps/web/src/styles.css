@@ -14618,3 +14618,164 @@ html[data-theme="light"] .cm-tok-attr {
   font-family: var(--mono);
   font-size: var(--text-xs);
 }
+
+/* P2-4 & P2-5: Editor Breadcrumbs, Sticky Scroll, Canvas Minimap, Multi-Cursor & Streamed Inline Edit */
+.code-editor-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: row;
+  overflow: hidden;
+}
+
+.code-editor-breadcrumbs {
+  gap: 8px;
+  align-items: center;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.code-breadcrumbs-trail {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.code-breadcrumb-node {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.code-breadcrumb-sep {
+  opacity: 0.55;
+  margin: 0 2px;
+}
+
+.code-breadcrumb-seg {
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  padding: 1px 4px;
+  border-radius: var(--pane-radius);
+  cursor: pointer;
+  transition: background var(--motion-card) ease;
+}
+
+.code-breadcrumb-seg:hover {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.code-breadcrumb-pos {
+  flex-shrink: 0;
+}
+
+.code-sticky-scroll {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  box-shadow: var(--shadow-soft);
+  z-index: 3;
+}
+
+.code-sticky-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 2px 12px;
+  border: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 45%, transparent);
+  background: transparent;
+  color: var(--ink);
+  font-size: var(--text-xs);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--motion-card) ease;
+}
+
+.code-sticky-row:last-child {
+  border-bottom: none;
+}
+
+.code-sticky-row:hover {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.code-sticky-ln {
+  min-width: 30px;
+  text-align: right;
+  flex-shrink: 0;
+  font-size: var(--text-2xs);
+}
+
+.code-sticky-header {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.code-minimap-wrap {
+  flex: 0 0 84px;
+  width: 84px;
+  border-left: 1px solid var(--line);
+  background: var(--panel);
+  position: relative;
+  overflow: hidden;
+  user-select: none;
+}
+
+.code-minimap-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+
+.code-cursor-pill {
+  padding: 1px 7px;
+  border-radius: var(--control-radius);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent-hot);
+  border: 1px solid color-mix(in srgb, var(--accent) 36%, transparent);
+}
+
+.code-mini-btn.is-on {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  color: var(--accent-hot);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.code-inline-streaming {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  max-height: 160px;
+  overflow: auto;
+  border-radius: var(--control-radius);
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--line));
+  background: var(--bg);
+  color: var(--ink);
+  font-size: var(--text-xs);
+  white-space: pre-wrap;
+}
+
+@media (max-width: 720px) {
+  .code-minimap-wrap {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .code-breadcrumb-seg,
+  .code-sticky-row {
+    transition: none;
+  }
+}
+
