@@ -10,7 +10,7 @@
       "one_way_door": false,
       "availability": "live",
       "effect": "navigate",
-      "href": "/codemirror"
+      "href": "/code"
     },
     {
       "id": "mode.board",

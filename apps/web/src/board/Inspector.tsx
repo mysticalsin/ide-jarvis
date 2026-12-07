@@ -257,6 +257,13 @@ export function Inspector({
             <a className="card-permalink" data-card-permalink="" href={permalink} title={permalink}>
               {shortLinkLabel}
             </a>
+            <a
+              className="btn-ghost-xs inspector-open-code"
+              data-inspector-open-code={cardId}
+              href={`/code?project=${encodeURIComponent(project)}&card=${encodeURIComponent(cardId)}`}
+            >
+              Open in Code →
+            </a>
             <button
               type="button"
               className="btn-ghost-xs"

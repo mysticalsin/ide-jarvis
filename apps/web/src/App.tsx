@@ -19,6 +19,9 @@ import { HarnessStudio } from "./studio/HarnessStudio";
 import { universePrepHref } from "./universe/flags";
 import { UniversePage } from "./universe/UniversePage";
 
+const CodeWorkspace = lazy(() =>
+  import("./code/CodeWorkspace").then((mod) => ({ default: mod.CodeWorkspace })),
+);
 const CodeMirrorPane = lazy(() =>
   import("./editors/CodeMirrorPane").then((mod) => ({ default: mod.CodeMirrorPane })),
 );
@@ -38,6 +41,10 @@ function BenchmarkHome({ prepHref }: { prepHref: string | null }) {
       <div className="home-body">
         <p>Open one editor with a generated 50,000-line file, or jump to any IDE Jarvis workspace.</p>
         <div className="benchmark-grid">
+          <a className="benchmark-card" href="/code">
+            <strong>Code IDE</strong>
+            <span>Unified workspace editor, worktrees, inline AI edit, Composer &amp; terminal</span>
+          </a>
           <a className="benchmark-card" href="/codemirror">
             <strong>CodeMirror 6</strong>
             <span>Default lightweight code editor (ADR-013)</span>
@@ -94,7 +101,7 @@ function readBrowserLocation(): AppLocation {
   };
 }
 
-const SELF_LINKED_ROUTES = new Set<EditorRoute>(["home", "board", "factory", "registry", "control-room"]);
+const SELF_LINKED_ROUTES = new Set<EditorRoute>(["home", "board", "code", "factory", "registry", "control-room"]);
 
 export function App() {
   const [browserLoc, setBrowserLoc] = useState<AppLocation>(readBrowserLocation);
@@ -123,6 +130,12 @@ export function App() {
   let content: ReactNode;
   if (route === "home" || route === "board") {
     content = <BoardPage search={search} />;
+  } else if (route === "code") {
+    content = (
+      <Suspense fallback={<p className="status" data-loading="editor">Loading Code IDE…</p>}>
+        <CodeWorkspace search={search} />
+      </Suspense>
+    );
   } else if (route === "benchmark") {
     content = <BenchmarkHome prepHref={prepHref} />;
   } else if (route === "universe" || route === "brain") {

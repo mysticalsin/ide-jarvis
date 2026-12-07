@@ -44,8 +44,8 @@ type IconName =
   | "benchmark";
 
 const WORKSPACE: readonly NavItem[] = [
+  { id: "code", href: "/code", label: "Code", shortcut: "Mod+1", icon: "code" },
   { id: "board", href: "/board", label: "Board", shortcut: "Mod+2", icon: "board" },
-  { id: "codemirror", href: "/codemirror", label: "Code", shortcut: "Mod+1", icon: "code" },
   { id: "factory", href: "/factory", label: "Factory", shortcut: "Mod+3", icon: "factory" },
   {
     id: "control-room",
@@ -77,6 +77,7 @@ const PLATFORM: readonly NavItem[] = [
 ];
 
 const PROJECT_ROUTES = new Set([
+  "code",
   "board",
   "factory",
   "roster",
@@ -252,7 +253,7 @@ function ModeList({
         const href = modeHref(mode, project);
         const isCurrent =
           active === mode.id ||
-          (mode.id === "codemirror" && active === "monaco") ||
+          (mode.id === "code" && (active === "codemirror" || active === "monaco")) ||
           (mode.id === "control-room" && active === "control") ||
           (mode.id === "universe" && active === "brain");
         return (
@@ -585,6 +586,11 @@ export function AppShell({
                           event.preventDefault();
                           window.dispatchEvent(
                             new CustomEvent("jarvis-select-card", { detail: { cardId: thread.id } }),
+                          );
+                        } else if (active === "code") {
+                          event.preventDefault();
+                          window.dispatchEvent(
+                            new CustomEvent("jarvis-code-select-card", { detail: { cardId: thread.id } }),
                           );
                         }
                       }}

@@ -315,29 +315,29 @@ fn default_auth_mode() -> AuthMode {
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
-struct ChatMessage {
-    role: String,
-    content: String,
+pub(crate) struct ChatMessage {
+    pub(crate) role: String,
+    pub(crate) content: String,
 }
 
 #[derive(Deserialize)]
-struct ChatBody {
+pub(crate) struct ChatBody {
     #[serde(default)]
-    provider_id: Option<String>,
+    pub(crate) provider_id: Option<String>,
     #[serde(default)]
-    model: Option<String>,
+    pub(crate) model: Option<String>,
     #[serde(default)]
-    system: Option<String>,
+    pub(crate) system: Option<String>,
     #[serde(default)]
-    prompt: Option<String>,
+    pub(crate) prompt: Option<String>,
     #[serde(default)]
-    messages: Vec<ChatMessage>,
+    pub(crate) messages: Vec<ChatMessage>,
     #[serde(default)]
-    temperature: Option<f32>,
+    pub(crate) temperature: Option<f32>,
     #[serde(default)]
-    max_tokens: Option<u32>,
+    pub(crate) max_tokens: Option<u32>,
     #[serde(default = "default_scrub")]
-    scrub_secrets: bool,
+    pub(crate) scrub_secrets: bool,
 }
 
 fn default_scrub() -> bool {
@@ -602,43 +602,50 @@ async fn test_provider(UrlPath(id): UrlPath<String>) -> Response {
     }
 }
 
-async fn chat(Json(body): Json<ChatBody>) -> Response {
-    let data_dir = match board_route::data_dir() {
-        Ok(dir) => dir,
-        Err(message) => return error(StatusCode::INTERNAL_SERVER_ERROR, message),
-    };
-    let providers = match with_lock(|| load_providers(&data_dir)) {
-        Ok(list) => list,
-        Err(message) => return error(StatusCode::INTERNAL_SERVER_ERROR, message),
-    };
+pub(crate) struct CompletionOutcome {
+    pub(crate) provider_id: String,
+    pub(crate) provider_name: String,
+    pub(crate) protocol: LlmProtocol,
+    pub(crate) family: String,
+    pub(crate) model: String,
+    pub(crate) text: String,
+    pub(crate) latency_ms: u64,
+    pub(crate) tokens_in: Option<u64>,
+    pub(crate) tokens_out: Option<u64>,
+    pub(crate) scrubbed_secrets: usize,
+}
+
+pub(crate) async fn run_completion(
+    body: ChatBody,
+) -> Result<CompletionOutcome, (StatusCode, String)> {
+    let data_dir = board_route::data_dir().map_err(|m| (StatusCode::INTERNAL_SERVER_ERROR, m))?;
+    let providers = with_lock(|| load_providers(&data_dir))
+        .map_err(|m| (StatusCode::INTERNAL_SERVER_ERROR, m))?;
     let provider = match body
         .provider_id
         .as_deref()
         .filter(|id| !id.trim().is_empty())
     {
-        Some(id) => match providers.into_iter().find(|item| item.id == id) {
-            Some(found) => found,
-            None => {
-                return error(
+        Some(id) => providers
+            .into_iter()
+            .find(|item| item.id == id)
+            .ok_or_else(|| {
+                (
                     StatusCode::NOT_FOUND,
                     format!("unknown LLM provider '{id}'"),
                 )
-            }
-        },
-        None => match providers
+            })?,
+        None => providers
             .iter()
             .find(|item| item.is_default)
             .or_else(|| providers.first())
             .cloned()
-        {
-            Some(found) => found,
-            None => {
-                return error(
+            .ok_or_else(|| {
+                (
                     StatusCode::FAILED_DEPENDENCY,
-                    "no LLM provider configured yet — connect one under Models & LLMs",
-                );
-            }
-        },
+                    "no LLM provider configured yet — connect one under Models & LLMs".to_owned(),
+                )
+            })?,
     };
 
     let model = body
@@ -649,13 +656,13 @@ async fn chat(Json(body): Json<ChatBody>) -> Response {
         .unwrap_or(&provider.default_model)
         .to_owned();
     if model.is_empty() {
-        return error(StatusCode::BAD_REQUEST, "model id is empty");
+        return Err((StatusCode::BAD_REQUEST, "model id is empty".to_owned()));
     }
     if is_retired_voice_model(&model) {
-        return error(
+        return Err((
             StatusCode::BAD_REQUEST,
             format!("retired voice model is refused: {model}"),
-        );
+        ));
     }
 
     let mut messages = body.messages;
@@ -673,13 +680,14 @@ async fn chat(Json(body): Json<ChatBody>) -> Response {
         }
     }
     if messages.is_empty() {
-        return error(StatusCode::BAD_REQUEST, "provide a prompt or messages");
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "provide a prompt or messages".to_owned(),
+        ));
     }
 
-    let resolved_secret = match resolve_secret(&provider) {
-        Ok(secret) => secret,
-        Err(message) => return error(StatusCode::FAILED_DEPENDENCY, message),
-    };
+    let resolved_secret =
+        resolve_secret(&provider).map_err(|m| (StatusCode::FAILED_DEPENDENCY, m))?;
 
     let mut redactions = Vec::new();
     let mut scrubbed_count = 0usize;
@@ -732,28 +740,46 @@ async fn chat(Json(body): Json<ChatBody>) -> Response {
             for r in &redactions {
                 restored = r.restore(&restored);
             }
-            (
-                StatusCode::OK,
-                Json(json!({
-                    "ok": true,
-                    "provider_id": provider.id,
-                    "provider_name": provider.name,
-                    "protocol": provider.protocol,
-                    "family": provider.family,
-                    "model": model,
-                    "text": restored,
-                    "latency_ms": reply.latency_ms,
-                    "usage": {
-                        "tokens_in": reply.tokens_in,
-                        "tokens_out": reply.tokens_out,
-                    },
-                    "scrubbed_secrets": scrubbed_count,
-                })),
-            )
-                .into_response()
+            Ok(CompletionOutcome {
+                provider_id: provider.id,
+                provider_name: provider.name,
+                protocol: provider.protocol,
+                family: provider.family,
+                model,
+                text: restored,
+                latency_ms: reply.latency_ms,
+                tokens_in: reply.tokens_in,
+                tokens_out: reply.tokens_out,
+                scrubbed_secrets: scrubbed_count,
+            })
         }
-        Ok(Err(message)) => error(StatusCode::BAD_GATEWAY, message),
-        Err(err) => error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
+        Ok(Err(message)) => Err((StatusCode::BAD_GATEWAY, message)),
+        Err(err) => Err((StatusCode::INTERNAL_SERVER_ERROR, err.to_string())),
+    }
+}
+
+async fn chat(Json(body): Json<ChatBody>) -> Response {
+    match run_completion(body).await {
+        Ok(outcome) => (
+            StatusCode::OK,
+            Json(json!({
+                "ok": true,
+                "provider_id": outcome.provider_id,
+                "provider_name": outcome.provider_name,
+                "protocol": outcome.protocol,
+                "family": outcome.family,
+                "model": outcome.model,
+                "text": outcome.text,
+                "latency_ms": outcome.latency_ms,
+                "usage": {
+                    "tokens_in": outcome.tokens_in,
+                    "tokens_out": outcome.tokens_out,
+                },
+                "scrubbed_secrets": outcome.scrubbed_secrets,
+            })),
+        )
+            .into_response(),
+        Err((status, message)) => error(status, message),
     }
 }
 

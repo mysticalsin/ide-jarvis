@@ -41,6 +41,7 @@ mod sidecar;
 mod start;
 mod workflow;
 mod workflow_http;
+mod workspace_code;
 mod worktree_lifecycle;
 
 use axum::body::Body;
@@ -125,6 +126,7 @@ pub fn router_with_rate_limit(policy: RateLimitPolicy) -> Router {
         .merge(harness::router())
         .merge(lessons::router())
         .merge(settings::router())
+        .merge(workspace_code::router())
         .merge(worktree_lifecycle::router())
         .merge(crash_bundle::router())
         .merge(jarvis_pty::router(start::pty_manager()))
