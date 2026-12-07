@@ -16,6 +16,8 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 export const WELCOME_DISMISSED_KEY = "jarvis.welcome.dismissed";
 export const OPEN_WELCOME_EVENT = "jarvis-open-welcome";
 const COMPLETED_EVENT = "jarvis-welcome-completed";
+/** Fired after the wizard saves a provider so open pages (Models) can reload. */
+export const PROVIDERS_CHANGED_EVENT = "jarvis-llm-providers-changed";
 
 type LlmProtocol = "openai_compatible" | "anthropic" | "google_gemini" | "ollama";
 type AuthMode = "keychain" | "env_var" | "none";
@@ -458,6 +460,7 @@ function ConnectStep({
         setMessage({ tone: "fail", text: saved.error ?? `save failed (${response.status})` });
         return;
       }
+      window.dispatchEvent(new CustomEvent(PROVIDERS_CHANGED_EVENT));
       const id = saved.provider.id;
       const test = await fetch(`/v1/llm/providers/${encodeURIComponent(id)}/test`, { method: "POST" });
       const result = await readJson<{ ok?: boolean; latency_ms?: number; error?: string }>(test);

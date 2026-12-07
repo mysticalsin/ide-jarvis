@@ -639,6 +639,13 @@ function query(search: string): {
   return { project, now: Number.isFinite(now) ? now : null, stream, repo, base };
 }
 
+/** P0-4: starter idea titles that prefill the real "New idea" form (nothing is created until Enter). */
+const BOARD_IDEA_TEMPLATES = [
+  "Fix the flaky test in CI",
+  "Add a health-check endpoint",
+  "Write a README quick start",
+] as const;
+
 export function BoardPage({ search }: BoardPageProps) {
   const { project, now, stream: streamBase, repo, base } = query(search);
   const link = useDaemonLink();
@@ -1420,6 +1427,23 @@ export function BoardPage({ search }: BoardPageProps) {
                   >
                     Open Command Palette
                   </button>
+                </div>
+                <div className="empty-templates" data-empty-templates="board">
+                  <span className="empty-templates-label">Start from a template</span>
+                  {BOARD_IDEA_TEMPLATES.map((template) => (
+                    <button
+                      key={template}
+                      type="button"
+                      className="empty-template"
+                      data-board-template={template}
+                      onClick={() => {
+                        setIdeaTitle(template);
+                        setIdeaOpen(true);
+                      }}
+                    >
+                      {template}
+                    </button>
+                  ))}
                 </div>
                 <ol className="onboarding-steps">
                   <li>

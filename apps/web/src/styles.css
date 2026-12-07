@@ -13446,3 +13446,68 @@ html[data-theme="light"] .cm-tok-attr {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ── P0-4 Actionable empty states ───────────────────────────────────────── */
+.empty-templates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  font-family: var(--sans);
+}
+
+.empty-templates-label {
+  color: var(--muted);
+  font-size: var(--text-2xs);
+}
+
+.empty-template {
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--ink);
+  cursor: pointer;
+  font-size: var(--text-xs);
+  transition: border-color var(--motion-card) ease, background var(--motion-card) ease;
+}
+
+.empty-template:hover,
+.empty-template:focus-visible {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  background: color-mix(in srgb, var(--accent) 8%, var(--panel));
+  outline: none;
+}
+
+.code-empty-actions {
+  margin-top: 14px;
+}
+
+.llm-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.llm-empty p {
+  margin: 0;
+}
+
+.thr-empty-hint[data-threads-empty] {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.thr-empty-hint[data-threads-empty] p {
+  margin: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .empty-template {
+    transition: none;
+  }
+}

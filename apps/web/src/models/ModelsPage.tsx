@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { openWelcome, PROVIDERS_CHANGED_EVENT } from "../onboarding/WelcomeFlow";
 
 type LlmProtocol = "openai_compatible" | "anthropic" | "google_gemini" | "ollama";
 type AuthMode = "keychain" | "env_var" | "none";
@@ -59,6 +60,9 @@ const PROTOCOLS: ReadonlyArray<{ value: LlmProtocol; label: string }> = [
 ];
 
 const FAMILIES = ["open_ai", "anthropic", "google", "local", "other"] as const;
+
+/** P0-4: presets offered as one-click form fills in the "no provider" empty state. */
+const EMPTY_STATE_PRESETS = ["openai", "anthropic", "google-gemini", "ollama"] as const;
 
 function projectFromSearch(search: string): string {
   return new URLSearchParams(search).get("project") || "jarvis";
@@ -194,6 +198,9 @@ export function ModelsPage({ search }: { search: string }) {
 
   useEffect(() => {
     void load();
+    const reload = () => void load();
+    window.addEventListener(PROVIDERS_CHANGED_EVENT, reload);
+    return () => window.removeEventListener(PROVIDERS_CHANGED_EVENT, reload);
   }, [load]);
 
   const activeChatProvider = providers.find((p) => p.id === chatProviderId) ?? null;
@@ -626,9 +633,41 @@ export function ModelsPage({ search }: { search: string }) {
                 </span>
               </div>
               {providers.length === 0 ? (
-                <p className="settings-empty" data-llm-empty="">
-                  No LLM connected yet. Pick any preset on the left — OpenAI, Anthropic, Gemini, OpenRouter, Ollama, or your own custom endpoint — and save.
-                </p>
+                <div className="settings-empty llm-empty" data-llm-empty="">
+                  <p>
+                    No LLM connected yet. Pick any preset on the left — OpenAI, Anthropic, Gemini, OpenRouter, Ollama, or your own custom endpoint — and save.
+                  </p>
+                  <button type="button" className="btn-accent" data-llm-empty-setup="" onClick={openWelcome}>
+                    Auto-detect &amp; set up
+                  </button>
+                  <div className="empty-templates" data-empty-templates="models">
+                    <span className="empty-templates-label">Or fill the form for</span>
+                    {EMPTY_STATE_PRESETS.map((presetId) => {
+                      const preset = presets.find((item) => item.id === presetId);
+                      if (!preset) return null;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          className="empty-template"
+                          data-llm-empty-preset={preset.id}
+                          onClick={() => {
+                            applyPreset(preset);
+                            window.requestAnimationFrame(() => {
+                              const target =
+                                preset.auth_mode === "keychain"
+                                  ? document.querySelector<HTMLInputElement>("[data-llm-api-key]")
+                                  : document.querySelector<HTMLInputElement>("[data-llm-default-model]");
+                              target?.focus();
+                            });
+                          }}
+                        >
+                          {preset.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               ) : (
                 <div className="hired-cards">
                   {providers.map((provider) => {

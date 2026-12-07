@@ -39,6 +39,11 @@ interface Props {
   onLookupHover?: (symbol: string) => Promise<WorkspaceSymbol | null>;
   onJumpToLocation?: (path: string, line: number) => void;
   onRevertHunk?: (path: string, hunkPatch: string) => Promise<void>;
+  /** P0-4: actions for the "no file open" empty state (Code workspace only). */
+  emptyActions?: {
+    onQuickOpen: (query?: string) => void;
+    onSearch: (query: string) => void;
+  };
 }
 
 const ideEditorTheme = EditorView.theme({
@@ -188,6 +193,7 @@ export function CodeEditorPane({
   onLookupHover,
   onJumpToLocation,
   onRevertHunk,
+  emptyActions,
 }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
@@ -402,6 +408,45 @@ export function CodeEditorPane({
             <strong>Search (Ctrl+Shift+F)</strong>, <strong>Go-to-Definition (F12)</strong>, or run
             the <strong>Autonomous Agent</strong> inside your project VM.
           </p>
+          {emptyActions ? (
+            <div className="code-empty-actions">
+              <button
+                type="button"
+                className="btn-accent"
+                data-code-empty-open=""
+                onClick={() => emptyActions.onQuickOpen()}
+              >
+                Open a file
+              </button>
+              <div className="empty-templates" data-empty-templates="code">
+                <span className="empty-templates-label">Or start with</span>
+                <button
+                  type="button"
+                  className="empty-template"
+                  data-code-template="readme"
+                  onClick={() => emptyActions.onQuickOpen("readme")}
+                >
+                  Find the README
+                </button>
+                <button
+                  type="button"
+                  className="empty-template"
+                  data-code-template="todo"
+                  onClick={() => emptyActions.onSearch("TODO")}
+                >
+                  Search TODOs
+                </button>
+                <button
+                  type="button"
+                  className="empty-template"
+                  data-code-template="fixme"
+                  onClick={() => emptyActions.onSearch("FIXME")}
+                >
+                  Search FIXMEs
+                </button>
+              </div>
+            </div>
+          ) : null}
         </div>
       </div>
     );

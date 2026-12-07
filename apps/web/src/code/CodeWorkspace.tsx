@@ -1655,6 +1655,18 @@ export function CodeWorkspace({ search }: { search: string }) {
             onLookupHover={handleLookupHover}
             onJumpToLocation={(p, l) => void handleJumpToLocation(p, l)}
             onRevertHunk={handleRevertHunk}
+            emptyActions={{
+              onQuickOpen: (query) => {
+                setQuickOpen(true);
+                setQuickQuery(query ?? "");
+                setQuickIdx(0);
+              },
+              onSearch: (query) => {
+                setExplorerOpen(true);
+                setExplorerTab("search");
+                setSearchQuery(query);
+              },
+            }}
           />
 
           <CodeTerminalDrawer
