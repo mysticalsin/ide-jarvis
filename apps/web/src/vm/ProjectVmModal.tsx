@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { showToast } from "../chrome/Toast";
+import { StrandsBoxPanel } from "./StrandsBoxPanel";
 
 export interface VmRuntimeProbe {
   backend: string;
@@ -78,6 +79,8 @@ function shortVmLabel(backend: string | null | undefined): string {
   switch (backend) {
     case "apple_container":
       return "apple-vm";
+    case "strands_box":
+      return "strands-box";
     case "linux_bwrap":
       return "bwrap";
     case "linux_unshare":
@@ -137,6 +140,7 @@ export function ProjectVmModal({
   onPreviewPort?: (port: number) => void;
 }) {
   const [data, setData] = useState<ProjectVmResponse | null>(null);
+  const [modalTab, setModalTab] = useState<"runtime" | "strands_box">("runtime");
   const [selectedBackend, setSelectedBackend] = useState("auto");
   const [egressMode, setEgressMode] = useState<"offline" | "allowlist" | "bridge">("offline");
   const [memoryMb, setMemoryMb] = useState(2048);
@@ -434,228 +438,269 @@ export function ProjectVmModal({
           </div>
         </header>
 
+        <div className="vm-modal-tabs" role="tablist" aria-label="Project computer mode">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={modalTab === "runtime"}
+            className={modalTab === "runtime" ? "is-active" : ""}
+            data-vm-tab="runtime"
+            onClick={() => setModalTab("runtime")}
+          >
+            VM Runtime
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={modalTab === "strands_box"}
+            className={modalTab === "strands_box" ? "is-active" : ""}
+            data-vm-tab="strands_box"
+            onClick={() => setModalTab("strands_box")}
+          >
+            Strands Box Studio
+          </button>
+        </div>
+
         <div className="mx-modal-body vm-modal-body">
-          {error ? (
-            <p className="mx-err" role="alert">
-              {error}
-            </p>
-          ) : null}
-          {notice ? (
-            <p className="mx-ok" data-vm-notice="">
-              {notice}
-            </p>
-          ) : null}
-
-          {/* Security Boundary Summary */}
-          <div className="vm-security-strip">
-            <span className="vm-sec-badge is-pass">0 Host Secrets in Env</span>
-            <span className="vm-sec-badge is-pass">
-              {vm?.home_isolated ?? true ? "Isolated /home tmpfs" : "Workspace Scoped"}
-            </span>
-            <span className="vm-sec-badge is-pass">SSRF &amp; Metadata Blocked</span>
-            <span className="vm-sec-badge">
-              Egress: <strong className="mono">{vm?.egress_mode ?? egressMode}</strong>
-            </span>
-            {vm ? (
-              <span className="muted mono vm-exec-count">{vm.exec_count} isolated execs</span>
-            ) : null}
-          </div>
-
-          {/* Runtime Tier Grid */}
-          <div className="mx-section-label">Host VM &amp; Sandbox Runtimes (Auto-Tiered · Zero Bloat)</div>
-          <div className="vm-backend-grid">
-            {(data?.backends ?? []).map((b) => (
-              <button
-                key={b.id}
-                type="button"
-                className={`vm-backend-card ${selectedBackend === b.id ? "is-selected" : ""} ${b.available ? "is-avail" : "is-unavail"}`}
-                data-vm-backend={b.id}
-                data-vm-available={b.available ? "yes" : "no"}
-                disabled={!b.available}
-                onClick={() => setSelectedBackend(b.id)}
-              >
-                <div className="vm-backend-top">
-                  <strong>{b.label}</strong>
-                  <span className={`mx-pill ${b.available ? "is-pass" : ""}`}>
-                    {b.recommended ? "Recommended" : b.available ? (b.zero_daemon ? "Zero-daemon" : "Ready") : "Unavailable"}
-                  </span>
-                </div>
-                <span className="muted">{b.detail}</span>
-              </button>
-            ))}
-          </div>
-
-          {/* Egress & Resource Controls */}
-          <div className="vm-controls-row">
-            <div className="vm-control-group">
-              <span className="mx-section-label">Network Egress Policy</span>
-              <div className="mx-seg">
-                {(["offline", "allowlist", "bridge"] as const).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    className={egressMode === m ? "is-active" : ""}
-                    data-vm-egress={m}
-                    onClick={() => setEgressMode(m)}
-                  >
-                    {m === "offline" ? "Offline" : m === "allowlist" ? "Allowlist" : "Bridge"}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <label className="vm-num-field">
-              RAM (MB)
-              <input
-                type="number"
-                min={256}
-                max={16384}
-                step={256}
-                value={memoryMb}
-                onChange={(e) => setMemoryMb(Number(e.target.value) || 2048)}
-              />
-            </label>
-            <label className="vm-num-field">
-              vCPUs
-              <input
-                type="number"
-                min={1}
-                max={16}
-                value={cpus}
-                onChange={(e) => setCpus(Number(e.target.value) || 2)}
-              />
-            </label>
-          </div>
-
-          {/* Live Isolated Command Runner */}
-          <div className="mx-section-label">Run Isolated Command Inside Project VM</div>
-          <form className="vm-inline-form" onSubmit={(e) => void handleExec(e)}>
-            <input
-              type="text"
-              className="mono"
-              data-vm-exec-input=""
-              value={execCmd}
-              onChange={(e) => setExecCmd(e.target.value)}
-              placeholder="e.g. cargo test, pytest, hostname && env"
+          {modalTab === "strands_box" ? (
+            <StrandsBoxPanel
+              project={project}
+              activeRoot={activeRoot ?? undefined}
+              compact
+              onOpenTerminal={
+                onOpenVmTerminal
+                  ? (termId) => {
+                      onOpenVmTerminal(termId, "strands_box");
+                      onClose();
+                    }
+                  : undefined
+              }
             />
-            <button
-              type="submit"
-              className="mx-btn-accent"
-              data-vm-exec-run=""
-              disabled={execRunning || !execCmd.trim()}
-            >
-              {execRunning ? "Running…" : "Run in VM"}
-            </button>
-          </form>
-          {execResult ? (
-            <div className="vm-exec-output" data-vm-exec-result="">
-              <div className="vm-exec-meta mono">
-                <span className={execResult.exit_code === 0 ? "is-pass" : "is-fail"}>
-                  exit {execResult.exit_code}
-                </span>
-                <span>{execResult.backend_label}</span>
-                <span>{execResult.duration_ms}ms</span>
-                <span>{execResult.secrets_cleared ? "secrets cleared" : ""}</span>
-              </div>
-              <pre className="mono">{execResult.stdout || execResult.stderr || "(no output)"}</pre>
-            </div>
-          ) : null}
-
-          {/* Two-Column Footer: Snapshots + Egress Guard & Preview Ports */}
-          <div className="vm-two-col">
-            <section className="vm-subcard">
-              <div className="mx-section-label">Workspace Snapshots (Instant Rollback)</div>
-              <div className="vm-inline-form">
-                <input
-                  type="text"
-                  data-vm-snap-label=""
-                  value={snapLabel}
-                  onChange={(e) => setSnapLabel(e.target.value)}
-                  placeholder="Checkpoint label…"
-                />
-                <button
-                  type="button"
-                  className="mx-btn"
-                  data-vm-snap-create=""
-                  disabled={busy}
-                  onClick={() => void handleSnapshot()}
-                >
-                  + Snapshot
-                </button>
-              </div>
-              {(vm?.snapshots ?? []).length === 0 ? (
-                <p className="muted vm-empty-hint">No snapshots yet. Capture one before risky refactors.</p>
-              ) : (
-                <ul className="vm-snap-list">
-                  {(vm?.snapshots ?? []).map((s) => (
-                    <li key={s.id} data-vm-snapshot={s.id}>
-                      <div>
-                        <strong>{s.label}</strong>
-                        <span className="muted mono">
-                          {" "}· {s.file_count} files ({Math.max(1, Math.round(s.total_bytes / 1024))} KB)
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        className="mx-btn"
-                        data-vm-snap-restore={s.id}
-                        disabled={busy}
-                        onClick={() => void handleRestore(s.id)}
-                      >
-                        Restore
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-
-            <section className="vm-subcard">
-              <div className="mx-section-label">Host-Side SSRF &amp; Egress Guard Check</div>
-              <form className="vm-inline-form" onSubmit={(e) => void handleCheckEgress(e)}>
-                <input
-                  type="text"
-                  className="mono"
-                  data-vm-egress-input=""
-                  value={egressUrl}
-                  onChange={(e) => setEgressUrl(e.target.value)}
-                  placeholder="https://github.com or http://169.254.169.254"
-                />
-                <button type="submit" className="mx-btn" data-vm-egress-test="">
-                  Test
-                </button>
-              </form>
-              {egressResult ? (
-                <p
-                  className={`vm-egress-res mono ${egressResult.allowed ? "is-pass" : "is-fail"}`}
-                  data-vm-egress-result={egressResult.allowed ? "allowed" : "blocked"}
-                >
-                  {egressResult.allowed ? "ALLOWED" : "BLOCKED"} · {egressResult.host} — {egressResult.reason}
+          ) : (
+            <>
+              {error ? (
+                <p className="mx-err" role="alert">
+                  {error}
+                </p>
+              ) : null}
+              {notice ? (
+                <p className="mx-ok" data-vm-notice="">
+                  {notice}
                 </p>
               ) : null}
 
-              {onPreviewPort && previewPorts.length > 0 ? (
-                <>
-                  <div className="mx-section-label">Detected Local Dev Ports → Live Preview</div>
-                  <div className="mx-chip-row">
-                    {previewPorts.slice(0, 6).map((port) => (
+              {/* Security Boundary Summary */}
+              <div className="vm-security-strip">
+                <span className="vm-sec-badge is-pass">0 Host Secrets in Env</span>
+                <span className="vm-sec-badge is-pass">
+                  {vm?.home_isolated ?? true ? "Isolated /home tmpfs" : "Workspace Scoped"}
+                </span>
+                <span className="vm-sec-badge is-pass">SSRF &amp; Metadata Blocked</span>
+                <span className="vm-sec-badge">
+                  Egress: <strong className="mono">{vm?.egress_mode ?? egressMode}</strong>
+                </span>
+                {vm ? (
+                  <span className="muted mono vm-exec-count">{vm.exec_count} isolated execs</span>
+                ) : null}
+              </div>
+
+              {/* Runtime Tier Grid */}
+              <div className="mx-section-label">Host VM &amp; Sandbox Runtimes (Auto-Tiered · Zero Bloat)</div>
+              <div className="vm-backend-grid">
+                {(data?.backends ?? []).map((b) => (
+                  <button
+                    key={b.id}
+                    type="button"
+                    className={`vm-backend-card ${selectedBackend === b.id ? "is-selected" : ""} ${b.available ? "is-avail" : "is-unavail"}`}
+                    data-vm-backend={b.id}
+                    data-vm-available={b.available ? "yes" : "no"}
+                    disabled={!b.available}
+                    onClick={() => setSelectedBackend(b.id)}
+                  >
+                    <div className="vm-backend-top">
+                      <strong>{b.label}</strong>
+                      <span className={`mx-pill ${b.available ? "is-pass" : ""}`}>
+                        {b.recommended ? "Recommended" : b.available ? (b.zero_daemon ? "Zero-daemon" : "Ready") : "Unavailable"}
+                      </span>
+                    </div>
+                    <span className="muted">{b.detail}</span>
+                  </button>
+                ))}
+              </div>
+
+              {/* Egress & Resource Controls */}
+              <div className="vm-controls-row">
+                <div className="vm-control-group">
+                  <span className="mx-section-label">Network Egress Policy</span>
+                  <div className="mx-seg">
+                    {(["offline", "allowlist", "bridge"] as const).map((m) => (
                       <button
-                        key={port}
+                        key={m}
                         type="button"
-                        className="mx-btn mono"
-                        data-vm-preview-port={port}
-                        onClick={() => {
-                          onPreviewPort(port);
-                          onClose();
-                        }}
+                        className={egressMode === m ? "is-active" : ""}
+                        data-vm-egress={m}
+                        onClick={() => setEgressMode(m)}
                       >
-                        Preview :{port} →
+                        {m === "offline" ? "Offline" : m === "allowlist" ? "Allowlist" : "Bridge"}
                       </button>
                     ))}
                   </div>
-                </>
+                </div>
+                <label className="vm-num-field">
+                  RAM (MB)
+                  <input
+                    type="number"
+                    min={256}
+                    max={16384}
+                    step={256}
+                    value={memoryMb}
+                    onChange={(e) => setMemoryMb(Number(e.target.value) || 2048)}
+                  />
+                </label>
+                <label className="vm-num-field">
+                  vCPUs
+                  <input
+                    type="number"
+                    min={1}
+                    max={16}
+                    value={cpus}
+                    onChange={(e) => setCpus(Number(e.target.value) || 2)}
+                  />
+                </label>
+              </div>
+
+              {/* Live Isolated Command Runner */}
+              <div className="mx-section-label">Run Isolated Command Inside Project VM</div>
+              <form className="vm-inline-form" onSubmit={(e) => void handleExec(e)}>
+                <input
+                  type="text"
+                  className="mono"
+                  data-vm-exec-input=""
+                  value={execCmd}
+                  onChange={(e) => setExecCmd(e.target.value)}
+                  placeholder="e.g. cargo test, pytest, hostname && env"
+                />
+                <button
+                  type="submit"
+                  className="mx-btn-accent"
+                  data-vm-exec-run=""
+                  disabled={execRunning || !execCmd.trim()}
+                >
+                  {execRunning ? "Running…" : "Run in VM"}
+                </button>
+              </form>
+              {execResult ? (
+                <div className="vm-exec-output" data-vm-exec-result="">
+                  <div className="vm-exec-meta mono">
+                    <span className={execResult.exit_code === 0 ? "is-pass" : "is-fail"}>
+                      exit {execResult.exit_code}
+                    </span>
+                    <span>{execResult.backend_label}</span>
+                    <span>{execResult.duration_ms}ms</span>
+                    <span>{execResult.secrets_cleared ? "secrets cleared" : ""}</span>
+                  </div>
+                  <pre className="mono">{execResult.stdout || execResult.stderr || "(no output)"}</pre>
+                </div>
               ) : null}
-            </section>
-          </div>
+
+              {/* Two-Column Footer: Snapshots + Egress Guard & Preview Ports */}
+              <div className="vm-two-col">
+                <section className="vm-subcard">
+                  <div className="mx-section-label">Workspace Snapshots (Instant Rollback)</div>
+                  <div className="vm-inline-form">
+                    <input
+                      type="text"
+                      data-vm-snap-label=""
+                      value={snapLabel}
+                      onChange={(e) => setSnapLabel(e.target.value)}
+                      placeholder="Checkpoint label…"
+                    />
+                    <button
+                      type="button"
+                      className="mx-btn"
+                      data-vm-snap-create=""
+                      disabled={busy}
+                      onClick={() => void handleSnapshot()}
+                    >
+                      + Snapshot
+                    </button>
+                  </div>
+                  {(vm?.snapshots ?? []).length === 0 ? (
+                    <p className="muted vm-empty-hint">No snapshots yet. Capture one before risky refactors.</p>
+                  ) : (
+                    <ul className="vm-snap-list">
+                      {(vm?.snapshots ?? []).map((s) => (
+                        <li key={s.id} data-vm-snapshot={s.id}>
+                          <div>
+                            <strong>{s.label}</strong>
+                            <span className="muted mono">
+                              {" "}· {s.file_count} files ({Math.max(1, Math.round(s.total_bytes / 1024))} KB)
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            className="mx-btn"
+                            data-vm-snap-restore={s.id}
+                            disabled={busy}
+                            onClick={() => void handleRestore(s.id)}
+                          >
+                            Restore
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+
+                <section className="vm-subcard">
+                  <div className="mx-section-label">Host-Side SSRF &amp; Egress Guard Check</div>
+                  <form className="vm-inline-form" onSubmit={(e) => void handleCheckEgress(e)}>
+                    <input
+                      type="text"
+                      className="mono"
+                      data-vm-egress-input=""
+                      value={egressUrl}
+                      onChange={(e) => setEgressUrl(e.target.value)}
+                      placeholder="https://github.com or http://169.254.169.254"
+                    />
+                    <button type="submit" className="mx-btn" data-vm-egress-test="">
+                      Test
+                    </button>
+                  </form>
+                  {egressResult ? (
+                    <p
+                      className={`vm-egress-res mono ${egressResult.allowed ? "is-pass" : "is-fail"}`}
+                      data-vm-egress-result={egressResult.allowed ? "allowed" : "blocked"}
+                    >
+                      {egressResult.allowed ? "ALLOWED" : "BLOCKED"} · {egressResult.host} — {egressResult.reason}
+                    </p>
+                  ) : null}
+
+                  {onPreviewPort && previewPorts.length > 0 ? (
+                    <>
+                      <div className="mx-section-label">Detected Local Dev Ports → Live Preview</div>
+                      <div className="mx-chip-row">
+                        {previewPorts.slice(0, 6).map((port) => (
+                          <button
+                            key={port}
+                            type="button"
+                            className="mx-btn mono"
+                            data-vm-preview-port={port}
+                            onClick={() => {
+                              onPreviewPort(port);
+                              onClose();
+                            }}
+                          >
+                            Preview :{port} →
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  ) : null}
+                </section>
+              </div>
+            </>
+          )}
         </div>
       </div>
     </div>

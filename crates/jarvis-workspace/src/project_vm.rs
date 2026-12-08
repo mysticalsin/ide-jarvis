@@ -19,7 +19,7 @@
 
 use crate::WorkspaceError;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
@@ -44,6 +44,7 @@ const SKIP_SNAPSHOT_DIRS: &[&str] = &[
 #[serde(rename_all = "snake_case")]
 pub enum VmBackendKind {
     AppleContainer,
+    StrandsBox,
     Docker,
     Podman,
     LinuxBwrap,
@@ -56,6 +57,7 @@ impl VmBackendKind {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::AppleContainer => "apple_container",
+            Self::StrandsBox => "strands_box",
             Self::Docker => "docker",
             Self::Podman => "podman",
             Self::LinuxBwrap => "bwrap",
@@ -68,6 +70,7 @@ impl VmBackendKind {
     pub fn display_name(self) -> &'static str {
         match self {
             Self::AppleContainer => "Apple Container microVM",
+            Self::StrandsBox => "Strands Box (Dogwood Policy)",
             Self::Docker => "Docker OCI VM",
             Self::Podman => "Podman OCI Sandbox",
             Self::LinuxBwrap => "Linux Namespace VM (bwrap)",
@@ -80,6 +83,7 @@ impl VmBackendKind {
     pub fn isolation_tier(self) -> &'static str {
         match self {
             Self::AppleContainer => "microvm",
+            Self::StrandsBox => "policy_sandbox",
             Self::Docker | Self::Podman => "oci_container",
             Self::LinuxBwrap | Self::LinuxUnshare => "kernel_namespace",
             Self::MacosSeatbelt => "seatbelt_sandbox",
@@ -90,6 +94,7 @@ impl VmBackendKind {
     pub fn parse_opt(raw: &str) -> Option<Self> {
         match raw.trim().to_ascii_lowercase().as_str() {
             "apple_container" | "apple-container" | "apple_vz" | "vz" => Some(Self::AppleContainer),
+            "strands_box" | "strands-box" | "box" | "strands" => Some(Self::StrandsBox),
             "docker" => Some(Self::Docker),
             "podman" => Some(Self::Podman),
             "bwrap" | "linux_bwrap" | "bubblewrap" => Some(Self::LinuxBwrap),
@@ -98,6 +103,45 @@ impl VmBackendKind {
             _ => None,
         }
     }
+}
+
+/// Discovery status of `strands-agents/box` Box Core (`box` / `strands-box`) on this host.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StrandsBoxProbe {
+    pub available: bool,
+    pub binary_path: Option<PathBuf>,
+    pub version: Option<String>,
+    pub helpers_ok: bool,
+    pub missing_helpers: Vec<String>,
+    pub overridden_by_env: bool,
+    pub detail: String,
+}
+
+/// Outbound credential injection reference in `box.toml` (`[egress.<name>]`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StrandsBoxSecretRef {
+    pub name: String,
+    pub destinations: Vec<String>,
+    pub env_var: String,
+}
+
+/// Complete specification used to generate strict Strands Box `box.toml` and Dogwood `policy.dw`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StrandsBoxConfigSpec {
+    pub name: String,
+    pub box_dir: PathBuf,
+    pub policy_path: PathBuf,
+    pub workspace_root: PathBuf,
+    pub command: Vec<String>,
+    pub env: BTreeMap<String, String>,
+    pub read_paths: Vec<PathBuf>,
+    pub write_paths: Vec<PathBuf>,
+    pub deny_paths: Vec<PathBuf>,
+    pub egress_mode: EgressMode,
+    pub allowed_hosts: Vec<String>,
+    pub secrets: Vec<StrandsBoxSecretRef>,
+    pub forbid_env_reads: bool,
+    pub forbid_deletes: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -409,12 +453,27 @@ impl ProjectVmSupervisor {
             },
         });
 
+        // 7. Strands Agents Box (`strands-agents/box`) with Dogwood Policy + Credential Proxy
+        let sb = probe_strands_box_details();
+        probes.push(VmRuntimeProbe {
+            backend: VmBackendKind::StrandsBox,
+            id: VmBackendKind::StrandsBox.as_str().to_string(),
+            label: VmBackendKind::StrandsBox.display_name().to_string(),
+            isolation_tier: VmBackendKind::StrandsBox.isolation_tier().to_string(),
+            available: sb.available,
+            recommended: false,
+            zero_daemon: true,
+            version: sb.version.clone(),
+            detail: sb.detail,
+        });
+
         // Mark single best recommended backend according to auto-tiering priority:
-        // macOS: AppleContainer -> Docker -> Podman -> MacosSeatbelt
-        // Linux: LinuxBwrap (zero-daemon instant) -> Podman -> Docker -> LinuxUnshare
+        // macOS: AppleContainer -> StrandsBox -> Docker -> Podman -> MacosSeatbelt
+        // Linux: LinuxBwrap -> StrandsBox -> Podman -> Docker -> LinuxUnshare
         let priority: &[VmBackendKind] = if os == "macos" {
             &[
                 VmBackendKind::AppleContainer,
+                VmBackendKind::StrandsBox,
                 VmBackendKind::Docker,
                 VmBackendKind::Podman,
                 VmBackendKind::MacosSeatbelt,
@@ -422,6 +481,7 @@ impl ProjectVmSupervisor {
         } else {
             &[
                 VmBackendKind::LinuxBwrap,
+                VmBackendKind::StrandsBox,
                 VmBackendKind::Podman,
                 VmBackendKind::Docker,
                 VmBackendKind::LinuxUnshare,
@@ -569,6 +629,37 @@ impl ProjectVmSupervisor {
                 )?;
                 Some(cname)
             }
+            VmBackendKind::StrandsBox => {
+                let probe = probe_strands_box_details();
+                if !probe.available {
+                    return Err(WorkspaceError::unavailable(format!(
+                        "Strands Box unavailable: {}",
+                        probe.detail
+                    )));
+                }
+                let strands_dir = self.project_dir(&spec.project_id)?.join("strands-box");
+                fs::create_dir_all(&strands_dir)
+                    .map_err(|e| WorkspaceError::io(&strands_dir, e))?;
+                let shell_cmd = default_strands_shell_bin();
+                let spec_cfg = strands_vm_config_spec(
+                    &strands_dir,
+                    &slug,
+                    &canonical_root,
+                    vec![shell_cmd, "-i".to_string()],
+                    spec.egress_mode,
+                    &spec.allowed_hosts,
+                    false,
+                    &spec.project_id,
+                )?;
+                let policy_dw = generate_strands_box_policy(&spec_cfg);
+                fs::write(&spec_cfg.policy_path, &policy_dw)
+                    .map_err(|e| WorkspaceError::io(&spec_cfg.policy_path, e))?;
+                let toml_text =
+                    generate_strands_box_toml(&spec_cfg).map_err(WorkspaceError::invalid)?;
+                let toml_path = strands_dir.join("box.toml");
+                fs::write(&toml_path, toml_text).map_err(|e| WorkspaceError::io(&toml_path, e))?;
+                None
+            }
             VmBackendKind::LinuxBwrap
             | VmBackendKind::LinuxUnshare
             | VmBackendKind::MacosSeatbelt => None,
@@ -595,6 +686,7 @@ impl ProjectVmSupervisor {
             home_isolated: matches!(
                 backend,
                 VmBackendKind::AppleContainer
+                    | VmBackendKind::StrandsBox
                     | VmBackendKind::Docker
                     | VmBackendKind::Podman
                     | VmBackendKind::LinuxBwrap
@@ -637,9 +729,10 @@ impl ProjectVmSupervisor {
             return Err(WorkspaceError::invalid("command cannot be empty"));
         }
         let mut record = self.ensure_running(project_id, workspace_root_fallback)?;
+        let project_vm_dir = self.project_dir(project_id)?;
 
         let started = Instant::now();
-        let output = run_command_in_record(&record, trimmed)?;
+        let output = run_command_in_record(&project_vm_dir, &record, trimmed)?;
         let duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
 
         record.exec_count = record.exec_count.saturating_add(1);
@@ -678,9 +771,10 @@ impl ProjectVmSupervisor {
             return Err(WorkspaceError::invalid("command cannot be empty"));
         }
         let mut record = self.ensure_running(project_id, workspace_root_fallback)?;
+        let project_vm_dir = self.project_dir(project_id)?;
         let started = Instant::now();
         let (exit_code, stdout, stderr, _cancelled) =
-            run_command_streaming(&record, trimmed, on_line, cancel)?;
+            run_command_streaming(&project_vm_dir, &record, trimmed, on_line, cancel)?;
         let duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
         record.exec_count = record.exec_count.saturating_add(1);
         record.updated_at_ms = now_ms();
@@ -794,6 +888,51 @@ impl ProjectVmSupervisor {
                     backend: record.backend,
                     clear_env: false,
                     env: Vec::new(),
+                })
+            }
+            VmBackendKind::StrandsBox => {
+                let bin = find_strands_box_bin().ok_or_else(|| {
+                    WorkspaceError::unavailable(
+                        "Strands Box binary not found (~/.strands/box-core/box)",
+                    )
+                })?;
+                let strands_dir = self.project_dir(project_id)?.join("strands-box");
+                fs::create_dir_all(&strands_dir)
+                    .map_err(|e| WorkspaceError::io(&strands_dir, e))?;
+                let slug = sanitize_slug(project_id)?;
+                let shell_bin = default_strands_shell_bin();
+                let spec_cfg = strands_vm_config_spec(
+                    &strands_dir,
+                    &slug,
+                    &record.workspace_root,
+                    vec![shell_bin, "-i".to_string()],
+                    record.egress_mode,
+                    &record.allowed_hosts,
+                    false,
+                    &record.project_id,
+                )?;
+                let policy_dw = generate_strands_box_policy(&spec_cfg);
+                fs::write(&spec_cfg.policy_path, &policy_dw)
+                    .map_err(|e| WorkspaceError::io(&spec_cfg.policy_path, e))?;
+                let toml_text =
+                    generate_strands_box_toml(&spec_cfg).map_err(WorkspaceError::invalid)?;
+                let shell_toml = strands_dir.join("shell.toml");
+                fs::write(&shell_toml, toml_text)
+                    .map_err(|e| WorkspaceError::io(&shell_toml, e))?;
+                Ok(VmShellCommand {
+                    program: bin.display().to_string(),
+                    args: vec![
+                        "run".into(),
+                        "--config".into(),
+                        shell_toml.display().to_string(),
+                    ],
+                    cwd: record.workspace_root,
+                    backend: record.backend,
+                    clear_env: true,
+                    env: vec![
+                        ("BOX_TELEMETRY".into(), "0".into()),
+                        ("DO_NOT_TRACK".into(), "1".into()),
+                    ],
                 })
             }
             VmBackendKind::LinuxBwrap => {
@@ -1420,6 +1559,7 @@ fn stop_oci_container(backend: VmBackendKind, cname: &str) -> Result<(), Workspa
 /// Builds the backend-specific `Command` for one VM exec (stdin closed, host env
 /// cleared where the backend runs on the host). `label` names the backend in errors.
 fn build_command_in_record(
+    project_vm_dir: &Path,
     record: &ProjectVmRecord,
     command: &str,
 ) -> Result<(Command, &'static str), WorkspaceError> {
@@ -1455,6 +1595,68 @@ fn build_command_in_record(
             cmd.args(["exec", cname, "/bin/sh", "-c", command])
                 .stdin(Stdio::null());
             Ok((cmd, "container exec"))
+        }
+        VmBackendKind::StrandsBox => {
+            let bin = find_strands_box_bin().ok_or_else(|| {
+                WorkspaceError::unavailable(
+                    "Strands Box binary not found (~/.strands/box-core/box)",
+                )
+            })?;
+            let strands_dir = project_vm_dir.join("strands-box");
+            fs::create_dir_all(&strands_dir).map_err(|e| WorkspaceError::io(&strands_dir, e))?;
+            let slug = sanitize_slug(&record.project_id)?;
+            let shell_bin = default_strands_shell_bin();
+            let seq = next_strands_seq();
+            let run_script = strands_dir.join(format!("run-{seq}.sh"));
+            fs::write(&run_script, format!("{command}\n"))
+                .map_err(|e| WorkspaceError::io(&run_script, e))?;
+            let cmd_vec = if shell_bin.ends_with("bash") {
+                vec![
+                    shell_bin,
+                    "--noprofile".to_string(),
+                    "--norc".to_string(),
+                    run_script.display().to_string(),
+                ]
+            } else {
+                vec![shell_bin, run_script.display().to_string()]
+            };
+            let mut spec_cfg = strands_vm_config_spec(
+                &strands_dir,
+                &slug,
+                &record.workspace_root,
+                cmd_vec,
+                record.egress_mode,
+                &record.allowed_hosts,
+                false,
+                &record.project_id,
+            )?;
+            spec_cfg.read_paths.push(run_script);
+            let policy_dw = generate_strands_box_policy(&spec_cfg);
+            fs::write(&spec_cfg.policy_path, &policy_dw)
+                .map_err(|e| WorkspaceError::io(&spec_cfg.policy_path, e))?;
+            let run_toml = strands_dir.join(format!("run-{seq}.toml"));
+            let toml_text =
+                generate_strands_box_toml(&spec_cfg).map_err(WorkspaceError::invalid)?;
+            fs::write(&run_toml, toml_text).map_err(|e| WorkspaceError::io(&run_toml, e))?;
+
+            let mut cmd = Command::new(bin);
+            cmd.args(["run", "--config"])
+                .arg(&run_toml)
+                .current_dir(&record.workspace_root)
+                .env_clear()
+                .stdin(Stdio::null())
+                .env("BOX_TELEMETRY", "0")
+                .env("DO_NOT_TRACK", "1")
+                .env("TERM", "xterm-256color")
+                .env("LANG", "C.UTF-8")
+                .env(
+                    "PATH",
+                    std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin".to_string()),
+                );
+            if let Ok(home) = std::env::var("HOME") {
+                cmd.env("HOME", home);
+            }
+            Ok((cmd, "strands-box exec"))
         }
         VmBackendKind::LinuxBwrap => {
             let mut args = build_bwrap_args(record);
@@ -1497,10 +1699,11 @@ fn build_command_in_record(
 }
 
 fn run_command_in_record(
+    project_vm_dir: &Path,
     record: &ProjectVmRecord,
     command: &str,
 ) -> Result<std::process::Output, WorkspaceError> {
-    let (mut cmd, label) = build_command_in_record(record, command)?;
+    let (mut cmd, label) = build_command_in_record(project_vm_dir, record, command)?;
     cmd.output()
         .map_err(|e| WorkspaceError::unavailable(format!("{label} failed: {e}")))
 }
@@ -1526,6 +1729,7 @@ impl VmStream {
 /// is produced. `cancel` is polled while waiting; when it returns true the child is
 /// killed. Returns the exit status plus the full (byte-capped) stdout/stderr.
 fn run_command_streaming(
+    project_vm_dir: &Path,
     record: &ProjectVmRecord,
     command: &str,
     on_line: &mut dyn FnMut(VmStream, &str),
@@ -1535,7 +1739,7 @@ fn run_command_streaming(
     use std::sync::mpsc;
     use std::time::Duration;
 
-    let (mut cmd, label) = build_command_in_record(record, command)?;
+    let (mut cmd, label) = build_command_in_record(project_vm_dir, record, command)?;
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = cmd
         .spawn()
@@ -1730,6 +1934,820 @@ fn short_path_hash(path: &Path) -> String {
         hash = hash.wrapping_mul(0x0100_0193);
     }
     format!("{hash:08x}")
+}
+
+fn next_strands_seq() -> u64 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SEQ: AtomicU64 = AtomicU64::new(1);
+    SEQ.fetch_add(1, Ordering::Relaxed)
+}
+
+/// Validates a Strands Box name: 1..=32 ASCII bytes from `[A-Za-z0-9._-]`, not `.` or `..`.
+pub fn validate_strands_box_name(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed == "." || trimmed == ".." {
+        return Err("Strands Box name must be a non-empty single path component".to_string());
+    }
+    if trimmed.len() > 32 {
+        return Err(format!(
+            "Strands Box name `{trimmed}` exceeds 32 bytes (got {})",
+            trimmed.len()
+        ));
+    }
+    if !trimmed
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+    {
+        return Err(format!(
+            "Strands Box name `{trimmed}` contains invalid characters; use only letters, digits, '.', '_', or '-'"
+        ));
+    }
+    Ok(trimmed.to_string())
+}
+
+fn is_executable_file(path: &Path) -> bool {
+    let Ok(meta) = fs::metadata(path) else {
+        return false;
+    };
+    if !meta.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        meta.permissions().mode() & 0o111 != 0
+    }
+    #[cfg(not(unix))]
+    {
+        true
+    }
+}
+
+fn is_regular_executable_file(path: &Path) -> bool {
+    let Ok(meta) = fs::symlink_metadata(path) else {
+        return false;
+    };
+    if !meta.file_type().is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        meta.permissions().mode() & 0o111 != 0
+    }
+    #[cfg(not(unix))]
+    {
+        true
+    }
+}
+
+fn which_in_path(name: &str) -> Option<PathBuf> {
+    let path_var = std::env::var_os("PATH")?;
+    for dir in std::env::split_paths(&path_var) {
+        let candidate = dir.join(name);
+        if is_executable_file(&candidate) {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+fn probe_path_version(bin: &Path, args: &[&str]) -> Option<String> {
+    let out = Command::new(bin)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let line = stdout
+        .lines()
+        .next()
+        .or_else(|| stderr.lines().next())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    if line.is_empty() {
+        Some("strands-box".to_string())
+    } else {
+        Some(line)
+    }
+}
+
+/// Probes `strands-agents/box` Core (`box` / `strands-box`) availability, helper binaries, and version.
+#[must_use]
+pub fn probe_strands_box_details() -> StrandsBoxProbe {
+    if let Some(raw_override) = std::env::var_os("JARVIS_STRANDS_BOX_BIN") {
+        let override_str = raw_override.to_string_lossy().trim().to_string();
+        if !override_str.is_empty() {
+            let bin = PathBuf::from(&override_str);
+            if !is_executable_file(&bin) {
+                return StrandsBoxProbe {
+                    available: false,
+                    binary_path: Some(bin.clone()),
+                    version: None,
+                    helpers_ok: false,
+                    missing_helpers: Vec::new(),
+                    overridden_by_env: true,
+                    detail: format!(
+                        "JARVIS_STRANDS_BOX_BIN={} is not an executable file",
+                        bin.display()
+                    ),
+                };
+            }
+            let version = probe_path_version(&bin, &["--version"]);
+            let available = version.is_some();
+            return StrandsBoxProbe {
+                available,
+                binary_path: Some(bin.clone()),
+                version: version.clone(),
+                helpers_ok: available,
+                missing_helpers: Vec::new(),
+                overridden_by_env: true,
+                detail: if available {
+                    format!(
+                        "Strands Box override ready ({}) at {}",
+                        version.unwrap_or_else(|| "custom".to_string()),
+                        bin.display()
+                    )
+                } else {
+                    format!(
+                        "JARVIS_STRANDS_BOX_BIN={} failed `--version` check",
+                        bin.display()
+                    )
+                },
+            };
+        }
+    }
+
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()) {
+        let core_dir = PathBuf::from(home).join(".strands").join("box-core");
+        candidates.push(core_dir.join("box"));
+        candidates.push(core_dir.join("strands-box"));
+    }
+    if let Some(p) = which_in_path("strands-box") {
+        if !candidates.contains(&p) {
+            candidates.push(p);
+        }
+    }
+    if let Some(p) = which_in_path("box") {
+        if !candidates.contains(&p) {
+            if let Some(ver) = probe_path_version(&p, &["--version"]) {
+                if ver.to_ascii_lowercase().contains("strands-box") {
+                    candidates.push(p);
+                }
+            }
+        }
+    }
+
+    for candidate in candidates {
+        if !is_executable_file(&candidate) {
+            continue;
+        }
+        let mut missing_helpers = Vec::new();
+        if cfg!(target_os = "linux") {
+            if let Some(parent) = candidate.parent() {
+                for helper in ["strands-box-contain-trampoline", "strands-box-sock-alias"] {
+                    if !is_regular_executable_file(&parent.join(helper)) {
+                        missing_helpers.push(helper.to_string());
+                    }
+                }
+            } else {
+                missing_helpers.push("strands-box-contain-trampoline".to_string());
+                missing_helpers.push("strands-box-sock-alias".to_string());
+            }
+        }
+        let helpers_ok = missing_helpers.is_empty();
+        let version = probe_path_version(&candidate, &["--version"]);
+        if !helpers_ok {
+            return StrandsBoxProbe {
+                available: false,
+                binary_path: Some(candidate.clone()),
+                version,
+                helpers_ok: false,
+                missing_helpers: missing_helpers.clone(),
+                overridden_by_env: false,
+                detail: format!(
+                    "Strands Box binary at {} is missing required regular executable helpers: {}",
+                    candidate.display(),
+                    missing_helpers.join(", ")
+                ),
+            };
+        }
+        if let Some(ver) = version {
+            return StrandsBoxProbe {
+                available: true,
+                binary_path: Some(candidate.clone()),
+                version: Some(ver.clone()),
+                helpers_ok: true,
+                missing_helpers: Vec::new(),
+                overridden_by_env: false,
+                detail: format!("Dogwood policy sandbox + secret-injecting egress proxy ({ver})"),
+            };
+        }
+    }
+
+    StrandsBoxProbe {
+        available: false,
+        binary_path: None,
+        version: None,
+        helpers_ok: false,
+        missing_helpers: Vec::new(),
+        overridden_by_env: false,
+        detail: "Strands Box not installed (~/.strands/box-core/box). Download release tarball from github.com/strands-agents/box".to_string(),
+    }
+}
+
+/// Returns the runnable `strands-box` / `box` binary path if verified on this host.
+#[must_use]
+pub fn find_strands_box_bin() -> Option<PathBuf> {
+    let probe = probe_strands_box_details();
+    if probe.available {
+        probe.binary_path
+    } else {
+        None
+    }
+}
+
+fn default_strands_shell_bin() -> String {
+    if Path::new("/usr/bin/bash").exists() {
+        "/usr/bin/bash".to_string()
+    } else if Path::new("/bin/bash").exists() {
+        "/bin/bash".to_string()
+    } else {
+        "/bin/sh".to_string()
+    }
+}
+
+/// Resolves a symlink-free `box_dir` short enough that `<box_dir>/run/box.sock` fits well
+/// inside platform `AF_UNIX` `sun_path` limits (108 bytes Linux / 104 bytes macOS).
+pub fn resolve_strands_box_dir(preferred: &Path) -> Result<PathBuf, String> {
+    if preferred.as_os_str().len() <= 72 {
+        if let Some(parent) = preferred.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("create box_dir parent {}: {e}", parent.display()))?;
+            let canon_parent = fs::canonicalize(parent).unwrap_or_else(|_| parent.to_path_buf());
+            if let Some(name) = preferred.file_name() {
+                let joined = canon_parent.join(name);
+                if joined.as_os_str().len() <= 72 {
+                    return Ok(joined);
+                }
+            }
+        } else {
+            return Ok(preferred.to_path_buf());
+        }
+    }
+
+    let raw_tmp = if cfg!(target_os = "macos") {
+        PathBuf::from("/private/tmp")
+    } else {
+        fs::canonicalize("/tmp").unwrap_or_else(|_| PathBuf::from("/tmp"))
+    };
+    let parent_dir = raw_tmp.join("jbox");
+    fs::create_dir_all(&parent_dir)
+        .map_err(|e| format!("create short box root {}: {e}", parent_dir.display()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&parent_dir, fs::Permissions::from_mode(0o700));
+    }
+    let tag = short_path_hash(preferred);
+    let len_tag = preferred.as_os_str().len();
+    Ok(parent_dir.join(format!("b-{tag}-{len_tag:x}")))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn strands_vm_config_spec(
+    strands_dir: &Path,
+    slug: &str,
+    workspace_root: &Path,
+    command: Vec<String>,
+    egress_mode: EgressMode,
+    allowed_hosts: &[String],
+    forbid_deletes: bool,
+    project_id: &str,
+) -> Result<StrandsBoxConfigSpec, WorkspaceError> {
+    let raw_name = format!("vm-{slug}");
+    let safe_len = raw_name.len().min(32);
+    let box_name =
+        validate_strands_box_name(&raw_name[..safe_len]).map_err(WorkspaceError::invalid)?;
+    let box_dir =
+        resolve_strands_box_dir(&strands_dir.join("state")).map_err(WorkspaceError::invalid)?;
+    let policy_path = strands_dir.join("policy.dw");
+
+    let mut env = BTreeMap::new();
+    env.insert("PATH".to_string(), "/usr/bin:/bin".to_string());
+    env.insert("HOME".to_string(), workspace_root.display().to_string());
+    env.insert("TERM".to_string(), "xterm-256color".to_string());
+    env.insert("LANG".to_string(), "C.UTF-8".to_string());
+    env.insert("JARVIS_VM".to_string(), "1".to_string());
+    env.insert("JARVIS_PROJECT".to_string(), project_id.to_string());
+    env.insert("JARVIS_VM_BACKEND".to_string(), "strands_box".to_string());
+
+    let mut read_paths = vec![workspace_root.to_path_buf()];
+    for util in [
+        "/usr/bin/env",
+        "/usr/bin/cat",
+        "/usr/bin/ls",
+        "/usr/bin/head",
+        "/usr/bin/tail",
+        "/usr/bin/grep",
+        "/usr/bin/pwd",
+        "/usr/bin/echo",
+        "/usr/bin/git",
+        "/usr/bin/true",
+        "/usr/bin/false",
+    ] {
+        let p = Path::new(util);
+        if p.exists() {
+            read_paths.push(p.to_path_buf());
+        }
+    }
+
+    let mut deny_paths = Vec::new();
+    let dot_env = workspace_root.join(".env");
+    if dot_env.exists() {
+        deny_paths.push(dot_env);
+    }
+
+    Ok(StrandsBoxConfigSpec {
+        name: box_name,
+        box_dir,
+        policy_path,
+        workspace_root: workspace_root.to_path_buf(),
+        command,
+        env,
+        read_paths,
+        write_paths: vec![workspace_root.to_path_buf()],
+        deny_paths,
+        egress_mode,
+        allowed_hosts: allowed_hosts.to_vec(),
+        secrets: Vec::new(),
+        forbid_env_reads: true,
+        forbid_deletes,
+    })
+}
+
+fn toml_quote(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len() + 2);
+    out.push('"');
+    for ch in raw.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if c.is_control() => out.push_str(&format!("\\u{:04x}", u32::from(c))),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+fn toml_array(items: &[String]) -> String {
+    let quoted: Vec<String> = items.iter().map(|s| toml_quote(s)).collect();
+    format!("[{}]", quoted.join(", "))
+}
+
+fn dw_quote(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len() + 2);
+    out.push('"');
+    for ch in raw.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+fn dw_display_path(path: &Path) -> String {
+    if let Ok(home) = std::env::var("HOME") {
+        let home = home.trim_end_matches('/');
+        if !home.is_empty() {
+            let s = path.display().to_string();
+            if s == home {
+                return "~".to_string();
+            }
+            if let Some(rest) = s.strip_prefix(home) {
+                if rest.starts_with('/') {
+                    return format!("~{rest}");
+                }
+            }
+        }
+    }
+    path.display().to_string()
+}
+
+fn is_home_dir(path: &Path) -> bool {
+    let Ok(home) = std::env::var("HOME") else {
+        return false;
+    };
+    let trimmed = home.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    let home_path = PathBuf::from(trimmed);
+    if path == home_path {
+        return true;
+    }
+    if let (Ok(cp), Ok(ch)) = (fs::canonicalize(path), fs::canonicalize(&home_path)) {
+        return cp == ch;
+    }
+    false
+}
+
+/// Generates a strict Strands Box `box.toml` file (emitting only `box` v0.4.0-accepted keys).
+pub fn generate_strands_box_toml(spec: &StrandsBoxConfigSpec) -> Result<String, String> {
+    let name = validate_strands_box_name(&spec.name)?;
+    if spec.command.is_empty() || spec.command[0].trim().is_empty() {
+        return Err("Strands Box agent command must contain at least one element".to_string());
+    }
+    if !spec.box_dir.is_absolute() {
+        return Err(format!(
+            "`box_dir` must be an absolute path, got `{}`",
+            spec.box_dir.display()
+        ));
+    }
+    if !spec.workspace_root.is_absolute() {
+        return Err(format!(
+            "`workspace` must be an absolute path, got `{}`",
+            spec.workspace_root.display()
+        ));
+    }
+    if is_home_dir(&spec.workspace_root) {
+        return Err(
+            "Strands Box refuses the operator's $HOME directory as agent `workspace`; use a project subdirectory"
+                .to_string(),
+        );
+    }
+    let canon_ws =
+        fs::canonicalize(&spec.workspace_root).unwrap_or_else(|_| spec.workspace_root.clone());
+    let canon_box = fs::canonicalize(&spec.box_dir).unwrap_or_else(|_| spec.box_dir.clone());
+    if spec.box_dir.starts_with(&spec.workspace_root) || canon_box.starts_with(&canon_ws) {
+        return Err(format!(
+            "`box_dir` ({}) cannot sit inside or equal agent workspace ({})",
+            spec.box_dir.display(),
+            spec.workspace_root.display()
+        ));
+    }
+
+    let mut out = String::new();
+    out.push_str(&format!("name = {}\n", toml_quote(&name)));
+    out.push_str(&format!(
+        "box_dir = {}\n",
+        toml_quote(&spec.box_dir.display().to_string())
+    ));
+    out.push_str(&format!(
+        "policy = {}\n\n",
+        toml_quote(&spec.policy_path.display().to_string())
+    ));
+
+    out.push_str("[agent]\n");
+    out.push_str(&format!("command = {}\n", toml_array(&spec.command)));
+    out.push_str(&format!(
+        "workspace = {}\n",
+        toml_quote(&spec.workspace_root.display().to_string())
+    ));
+
+    let mut env_map = spec.env.clone();
+    env_map
+        .entry("PATH".to_string())
+        .or_insert_with(|| "/usr/bin:/bin".to_string());
+    env_map
+        .entry("HOME".to_string())
+        .or_insert_with(|| spec.workspace_root.display().to_string());
+
+    out.push_str("\n[agent.env]\n");
+    for (k, v) in &env_map {
+        let key_clean = k.trim();
+        if key_clean.is_empty() || key_clean.starts_with("OTEL_EXPORTER_OTLP_") {
+            continue;
+        }
+        if key_clean
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        {
+            out.push_str(&format!("{key_clean} = {}\n", toml_quote(v)));
+        } else {
+            out.push_str(&format!("{} = {}\n", toml_quote(key_clean), toml_quote(v)));
+        }
+    }
+
+    let mut read_dirs: BTreeSet<String> = BTreeSet::new();
+    let mut read_files: BTreeSet<String> = BTreeSet::new();
+    let mut write_dirs: BTreeSet<String> = BTreeSet::new();
+    let mut exec_paths: BTreeSet<String> = BTreeSet::new();
+    let mut deny_paths: BTreeSet<String> = BTreeSet::new();
+
+    if cfg!(target_os = "linux") {
+        for lib_dir in ["/usr/lib", "/usr/lib64"] {
+            if Path::new(lib_dir).exists() {
+                read_dirs.insert(lib_dir.to_string());
+            }
+        }
+        for sys_file in [
+            "/etc/ld.so.cache",
+            "/etc/passwd",
+            "/etc/group",
+            "/etc/ssl/certs/ca-certificates.crt",
+            "/etc/pki/tls/certs/ca-bundle.crt",
+        ] {
+            if Path::new(sys_file).is_file() {
+                read_files.insert(sys_file.to_string());
+            }
+        }
+    }
+
+    for p in &spec.read_paths {
+        let s = p.display().to_string();
+        if s.trim().is_empty() {
+            continue;
+        }
+        if p.is_file() {
+            read_files.insert(s.clone());
+            if s.starts_with("/usr/bin/") || s.starts_with("/bin/") {
+                exec_paths.insert(s);
+            }
+        } else {
+            read_dirs.insert(s);
+        }
+    }
+    if spec.write_paths.is_empty() {
+        let ws = spec.workspace_root.display().to_string();
+        read_dirs.insert(ws.clone());
+        write_dirs.insert(ws);
+    } else {
+        for p in &spec.write_paths {
+            let s = p.display().to_string();
+            if !s.trim().is_empty() {
+                read_dirs.insert(s.clone());
+                write_dirs.insert(s);
+            }
+        }
+    }
+    for p in &spec.deny_paths {
+        let s = p.display().to_string();
+        if !s.trim().is_empty() {
+            deny_paths.insert(s);
+        }
+    }
+
+    out.push_str("\n[agent.filesystem]\n");
+    out.push_str(&format!(
+        "read = {}\n",
+        toml_array(&read_dirs.into_iter().collect::<Vec<_>>())
+    ));
+    if !read_files.is_empty() {
+        out.push_str(&format!(
+            "read_file = {}\n",
+            toml_array(&read_files.into_iter().collect::<Vec<_>>())
+        ));
+    }
+    out.push_str(&format!(
+        "write = {}\n",
+        toml_array(&write_dirs.into_iter().collect::<Vec<_>>())
+    ));
+    if !exec_paths.is_empty() {
+        out.push_str(&format!(
+            "exec = {}\n",
+            toml_array(&exec_paths.into_iter().collect::<Vec<_>>())
+        ));
+    }
+    if !deny_paths.is_empty() {
+        out.push_str(&format!(
+            "deny = {}\n",
+            toml_array(&deny_paths.into_iter().collect::<Vec<_>>())
+        ));
+    }
+
+    for secret in &spec.secrets {
+        let sec_name = validate_strands_box_name(&secret.name)?;
+        let env_var = secret.env_var.trim();
+        if env_var.is_empty()
+            || !env_var
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        {
+            return Err(format!(
+                "invalid secret env_var identifier `{env_var}` for egress `{sec_name}`"
+            ));
+        }
+        let destinations: Vec<String> = secret
+            .destinations
+            .iter()
+            .map(|d| d.trim().to_string())
+            .filter(|d| !d.is_empty())
+            .collect();
+        if destinations.is_empty() {
+            continue;
+        }
+        out.push_str(&format!("\n[egress.{sec_name}]\n"));
+        out.push_str(&format!("destinations = {}\n", toml_array(&destinations)));
+        out.push_str(&format!(
+            "secret.ref = {}\n",
+            toml_quote(&format!("env://{env_var}"))
+        ));
+    }
+
+    Ok(out)
+}
+
+/// Generates a default-deny Dogwood (`policy.dw`) policy enforcing workspace scope,
+/// optional `.env`/delete prohibitions, cloud metadata blocking, and explicit egress rules.
+#[must_use]
+pub fn generate_strands_box_policy(spec: &StrandsBoxConfigSpec) -> String {
+    let ws = dw_display_path(&spec.workspace_root);
+    let ws_slash = if ws.ends_with('/') {
+        ws.clone()
+    } else {
+        format!("{ws}/")
+    };
+
+    let mut out = String::new();
+    out.push_str(
+        "// Strands Box Dogwood policy (generated by IDE Jarvis)\n\
+         // Principal: Box::Agent::\"self\" | Resource: Box::Resource::\"unused\" | Default-deny\n\n",
+    );
+
+    out.push_str(
+        "@id(\"shell_commands\")\n\
+         permit (principal, action == Box::Action::\"shell:exec\", resource);\n\n\
+         @id(\"shell_spawns\")\n\
+         permit (principal, action == Box::Action::\"shell:spawn\", resource);\n\n",
+    );
+
+    let mut read_conditions = vec![
+        format!("context.input.path == {}", dw_quote(&ws)),
+        format!(
+            "context.input.path like {}",
+            dw_quote(&format!("{ws_slash}*"))
+        ),
+    ];
+    for extra in &spec.read_paths {
+        let ep = dw_display_path(extra);
+        if ep.starts_with("/usr/") || ep.starts_with("/etc/") || ep == ws {
+            continue;
+        }
+        let slash = if ep.ends_with('/') {
+            ep.clone()
+        } else {
+            format!("{ep}/")
+        };
+        read_conditions.push(format!("context.input.path == {}", dw_quote(&ep)));
+        read_conditions.push(format!(
+            "context.input.path like {}",
+            dw_quote(&format!("{slash}*"))
+        ));
+    }
+    out.push_str(&format!(
+        "@id(\"project_read\")\n\
+         permit (principal, action == Box::Action::\"fs:read\", resource)\n\
+         when {{\n  {}\n}};\n\n",
+        read_conditions.join(" ||\n  ")
+    ));
+
+    let mut write_conditions = vec![format!(
+        "context.input.path like {}",
+        dw_quote(&format!("{ws_slash}*"))
+    )];
+    for extra in &spec.write_paths {
+        let ep = dw_display_path(extra);
+        if ep == ws {
+            continue;
+        }
+        let slash = if ep.ends_with('/') {
+            ep.clone()
+        } else {
+            format!("{ep}/")
+        };
+        write_conditions.push(format!(
+            "context.input.path like {}",
+            dw_quote(&format!("{slash}*"))
+        ));
+    }
+    out.push_str(&format!(
+        "@id(\"project_write\")\n\
+         permit (principal, action == Box::Action::\"fs:write\", resource)\n\
+         when {{\n  {}\n}};\n\n",
+        write_conditions.join(" ||\n  ")
+    ));
+
+    out.push_str(
+        "@id(\"dev_null\")\n\
+         permit (principal, action in [Box::Action::\"fs:read\", Box::Action::\"fs:write\"], resource)\n\
+         when { context.input.path == \"/dev/null\" };\n\n",
+    );
+
+    if spec.forbid_env_reads {
+        out.push_str(&format!(
+            "@id(\"no_env\")\n\
+             @description(\"Secret .env files and private keys remain unreadable inside the box.\")\n\
+             forbid (principal, action == Box::Action::\"fs:read\", resource)\n\
+             when {{\n\
+               context.input.path == {} ||\n\
+               context.input.path like {} ||\n\
+               context.input.path like \"*/.env\" ||\n\
+               context.input.path like \"*/.env.*\" ||\n\
+               context.input.path like \"*.pem\" ||\n\
+               context.input.path like \"*.key\"\n\
+             }};\n\n",
+            dw_quote(&format!("{ws_slash}.env")),
+            dw_quote(&format!("{ws_slash}.env.*")),
+        ));
+    }
+
+    if spec.forbid_deletes {
+        out.push_str(
+            "@id(\"no_deletes\")\n\
+             @description(\"Prevent destructive file deletion inside the project.\")\n\
+             forbid (principal, action == Box::Action::\"fs:delete\", resource);\n\n",
+        );
+    }
+
+    out.push_str(
+        "@id(\"metadata_hosts\")\n\
+         @description(\"Refuse cloud metadata services before name resolution.\")\n\
+         forbid (principal, action == Box::Action::\"net:connect\", resource)\n\
+         when {\n\
+           context.input.host == \"metadata.google.internal\" ||\n\
+           context.input.host == \"metadata.azure.internal\" ||\n\
+           context.input.host == \"metadata.goog\"\n\
+         };\n\n\
+         @id(\"metadata_addresses\")\n\
+         @description(\"Refuse link-local and cloud instance metadata IP ranges.\")\n\
+         forbid (principal, action == Box::Action::\"net:connect\", resource)\n\
+         when {\n\
+           (context.input has ip4 && (\n\
+             context.input.ip4 like \"169.254.*\" ||\n\
+             context.input.ip4 == \"168.63.129.16\" ||\n\
+             context.input.ip4 == \"100.100.100.200\")) ||\n\
+           (context.input has ip6 && (\n\
+             context.input.ip6 == \"fd00:ec2::254\" ||\n\
+             context.input.ip6 like \"fe8*\" || context.input.ip6 like \"fe9*\" ||\n\
+             context.input.ip6 like \"fea*\" || context.input.ip6 like \"feb*\"))\n\
+         };\n",
+    );
+
+    let mut hosts = BTreeSet::new();
+    for h in &spec.allowed_hosts {
+        let trimmed = h.trim();
+        if !trimmed.is_empty() {
+            hosts.insert(trimmed.to_string());
+        }
+    }
+    for s in &spec.secrets {
+        for d in &s.destinations {
+            let trimmed = d.trim();
+            if !trimmed.is_empty() {
+                hosts.insert(trimmed.to_string());
+            }
+        }
+    }
+
+    match spec.egress_mode {
+        EgressMode::Offline => {
+            out.push_str(
+                "\n// Egress mode: offline (default-deny permits no outbound connections)\n",
+            );
+        }
+        EgressMode::Allowlist => {
+            if !hosts.is_empty() {
+                let host_list: Vec<String> = hosts.into_iter().map(|h| dw_quote(&h)).collect();
+                let list_literal = format!("[{}]", host_list.join(", "));
+                out.push_str(&format!(
+                    "\n@id(\"allowlist_connect\")\n\
+                     permit (principal, action == Box::Action::\"net:connect\", resource)\n\
+                     when {{ {list_literal}.contains(context.input.host) }};\n\n\
+                     @id(\"allowlist_http\")\n\
+                     permit (principal, action == Box::Action::\"http:request\", resource)\n\
+                     when {{ {list_literal}.contains(context.input.host) }};\n",
+                ));
+            } else {
+                out.push_str("\n// Egress mode: allowlist with empty host set (default-deny)\n");
+            }
+        }
+        EgressMode::Bridge => {
+            out.push_str(
+                "\n@id(\"bridge_egress\")\n\
+                 permit (principal, action in [Box::Action::\"net:connect\", Box::Action::\"http:request\"], resource);\n",
+            );
+        }
+    }
+
+    out
 }
 
 #[cfg(test)]
@@ -1989,6 +3007,176 @@ mod tests {
         assert_ne!(out.exit_code, 0, "killed command must not exit 0");
 
         let _ = sup.stop("cancel-vm");
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn strands_box_name_validation_and_toml_schema() {
+        assert_eq!(
+            validate_strands_box_name("agent-1_ok.box").unwrap(),
+            "agent-1_ok.box"
+        );
+        assert!(validate_strands_box_name("").is_err());
+        assert!(validate_strands_box_name(".").is_err());
+        assert!(validate_strands_box_name("..").is_err());
+        assert!(validate_strands_box_name("bad/slash").is_err());
+        assert!(validate_strands_box_name(&"a".repeat(33)).is_err());
+
+        let base = temp_dir("strands-toml");
+        let ws = base.join("project");
+        fs::create_dir_all(&ws).unwrap();
+
+        let bad_box_dir_spec = StrandsBoxConfigSpec {
+            name: "test-box".to_string(),
+            box_dir: ws.join("inside-state"),
+            policy_path: base.join("policy.dw"),
+            workspace_root: ws.clone(),
+            command: vec!["/bin/sh".into(), "-c".into(), "echo hi".into()],
+            env: BTreeMap::new(),
+            read_paths: Vec::new(),
+            write_paths: Vec::new(),
+            deny_paths: Vec::new(),
+            egress_mode: EgressMode::Offline,
+            allowed_hosts: Vec::new(),
+            secrets: Vec::new(),
+            forbid_env_reads: true,
+            forbid_deletes: true,
+        };
+        assert!(
+            generate_strands_box_toml(&bad_box_dir_spec).is_err(),
+            "box_dir inside workspace must be refused"
+        );
+
+        if let Ok(home) = std::env::var("HOME") {
+            let home_ws = PathBuf::from(home);
+            if home_ws.is_dir() {
+                let mut home_spec = bad_box_dir_spec.clone();
+                home_spec.box_dir = base.join("state");
+                home_spec.workspace_root = home_ws;
+                assert!(
+                    generate_strands_box_toml(&home_spec).is_err(),
+                    "$HOME cannot be used as agent workspace"
+                );
+            }
+        }
+
+        let good_spec = StrandsBoxConfigSpec {
+            name: "claude-box".to_string(),
+            box_dir: base.join("state"),
+            policy_path: base.join("policy.dw"),
+            workspace_root: ws.clone(),
+            command: vec!["/bin/sh".into(), "-i".into()],
+            env: BTreeMap::from([("CUSTOM_FLAG".into(), "1".into())]),
+            read_paths: vec![ws.clone()],
+            write_paths: vec![ws.clone()],
+            deny_paths: vec![ws.join(".env")],
+            egress_mode: EgressMode::Allowlist,
+            allowed_hosts: vec!["api.anthropic.com".into()],
+            secrets: vec![StrandsBoxSecretRef {
+                name: "model".into(),
+                destinations: vec!["api.anthropic.com".into()],
+                env_var: "ANTHROPIC_API_KEY".into(),
+            }],
+            forbid_env_reads: true,
+            forbid_deletes: true,
+        };
+        let toml = generate_strands_box_toml(&good_spec).expect("valid TOML");
+        assert!(toml.contains("name = \"claude-box\""));
+        assert!(toml.contains("box_dir = "));
+        assert!(toml.contains("[agent]"));
+        assert!(toml.contains("[agent.env]"));
+        assert!(toml.contains("CUSTOM_FLAG = \"1\""));
+        assert!(toml.contains("[agent.filesystem]"));
+        assert!(toml.contains("[egress.model]"));
+        assert!(toml.contains("secret.ref = \"env://ANTHROPIC_API_KEY\""));
+        assert!(!toml.contains("unknown_key"));
+
+        let short = resolve_strands_box_dir(&PathBuf::from("/tmp/short-box")).unwrap();
+        assert!(short.as_os_str().len() <= 72);
+        let long_path = PathBuf::from(format!("/tmp/{}/state", "segment-".repeat(12)));
+        let shortened = resolve_strands_box_dir(&long_path).unwrap();
+        assert!(
+            shortened.as_os_str().len() <= 72,
+            "shortened box_dir must fit socket limit: {}",
+            shortened.display()
+        );
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn strands_box_policy_generation_rules() {
+        let base = temp_dir("strands-policy");
+        let ws = base.join("repo");
+        let spec = StrandsBoxConfigSpec {
+            name: "policy-box".to_string(),
+            box_dir: base.join("state"),
+            policy_path: base.join("policy.dw"),
+            workspace_root: ws,
+            command: vec!["/bin/sh".into()],
+            env: BTreeMap::new(),
+            read_paths: Vec::new(),
+            write_paths: Vec::new(),
+            deny_paths: Vec::new(),
+            egress_mode: EgressMode::Offline,
+            allowed_hosts: vec!["api.openai.com".into()],
+            secrets: Vec::new(),
+            forbid_env_reads: true,
+            forbid_deletes: true,
+        };
+        let offline = generate_strands_box_policy(&spec);
+        assert!(offline.contains("Box::Agent::\"self\""));
+        assert!(offline.contains("@id(\"no_env\")"));
+        assert!(offline.contains("@id(\"no_deletes\")"));
+        assert!(offline.contains("@id(\"metadata_hosts\")"));
+        assert!(offline.contains("@id(\"metadata_addresses\")"));
+        assert!(!offline.contains("@id(\"allowlist_connect\")"));
+
+        let mut allowlist_spec = spec;
+        allowlist_spec.egress_mode = EgressMode::Allowlist;
+        let allowlist = generate_strands_box_policy(&allowlist_spec);
+        assert!(allowlist.contains("@id(\"allowlist_connect\")"));
+        assert!(allowlist.contains("\"api.openai.com\""));
+    }
+
+    #[test]
+    fn strands_box_real_binary_smoke_if_installed() {
+        let probe = probe_strands_box_details();
+        if probe.overridden_by_env || !probe.available {
+            return;
+        }
+        let base = temp_dir("strands-live");
+        let data_dir = base.join("data");
+        let ws = base.join("repo");
+        fs::create_dir_all(&ws).unwrap();
+        fs::write(ws.join("hello.txt"), "STRANDS_LIVE_FILE\n").unwrap();
+
+        let sup = ProjectVmSupervisor::new(&data_dir);
+        let mut spec = ProjectVmStartSpec::default_for("strands-live", ws.clone());
+        spec.preferred_backend = Some(VmBackendKind::StrandsBox);
+        let vm = sup.start(&spec).expect("start StrandsBox VM");
+        assert_eq!(vm.backend, VmBackendKind::StrandsBox);
+
+        let out = sup
+            .exec(
+                "strands-live",
+                &ws,
+                "printf WRITTEN_INSIDE > out.txt && cat hello.txt",
+            )
+            .expect("exec inside Strands Box");
+        assert_eq!(out.exit_code, 0, "stderr={}", out.stderr);
+        assert!(out.stdout.contains("STRANDS_LIVE_FILE"));
+        assert_eq!(
+            fs::read_to_string(ws.join("out.txt")).unwrap(),
+            "WRITTEN_INSIDE"
+        );
+
+        let _ = sup.stop("strands-live");
+        if let Ok(short_state) =
+            resolve_strands_box_dir(&data_dir.join("vms/strands-live/strands-box/state"))
+        {
+            let _ = fs::remove_dir_all(short_state);
+        }
         let _ = fs::remove_dir_all(&base);
     }
 }
