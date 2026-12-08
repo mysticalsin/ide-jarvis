@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { fetchHarnessCatalog, type HarnessProfile } from "../studio/types";
+import { StrandsBoxPanel } from "../vm/StrandsBoxPanel";
 import { isMockRoster, MOCK_ROSTER, parseRoster, type Roster, type RosterSession } from "./model";
 
 type Status = "loading" | "ready" | "unavailable";
@@ -178,6 +179,7 @@ export function RosterPage({ search }: { search: string }) {
   const [roster, setRoster] = useState<Roster | null>(fixture ? MOCK_ROSTER : null);
   const [hired, setHired] = useState<HiredAgent[]>([]);
   const [connectedModels, setConnectedModels] = useState<Array<{ model: string; provider_name: string }>>([]);
+  const [boxRefresh, setBoxRefresh] = useState(0);
 
   const loadHired = useCallback(async () => {
     if (fixture) return;
@@ -289,12 +291,22 @@ export function RosterPage({ search }: { search: string }) {
         <>
           <RosterLists roster={roster} />
           {!fixture ? (
-            <AgentBuilderStudio
-              project={project}
-              hired={hired}
-              connectedModels={connectedModels}
-              onHired={() => void loadHired()}
-            />
+            <>
+              <AgentBuilderStudio
+                project={project}
+                hired={hired}
+                connectedModels={connectedModels}
+                onHired={() => void loadHired()}
+                onBoxWrapped={() => setBoxRefresh((n) => n + 1)}
+              />
+              <section
+                className="settings-section strands-box-section"
+                data-section="strands-box"
+                aria-label="Strands Box agent sandbox studio"
+              >
+                <StrandsBoxPanel project={project} refreshToken={boxRefresh} />
+              </section>
+            </>
           ) : null}
         </>
       ) : null}
@@ -307,11 +319,13 @@ function AgentBuilderStudio({
   hired,
   connectedModels,
   onHired,
+  onBoxWrapped,
 }: {
   project: string;
   hired: HiredAgent[];
   connectedModels: Array<{ model: string; provider_name: string }>;
   onHired: () => void;
+  onBoxWrapped: () => void;
 }) {
   const [name, setName] = useState("");
   const [avatar, setAvatar] = useState("AG");
@@ -332,6 +346,7 @@ function AgentBuilderStudio({
   const [submitting, setSubmitting] = useState(false);
   const [hireError, setHireError] = useState<string | null>(null);
   const [hireSuccess, setHireSuccess] = useState<string | null>(null);
+  const [wrappingBoxId, setWrappingBoxId] = useState<string | null>(null);
   const [harnessProfiles, setHarnessProfiles] = useState<HarnessProfile[]>([]);
 
   useEffect(() => {
@@ -407,6 +422,37 @@ function AgentBuilderStudio({
       setHireError(err instanceof Error ? err.message : "could not reach jarvisd");
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function wrapInStrandsBox(agent: HiredAgent) {
+    setWrappingBoxId(agent.id);
+    setHireError(null);
+    try {
+      const res = await fetch(
+        `/v1/projects/${encodeURIComponent(project)}/box/from-agent/${encodeURIComponent(agent.id)}`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({}),
+        },
+      );
+      const body = (await res.json().catch(() => ({}))) as {
+        config?: { name?: string };
+        error?: string;
+      };
+      if (!res.ok) {
+        setHireError(body.error ?? `Strands Box wrap failed (${res.status})`);
+        return;
+      }
+      setHireSuccess(
+        `Generated Strands Box profile "${body.config?.name ?? agent.name}" below in Strands Box Studio.`,
+      );
+      onBoxWrapped();
+    } catch (err) {
+      setHireError(err instanceof Error ? err.message : "could not reach jarvisd");
+    } finally {
+      setWrappingBoxId(null);
     }
   }
 
@@ -724,12 +770,23 @@ function AgentBuilderStudio({
                   <span className="mono muted">
                     {formatUsd(agent.budget.per_task_usd_micros)}/task · {formatUsd(agent.budget.per_day_usd_micros)}/day · {agent.harness_version}
                   </span>
-                  <a
-                    className="hired-factory-link"
-                    href={`/factory?project=${encodeURIComponent(project)}`}
-                  >
-                    Use in Factory →
-                  </a>
+                  <div className="hired-card-actions">
+                    <button
+                      type="button"
+                      className="hired-box-btn"
+                      data-wrap-strands-box={agent.id}
+                      disabled={wrappingBoxId === agent.id}
+                      onClick={() => void wrapInStrandsBox(agent)}
+                    >
+                      {wrappingBoxId === agent.id ? "Wrapping…" : "Wrap in Strands Box"}
+                    </button>
+                    <a
+                      className="hired-factory-link"
+                      href={`/factory?project=${encodeURIComponent(project)}`}
+                    >
+                      Use in Factory →
+                    </a>
+                  </div>
                 </footer>
               </article>
             ))}

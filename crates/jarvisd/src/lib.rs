@@ -48,6 +48,7 @@ mod sessions;
 mod settings;
 mod sidecar;
 mod start;
+mod strands_box;
 mod workflow;
 mod workflow_http;
 mod workspace_code;
@@ -143,6 +144,7 @@ pub fn router_with_rate_limit(policy: RateLimitPolicy) -> Router {
         .merge(git_graph::router())
         .merge(agent_loop::router())
         .merge(sandbox::router())
+        .merge(strands_box::router())
         .merge(worktree_lifecycle::router())
         .merge(crash_bundle::router())
         .merge(jarvis_pty::router(start::pty_manager()))

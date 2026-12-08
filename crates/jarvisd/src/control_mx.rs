@@ -177,7 +177,7 @@ pub(crate) fn detect_cli_catalog() -> Vec<CliEntry> {
         ),
     ];
 
-    specs
+    let mut list: Vec<CliEntry> = specs
         .iter()
         .map(|(id, name, bin, cat, desc, args)| {
             let resolved = resolve_binary(bin);
@@ -192,7 +192,32 @@ pub(crate) fn detect_cli_catalog() -> Vec<CliEntry> {
                 default_args: args.iter().map(|s| (*s).to_owned()).collect(),
             }
         })
-        .collect()
+        .collect();
+
+    let box_probe = jarvis_workspace::probe_strands_box_details();
+    list.push(CliEntry {
+        id: "strands-box".to_owned(),
+        name: "Strands Box".to_owned(),
+        binary: box_probe
+            .binary_path
+            .as_ref()
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|| "box".to_owned()),
+        category: "infra".to_owned(),
+        description: "Zero-trust Dogwood policy & credential-proxy agent sandbox".to_owned(),
+        installed: box_probe.available,
+        resolved_path: box_probe
+            .available
+            .then(|| {
+                box_probe
+                    .binary_path
+                    .as_ref()
+                    .map(|p| p.display().to_string())
+            })
+            .flatten(),
+        default_args: vec!["--version".to_owned()],
+    });
+    list
 }
 
 fn resolve_binary(binary: &str) -> Option<String> {
@@ -686,6 +711,21 @@ fn builtin_recipes() -> Vec<CommandRecipe> {
             command: "docker ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'".into(),
             description: "Inspect active local Docker sandboxes and services".into(),
             keywords: vec!["docker".into(), "containers".into(), "sandbox".into()],
+            builtin: true,
+        },
+        CommandRecipe {
+            id: "strands-box-version".into(),
+            title: "Strands Box runtime version".into(),
+            category: "Sandbox".into(),
+            command: "${JARVIS_STRANDS_BOX_BIN:-$HOME/.strands/box-core/box} --version".into(),
+            description: "Inspect the installed strands-agents/box Core binary version".into(),
+            keywords: vec![
+                "strands".into(),
+                "box".into(),
+                "dogwood".into(),
+                "sandbox".into(),
+                "policy".into(),
+            ],
             builtin: true,
         },
     ]

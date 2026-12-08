@@ -33,9 +33,11 @@ pub use container::{
     UsageOutcome, CONTAINER_PROVIDER_KIND, DEFAULT_RETENTION_MS,
 };
 pub use project_vm::{
-    evaluate_egress, EgressCheckResult, EgressMode, ProjectVmRecord, ProjectVmStartSpec,
-    ProjectVmState, ProjectVmSupervisor, VmBackendKind, VmExecOutput, VmRuntimeProbe,
-    VmShellCommand, VmSnapshot, VmStream,
+    evaluate_egress, find_strands_box_bin, generate_strands_box_policy, generate_strands_box_toml,
+    probe_strands_box_details, resolve_strands_box_dir, validate_strands_box_name,
+    EgressCheckResult, EgressMode, ProjectVmRecord, ProjectVmStartSpec, ProjectVmState,
+    ProjectVmSupervisor, StrandsBoxConfigSpec, StrandsBoxProbe, StrandsBoxSecretRef, VmBackendKind,
+    VmExecOutput, VmRuntimeProbe, VmShellCommand, VmSnapshot, VmStream,
 };
 pub use worktree::{
     ReapedWorktree, WorktreeCleanup, WorktreeDisposition, WorktreeLifecycleAction,
