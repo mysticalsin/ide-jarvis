@@ -857,7 +857,23 @@ export function StrandsBoxPanel({
                             data-assertion-passed={a.passed ? "yes" : "no"}
                           >
                             <div className="sbox-assertion-head">
-                              <strong>{a.label}</strong>
+                              <span className="sbox-assertion-title">
+                                <span
+                                  className={`sbox-assertion-check ${a.passed ? "is-pass" : "is-fail"}`}
+                                  aria-hidden="true"
+                                >
+                                  {a.passed ? (
+                                    <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                                      <path d="m3.5 8.2 3 3 6-6.4" />
+                                    </svg>
+                                  ) : (
+                                    <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round">
+                                      <path d="m4.5 4.5 7 7M11.5 4.5l-7 7" />
+                                    </svg>
+                                  )}
+                                </span>
+                                <strong>{a.label}</strong>
+                              </span>
                               <span className={`mx-pill ${a.passed ? "is-pass" : "is-fail"}`}>
                                 {a.passed ? "PASS" : "FAIL"}
                               </span>

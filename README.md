@@ -6,11 +6,11 @@
 
 [![CI](https://github.com/mysticalsin/ide-jarvis/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mysticalsin/ide-jarvis/actions/workflows/ci.yml)
 [![Package Mac](https://github.com/mysticalsin/ide-jarvis/actions/workflows/package-mac.yml/badge.svg?branch=main)](https://github.com/mysticalsin/ide-jarvis/actions/workflows/package-mac.yml)
-[![Rust 1.100.1](https://img.shields.io/badge/Rust-1.100.1-f97316?style=flat-square&logo=rust&logoColor=white)](rust-toolchain.toml)
-[![React 19 + Vite 8](https://img.shields.io/badge/React_19-Vite_8-38bdf8?style=flat-square&logo=react&logoColor=white)](apps/web/package.json)
-[![Tauri 2](https://img.shields.io/badge/Desktop-Tauri_2-8b5cf6?style=flat-square&logo=tauri&logoColor=white)](apps/desktop)
-[![Web E2E](https://img.shields.io/badge/Playwright_E2E-52_Suites-10b981?style=flat-square&logo=playwright&logoColor=white)](apps/web/package.json)
-[![Any LLM](https://img.shields.io/badge/LLMs-OpenAI%20%7C%20Claude%20%7C%20Gemini%20%7C%20Ollama-06b6d4?style=flat-square)](crates/jarvisd/src/llm.rs)
+[![Rust 1.100.1](https://img.shields.io/badge/Rust-1.100.1-18181b?style=flat-square&logo=rust&logoColor=white)](rust-toolchain.toml)
+[![React 19 + Vite 8](https://img.shields.io/badge/React_19-Vite_8-18181b?style=flat-square&logo=react&logoColor=white)](apps/web/package.json)
+[![Tauri 2](https://img.shields.io/badge/Desktop-Tauri_2-18181b?style=flat-square&logo=tauri&logoColor=white)](apps/desktop)
+[![Web E2E](https://img.shields.io/badge/Playwright_E2E-52_Suites-18181b?style=flat-square&logo=playwright&logoColor=white)](apps/web/package.json)
+[![Any LLM](https://img.shields.io/badge/LLMs-OpenAI%20%7C%20Claude%20%7C%20Gemini%20%7C%20Ollama-18181b?style=flat-square)](crates/jarvisd/src/llm.rs)
 
 <p>
   <strong>One person commanding a fleet of coding agents from idea to merged PR.</strong><br />

@@ -204,7 +204,7 @@ export function InboxPage({ search }: { search: string }) {
                           <>
                             <button
                               type="button"
-                              className="btn-pass"
+                              className="studio-btn studio-btn-pass"
                               data-inbox-approve={item.card_id}
                               disabled={busyKey === key}
                               onClick={() => void resolveApproval(item, "approve")}

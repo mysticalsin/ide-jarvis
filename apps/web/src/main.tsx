@@ -5,7 +5,10 @@ import { installDaemonBridge } from "./daemon";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { applyAstrocortexTheme } from "./theme/astrocortex";
 import { readStoredAppearance } from "./theme/preference";
+import "@fontsource-variable/inter";
+import "@fontsource-variable/jetbrains-mono";
 import "./styles.css";
+import "./craft.css";
 
 applyAstrocortexTheme("dark");
 if (readStoredAppearance() === "light") {

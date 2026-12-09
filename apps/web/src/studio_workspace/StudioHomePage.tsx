@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { navigateSpa } from "../chrome/Shell";
 import { StudioTaskDrawer, taskToDrawerTarget, type DrawerTarget } from "./StudioTaskDrawer";
 import { StudioTopbar } from "./StudioTopbar";
+import { ActionGlyph, avatarColorClass, KpiGlyph, ProjectGlyph } from "./StudioIcons";
 import {
   fetchStudioWorkspace,
   formattedToday,
@@ -275,7 +276,8 @@ export function StudioHomePage({ search }: { search: string }) {
                 className="studio-btn"
                 onClick={() => navigateSpa(`/roster?project=${encodeURIComponent(currentProject)}`)}
               >
-                Hire agent
+                <ActionGlyph kind="agent" />
+                <span>Hire agent</span>
               </button>
               <button
                 type="button"
@@ -283,7 +285,8 @@ export function StudioHomePage({ search }: { search: string }) {
                 data-home-new-project=""
                 onClick={() => setNewProjectOpen(true)}
               >
-                New project
+                <ActionGlyph kind="project" />
+                <span>New project</span>
               </button>
               <button
                 type="button"
@@ -291,7 +294,8 @@ export function StudioHomePage({ search }: { search: string }) {
                 data-home-new-task=""
                 onClick={() => setNewTaskOpen(true)}
               >
-                + New task
+                <ActionGlyph kind="plus" />
+                <span>New task</span>
               </button>
             </div>
           </section>
@@ -305,7 +309,10 @@ export function StudioHomePage({ search }: { search: string }) {
           {/* Unified 4-column hairline KPI strip */}
           <section className="studio-kpi-strip" aria-label="Workspace overview" data-studio-kpis="">
             <div className="studio-kpi-cell" data-kpi="projects">
-              <span className="studio-kpi-label">Active projects</span>
+              <span className="studio-kpi-label">
+                <KpiGlyph kind="projects" />
+                Active projects
+              </span>
               <strong className="studio-kpi-value">{summary?.active_projects ?? 0}</strong>
               <span className="studio-kpi-sub">
                 {(summary?.projects_needing_attention ?? 0) > 0
@@ -314,14 +321,20 @@ export function StudioHomePage({ search }: { search: string }) {
               </span>
             </div>
             <div className="studio-kpi-cell" data-kpi="open-tasks">
-              <span className="studio-kpi-label">Open tasks</span>
+              <span className="studio-kpi-label">
+                <KpiGlyph kind="tasks" />
+                Open tasks
+              </span>
               <strong className="studio-kpi-value">{summary?.open_tasks ?? 0}</strong>
               <span className="studio-kpi-sub">
                 {summary?.running_agents ?? 0} {(summary?.running_agents ?? 0) === 1 ? "agent" : "agents"} active
               </span>
             </div>
             <div className="studio-kpi-cell" data-kpi="completed">
-              <span className="studio-kpi-label">Completed</span>
+              <span className="studio-kpi-label">
+                <KpiGlyph kind="completed" />
+                Completed
+              </span>
               <strong className="studio-kpi-value">{summary?.completed_tasks ?? 0}</strong>
               <span className="studio-kpi-sub is-pass">merged &amp; shipped</span>
             </div>
@@ -331,7 +344,10 @@ export function StudioHomePage({ search }: { search: string }) {
               data-kpi="needs-you"
               onClick={() => navigateSpa(`/inbox?project=${encodeURIComponent(currentProject)}`)}
             >
-              <span className="studio-kpi-label">Needs you</span>
+              <span className="studio-kpi-label">
+                <KpiGlyph kind="needs" />
+                Needs you
+              </span>
               <strong
                 className={`studio-kpi-value ${(summary?.needs_you ?? 0) > 0 ? "is-alert" : ""}`}
               >
@@ -413,7 +429,7 @@ export function StudioHomePage({ search }: { search: string }) {
                               setPinned(togglePinnedKey(key));
                             }}
                           >
-                            {isPinned ? "★" : "☆"}
+                            <ActionGlyph kind={isPinned ? "star-filled" : "star"} />
                           </button>
                           <button
                             type="button"
@@ -431,7 +447,7 @@ export function StudioHomePage({ search }: { search: string }) {
                               blocked={task.blocked}
                               gateFailures={task.gate_failures}
                             />
-                            <span className="studio-task-when">
+                            <span className={`studio-task-when ${task.lane === "needs_you" ? "is-urgent" : ""}`}>
                               {task.lane === "needs_you"
                                 ? "Needs you"
                                 : formatRelativeTime(task.updated_ms || task.entered_ms)}
@@ -483,14 +499,9 @@ export function StudioHomePage({ search }: { search: string }) {
                             <td>
                               <div className="studio-proj-cell">
                                 <span className={`studio-proj-tile studio-proj-tile-${tone}`} aria-hidden="true">
-                                  {initialsOf(proj.name)}
+                                  <ProjectGlyph tone={tone} size={14} />
                                 </span>
-                                <div>
-                                  <strong>{proj.name}</strong>
-                                  {proj.name !== proj.id ? (
-                                    <span className="studio-proj-slug mono">{proj.id}</span>
-                                  ) : null}
-                                </div>
+                                <strong className="studio-proj-name">{proj.name}</strong>
                               </div>
                             </td>
                             <td>
@@ -507,10 +518,10 @@ export function StudioHomePage({ search }: { search: string }) {
                                     style={{ width: `${Math.max(0, Math.min(100, proj.progress_pct))}%` }}
                                   />
                                 </div>
-                                <span className="mono">{proj.progress_pct}%</span>
+                                <span className="studio-progress-pct">{proj.progress_pct}%</span>
                               </div>
                             </td>
-                            <td className="mono muted">
+                            <td className="studio-cards-count">
                               {proj.active_cards} open · {proj.completed_cards} done
                             </td>
                             <td>
@@ -520,7 +531,11 @@ export function StudioHomePage({ search }: { search: string }) {
                                 ) : (
                                   <>
                                     {proj.agents.slice(0, 3).map((agent) => (
-                                      <span key={agent} className="studio-avatar" title={agent}>
+                                      <span
+                                        key={agent}
+                                        className={`studio-avatar ${avatarColorClass(agent)}`}
+                                        title={agent}
+                                      >
                                         {initialsOf(agent)}
                                       </span>
                                     ))}
@@ -608,7 +623,10 @@ export function StudioHomePage({ search }: { search: string }) {
                                     Approve
                                   </button>
                                 ) : (
-                                  <span className="studio-avatar" title={item.agent_id ?? item.project_name}>
+                                  <span
+                                    className={`studio-avatar ${avatarColorClass(item.agent_id ?? item.project_name)}`}
+                                    title={item.agent_id ?? item.project_name}
+                                  >
                                     {initialsOf(item.agent_id ?? item.project_name)}
                                   </span>
                                 )}
@@ -641,7 +659,9 @@ export function StudioHomePage({ search }: { search: string }) {
                   <ul className="studio-activity-list">
                     {activity.slice(0, 6).map((ev) => (
                       <li key={`${ev.id}-${ev.seq}`} className="studio-activity-row" data-home-event={ev.id}>
-                        <span className={`studio-avatar studio-avatar-tone-${ev.tone}`}>
+                        <span
+                          className={`studio-avatar ${avatarColorClass(ev.agent_id ?? ev.project_name)}`}
+                        >
                           {initialsOf(ev.agent_id ?? ev.project_name)}
                         </span>
                         <button
