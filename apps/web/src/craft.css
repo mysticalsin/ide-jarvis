@@ -1568,13 +1568,14 @@ html[data-theme="dark"] .studio-avatar-sky {
 
 /* Full-Viewport Kanban Lanes so Debug Panels Sit Quietly Below the Fold */
 .board-page .lanes {
-  min-height: calc(100vh - 134px);
-  padding: 16px 18px 24px;
-  gap: 12px;
+  min-height: calc(100vh - 148px);
+  padding: 12px 14px 20px;
+  gap: 9px;
   align-items: stretch;
 }
 
 .board-page .lane {
+  flex: 0 0 244px;
   background: var(--st-surface-2);
   border: 1px solid var(--st-border);
   border-radius: var(--st-radius-lg);
@@ -1582,10 +1583,15 @@ html[data-theme="dark"] .studio-avatar-sky {
 }
 
 .board-page .lane[data-collapsed="yes"] {
+  flex: 0 0 36px;
   background: transparent;
   border: 1px dashed var(--st-border);
   padding: 8px 4px;
-  opacity: 0.72;
+  opacity: 0.78;
+}
+
+.board-page .lane[data-drop-hint] {
+  flex: 0 0 232px;
 }
 
 .board-page .lane > h2 {
@@ -1617,7 +1623,7 @@ html[data-theme="dark"] .studio-avatar-sky {
   border-radius: 9px;
   padding: 13px 13px 12px;
   box-shadow: var(--st-shadow-card);
-  transition: border-color 140ms ease, transform 140ms ease, box-shadow 140ms ease;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 
 .board-page .card:hover {
@@ -1632,20 +1638,23 @@ html[data-theme="dark"] .studio-avatar-sky {
   color: var(--st-ink);
 }
 
-/* Quiet hover-revealed Move handle (non-zero resting opacity prevents CI hit-test flakes) */
+/* Quiet borderless Move handle at rest; crisp pill on card hover/focus */
 .board-page .card .drag-handle {
-  opacity: 0.04;
-  border: 1px solid var(--st-border);
-  background: var(--st-surface-2);
-  color: var(--st-ink-2);
+  opacity: 0.36;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--st-ink-3);
   font-size: 11px;
-  padding: 2px 7px;
-  transition: opacity 140ms ease;
+  padding: 2px 6px;
+  transition: opacity 140ms ease, background 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
 .board-page .card:hover .drag-handle,
 .board-page .card .drag-handle:focus-visible {
   opacity: 1;
+  border-color: var(--st-border);
+  background: var(--st-surface-2);
+  color: var(--st-ink-2);
 }
 
 /* Quiet SignalRow on cards: highlight active signals, whisper-fade unrecorded ones */
