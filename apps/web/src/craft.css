@@ -1507,7 +1507,7 @@ html[data-theme="dark"] .studio-avatar-sky {
 
 /* Slim, Breathable Fleet Strip */
 .board-page .fleet {
-  padding: 7px 16px;
+  padding: 5px 16px;
   background: var(--st-canvas);
   border-bottom: 1px solid var(--st-border);
   gap: 10px;
@@ -1566,20 +1566,20 @@ html[data-theme="dark"] .studio-avatar-sky {
   box-shadow: var(--st-shadow-pill);
 }
 
-/* Full-Viewport Kanban Lanes so Debug Panels Sit Quietly Below the Fold */
+/* Breathable Kanban Lanes that fill the canvas cleanly without vertical canvas overflow */
 .board-page .lanes {
-  min-height: calc(100vh - 148px);
-  padding: 12px 14px 20px;
-  gap: 9px;
+  min-height: 28rem;
+  padding: 10px 14px 12px;
+  gap: 10px;
   align-items: stretch;
 }
 
 .board-page .lane {
-  flex: 0 0 244px;
+  flex: 0 0 264px;
   background: var(--st-surface-2);
   border: 1px solid var(--st-border);
   border-radius: var(--st-radius-lg);
-  padding: 10px;
+  padding: 8px;
 }
 
 .board-page .lane[data-collapsed="yes"] {
@@ -1587,17 +1587,25 @@ html[data-theme="dark"] .studio-avatar-sky {
   background: transparent;
   border: 1px dashed var(--st-border);
   padding: 8px 4px;
-  opacity: 0.78;
+  opacity: 0.82;
 }
 
 .board-page .lane[data-drop-hint] {
   flex: 0 0 232px;
+  background: var(--st-surface-2);
+  border-style: solid;
+  padding: 8px;
+  opacity: 1;
 }
 
 .board-page .lane > h2 {
-  padding: 2px 4px 10px;
+  padding: 2px 4px 8px;
   margin: 0;
   border-bottom: none;
+}
+
+.board-page .lane[data-collapsed="yes"]:not([data-drop-hint]) > h2 {
+  padding: 6px 0;
 }
 
 .board-page .lane .lane-name {
@@ -1621,7 +1629,7 @@ html[data-theme="dark"] .studio-avatar-sky {
   background: var(--st-surface);
   border: 1px solid var(--st-border);
   border-radius: 9px;
-  padding: 13px 13px 12px;
+  padding: 10px 11px 10px;
   box-shadow: var(--st-shadow-card);
   transition: border-color 140ms ease, box-shadow 140ms ease;
 }
@@ -1631,9 +1639,9 @@ html[data-theme="dark"] .studio-avatar-sky {
 }
 
 .board-page .card h3 {
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 550;
-  line-height: 1.35;
+  line-height: 1.32;
   letter-spacing: -0.012em;
   color: var(--st-ink);
 }
@@ -1659,8 +1667,8 @@ html[data-theme="dark"] .studio-avatar-sky {
 
 /* Quiet SignalRow on cards: highlight active signals, whisper-fade unrecorded ones */
 .board-page .card .signal-row {
-  gap: 4px 8px;
-  margin-top: 6px;
+  gap: 3px 7px;
+  margin-top: 5px;
 }
 
 .board-page .card .signal {
@@ -1726,12 +1734,12 @@ html[data-theme="dark"] .studio-avatar-sky {
   border-radius: var(--st-radius-sm);
   color: var(--st-ink);
   font-size: 12px;
-  height: 29px;
+  height: 26px;
 }
 
 .board-page .card .card-actions button {
-  height: 29px;
-  font-size: 12px;
+  height: 26px;
+  font-size: 11.5px;
   font-weight: 500;
   border-radius: var(--st-radius-sm);
 }
@@ -1756,8 +1764,8 @@ html[data-theme="dark"] .studio-avatar-sky {
 
 /* Below-the-fold Merge Intel, Factory & Event Projection Deck */
 .board-page .intel-dock {
-  margin: 8px 18px 12px;
-  gap: 12px;
+  margin: 0 14px 8px;
+  gap: 10px;
 }
 
 .board-page .merge-intel,
@@ -1768,7 +1776,7 @@ html[data-theme="dark"] .studio-avatar-sky {
 }
 
 .board-page .panel.projection {
-  margin: 0 18px 24px;
+  margin: 0 14px 12px;
 }
 
 .board-page .inspector.inspector-rest {
