@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { LANE_LABEL } from "../board/format";
 import { StudioTaskDrawer, taskToDrawerTarget, type DrawerTarget } from "./StudioTaskDrawer";
 import { StudioTopbar } from "./StudioTopbar";
+import { ActionGlyph } from "./StudioIcons";
 import {
   fetchStudioWorkspace,
   formatRelativeTime,
@@ -277,7 +278,7 @@ export function TasksPage({ search }: { search: string }) {
                                   setPinned(togglePinnedKey(key));
                                 }}
                               >
-                                {isPinned ? "★" : "☆"}
+                                <ActionGlyph kind={isPinned ? "star-filled" : "star"} />
                               </button>
                               <button
                                 type="button"

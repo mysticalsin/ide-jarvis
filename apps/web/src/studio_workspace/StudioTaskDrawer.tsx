@@ -235,7 +235,7 @@ export function StudioTaskDrawer({
               <div className="studio-callout-actions">
                 <button
                   type="button"
-                  className="btn-pass"
+                  className="studio-btn studio-btn-pass"
                   data-studio-drawer-approve=""
                   disabled={busy}
                   onClick={() => void resolveNeedsYou("approve")}
@@ -244,7 +244,7 @@ export function StudioTaskDrawer({
                 </button>
                 <button
                   type="button"
-                  className="btn-fail"
+                  className="studio-btn studio-btn-fail"
                   disabled={busy}
                   onClick={() => void resolveNeedsYou("reject")}
                 >

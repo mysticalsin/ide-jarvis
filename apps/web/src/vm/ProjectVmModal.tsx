@@ -505,28 +505,57 @@ export function ProjectVmModal({
               </div>
 
               {/* Runtime Tier Grid */}
-              <div className="mx-section-label">Host VM &amp; Sandbox Runtimes (Auto-Tiered · Zero Bloat)</div>
+              <div className="mx-section-label">Available Host Runtimes</div>
               <div className="vm-backend-grid">
-                {(data?.backends ?? []).map((b) => (
-                  <button
-                    key={b.id}
-                    type="button"
-                    className={`vm-backend-card ${selectedBackend === b.id ? "is-selected" : ""} ${b.available ? "is-avail" : "is-unavail"}`}
-                    data-vm-backend={b.id}
-                    data-vm-available={b.available ? "yes" : "no"}
-                    disabled={!b.available}
-                    onClick={() => setSelectedBackend(b.id)}
-                  >
-                    <div className="vm-backend-top">
-                      <strong>{b.label}</strong>
-                      <span className={`mx-pill ${b.available ? "is-pass" : ""}`}>
-                        {b.recommended ? "Recommended" : b.available ? (b.zero_daemon ? "Zero-daemon" : "Ready") : "Unavailable"}
-                      </span>
-                    </div>
-                    <span className="muted">{b.detail}</span>
-                  </button>
-                ))}
+                {(data?.backends ?? [])
+                  .filter((b) => b.available)
+                  .map((b) => (
+                    <button
+                      key={b.id}
+                      type="button"
+                      className={`vm-backend-card ${selectedBackend === b.id ? "is-selected" : ""} is-avail`}
+                      data-vm-backend={b.id}
+                      data-vm-available="yes"
+                      onClick={() => setSelectedBackend(b.id)}
+                    >
+                      <div className="vm-backend-top">
+                        <strong>{b.label}</strong>
+                        <span className={`mx-pill ${b.recommended ? "is-pass" : ""}`}>
+                          {b.recommended ? "Recommended" : b.zero_daemon ? "Zero-daemon" : "Ready"}
+                        </span>
+                      </div>
+                      <span className="muted">{b.detail}</span>
+                    </button>
+                  ))}
               </div>
+              {(data?.backends ?? []).some((b) => !b.available) ? (
+                <details className="vm-unavail-disclosure">
+                  <summary>
+                    {(data?.backends ?? []).filter((b) => !b.available).length} platform runtimes unavailable on{" "}
+                    {data?.host_os}/{data?.host_arch}
+                  </summary>
+                  <div className="vm-backend-grid vm-backend-grid-unavail">
+                    {(data?.backends ?? [])
+                      .filter((b) => !b.available)
+                      .map((b) => (
+                        <button
+                          key={b.id}
+                          type="button"
+                          className="vm-backend-card is-unavail"
+                          data-vm-backend={b.id}
+                          data-vm-available="no"
+                          disabled
+                        >
+                          <div className="vm-backend-top">
+                            <strong>{b.label}</strong>
+                            <span className="mx-pill">Unavailable</span>
+                          </div>
+                          <span className="muted">{b.detail}</span>
+                        </button>
+                      ))}
+                  </div>
+                </details>
+              ) : null}
 
               {/* Egress & Resource Controls */}
               <div className="vm-controls-row">

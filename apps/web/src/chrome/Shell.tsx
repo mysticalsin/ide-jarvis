@@ -3,6 +3,7 @@ import { ConnectedOfflineBanner } from "../link/OfflineBanner";
 import { WelcomeNudge } from "../onboarding/WelcomeFlow";
 import { formatShortcut } from "../palette/catalog";
 import { projectTone } from "../studio_workspace/types";
+import { BrandMark, ProjectGlyph, SubviewGlyph } from "../studio_workspace/StudioIcons";
 import { ThemeSwitch } from "../theme/ThemeSwitch";
 
 export interface RailThread {
@@ -737,8 +738,10 @@ export function AppShell({
     });
   const visibleThreads = orderedThreads.slice(0, 7);
   const needsCount = orderedThreads.filter((thread) => thread.lane === "needs_you").length;
+  const isStudioRoute =
+    active === "overview" || active === "inbox" || active === "tasks" || active === "activity";
   const showBoardCardsInRail =
-    active !== "threads" && (visibleThreads.length > 0 || active === "board" || active === "home");
+    !isStudioRoute && active !== "threads" && (visibleThreads.length > 0 || active === "board" || active === "home");
 
   const studioTopItems: NavItem[] = STUDIO_TOP.map((item) => {
     if (item.id === "inbox") {
@@ -777,9 +780,8 @@ export function AppShell({
               navigateSpa("/");
             }}
           >
-            <span className="mark" aria-hidden="true" />
+            <BrandMark />
             <span className="rail-brand-title">Jarvis</span>
-            <span className="rail-brand-tag">IDE</span>
           </a>
           <div className="rail-brand-actions">
             <ThemeSwitch />
@@ -793,8 +795,8 @@ export function AppShell({
             >
               <svg
                 viewBox="0 0 16 16"
-                width="13"
-                height="13"
+                width="14"
+                height="14"
                 fill="none"
                 stroke="currentColor"
                 strokeWidth="1.4"
@@ -802,38 +804,39 @@ export function AppShell({
                 strokeLinejoin="round"
                 aria-hidden="true"
               >
-                <rect x="2" y="2.5" width="12" height="11" rx="1.6" />
+                <rect x="2" y="2.5" width="12" height="11" rx="2" />
                 <path d="M5.8 2.5v11" />
               </svg>
             </button>
           </div>
         </div>
-        <div className="rail-context">
-          <p className="rail-label">Project</p>
+        <div className={`rail-context ${isStudioRoute ? "is-compact" : ""}`}>
           <ProjectSwitcher project={project} active={active} />
-          <button
-            type="button"
-            className="rail-command-btn"
-            onClick={() => window.dispatchEvent(new CustomEvent("jarvis-open-palette"))}
-          >
-            <span className="rail-command-label">
-              <svg
-                viewBox="0 0 16 16"
-                width="12"
-                height="12"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                aria-hidden="true"
-              >
-                <circle cx="7" cy="7" r="4.5" />
-                <path d="m10.5 10.5 3 3" />
-              </svg>
-              <span>Search or jump…</span>
-            </span>
-            <kbd>{formatShortcut("Mod+K")}</kbd>
-          </button>
+          {!isStudioRoute ? (
+            <button
+              type="button"
+              className="rail-command-btn"
+              onClick={() => window.dispatchEvent(new CustomEvent("jarvis-open-palette"))}
+            >
+              <span className="rail-command-label">
+                <svg
+                  viewBox="0 0 16 16"
+                  width="12"
+                  height="12"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  aria-hidden="true"
+                >
+                  <circle cx="7" cy="7" r="4.5" />
+                  <path d="m10.5 10.5 3 3" />
+                </svg>
+                <span>Search or jump…</span>
+              </span>
+              <kbd>{formatShortcut("Mod+K")}</kbd>
+            </button>
+          ) : null}
           <WelcomeNudge />
         </div>
         <div className="rail-scroll">
@@ -880,12 +883,16 @@ export function AppShell({
                     }}
                   >
                     <span className="rail-item-main">
-                      <span className={`studio-proj-dot studio-proj-dot-${tone}`} aria-hidden="true" />
+                      <span className={`rail-proj-tile studio-proj-tile-${tone}`} aria-hidden="true">
+                        <ProjectGlyph tone={tone} size={11} />
+                      </span>
                       <span className="rail-item-label">{entry.name}</span>
                     </span>
                     {entry.needs_you > 0 ? (
                       <span className="rail-count-pill is-wait">{entry.needs_you}</span>
-                    ) : null}
+                    ) : (
+                      <span className={`rail-proj-status-dot studio-proj-dot-${tone}`} aria-hidden="true" />
+                    )}
                   </button>
                   {isOpen ? (
                     <ul className="rail-project-subviews" data-rail-project-views={entry.id}>
@@ -909,7 +916,8 @@ export function AppShell({
                                 navigateSpa(href);
                               }}
                             >
-                              {view.label}
+                              <SubviewGlyph view={view.id} />
+                              <span>{view.label}</span>
                             </a>
                           </li>
                         );

@@ -6,6 +6,7 @@ import {
   projectStatusMeta,
   projectTone,
 } from "../studio_workspace/types";
+import { ActionGlyph, avatarColorClass, KpiGlyph, ProjectGlyph } from "../studio_workspace/StudioIcons";
 import { cardTone, fleetRoster, laneCount } from "./fleet";
 import { familyLabel, formatUiMs, inLaneUiMs, intelOf, LANE_LABEL } from "./format";
 import type { BoardResponse, Card } from "./types";
@@ -133,7 +134,7 @@ export function ProjectOverviewView({
         <header className="proj-ov-hero">
           <div className="proj-ov-ident">
             <span className={`studio-proj-tile studio-proj-tile-lg studio-proj-tile-${tone}`}>
-              {initialsOf(project)}
+              <ProjectGlyph tone={tone} size={18} />
             </span>
             <div>
               <div className="proj-ov-title-row">
@@ -160,36 +161,48 @@ export function ProjectOverviewView({
               className="studio-btn"
               onClick={() => navigateSpa(`/code?project=${encodeURIComponent(project)}`)}
             >
-              Open Code IDE
+              <ActionGlyph kind="code" />
+              <span>Code IDE</span>
             </button>
             <button
               type="button"
               className="studio-btn"
               onClick={() => navigateSpa(`/threads?project=${encodeURIComponent(project)}`)}
             >
-              Threads
+              <ActionGlyph kind="threads" />
+              <span>Threads</span>
             </button>
             <button type="button" className="studio-btn studio-btn-primary" onClick={onNewIdea}>
-              + New idea
+              <ActionGlyph kind="plus" />
+              <span>New idea</span>
             </button>
           </div>
         </header>
 
         <section className="studio-kpi-strip" aria-label="Project summary">
           <div className="studio-kpi-cell">
-            <span className="studio-kpi-label">Progress</span>
+            <span className="studio-kpi-label">
+              <KpiGlyph kind="progress" />
+              Progress
+            </span>
             <strong className="studio-kpi-value">{progressPct}%</strong>
             <div className="studio-progress-track">
               <div className="studio-progress-fill" style={{ width: `${progressPct}%` }} />
             </div>
           </div>
           <div className="studio-kpi-cell">
-            <span className="studio-kpi-label">Open cards</span>
+            <span className="studio-kpi-label">
+              <KpiGlyph kind="tasks" />
+              Open cards
+            </span>
             <strong className="studio-kpi-value">{activeCount}</strong>
             <span className="studio-kpi-sub">{workingCount} working · {reviewQaCount} review/QA</span>
           </div>
           <div className="studio-kpi-cell">
-            <span className="studio-kpi-label">Needs you</span>
+            <span className="studio-kpi-label">
+              <KpiGlyph kind="needs" />
+              Needs you
+            </span>
             <strong className={`studio-kpi-value ${needsCount > 0 ? "is-alert" : ""}`}>
               {needsCount}
             </strong>
@@ -198,7 +211,10 @@ export function ProjectOverviewView({
             </span>
           </div>
           <div className="studio-kpi-cell">
-            <span className="studio-kpi-label">Shipped</span>
+            <span className="studio-kpi-label">
+              <KpiGlyph kind="completed" />
+              Shipped
+            </span>
             <strong className="studio-kpi-value">{completedCount}</strong>
             <span className="studio-kpi-sub is-pass">{readyToMerge} ready to merge</span>
           </div>
@@ -298,7 +314,9 @@ export function ProjectOverviewView({
                 <ul className="proj-agent-list">
                   {roster.map((agent) => (
                     <li key={agent.id} className="proj-agent-row">
-                      <span className="studio-avatar">{initialsOf(agent.id)}</span>
+                      <span className={`studio-avatar ${avatarColorClass(agent.id)}`}>
+                        {initialsOf(agent.id)}
+                      </span>
                       <div className="proj-agent-copy">
                         <strong>{agent.id}</strong>
                         <span className="muted mono">
@@ -485,14 +503,14 @@ export function ProjectTableView({
                             <div className="proj-table-actions">
                               <button
                                 type="button"
-                                className="btn-pass"
+                                className="studio-btn studio-btn-sm studio-btn-pass"
                                 onClick={() => onAnswerCard(card.id, "approve")}
                               >
                                 Approve
                               </button>
                               <button
                                 type="button"
-                                className="btn-fail"
+                                className="studio-btn studio-btn-sm studio-btn-fail"
                                 onClick={() => onAnswerCard(card.id, "deny")}
                               >
                                 Deny
@@ -501,7 +519,7 @@ export function ProjectTableView({
                           ) : lane === "ready" ? (
                             <button
                               type="button"
-                              className="btn-accent"
+                              className="studio-btn studio-btn-sm studio-btn-primary"
                               onClick={() => onStartAgent(card.id, "claude-code")}
                             >
                               Run Claude
@@ -509,13 +527,17 @@ export function ProjectTableView({
                           ) : lane === "ready_to_merge" && card.ci_passed === true ? (
                             <button
                               type="button"
-                              className="btn-pass"
+                              className="studio-btn studio-btn-sm studio-btn-pass"
                               onClick={() => onApproveMerge(card.id)}
                             >
                               Merge
                             </button>
                           ) : (
-                            <button type="button" onClick={() => onOpen(card.id)}>
+                            <button
+                              type="button"
+                              className="studio-btn studio-btn-sm"
+                              onClick={() => onOpen(card.id)}
+                            >
                               Inspect
                             </button>
                           )}
