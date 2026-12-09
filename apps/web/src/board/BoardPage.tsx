@@ -42,6 +42,12 @@ import {
   type FocusPoint,
 } from "./keys";
 import { FactoryMergePanel, MergePanel, SignalRow } from "./MergeIntel";
+import {
+  ProjectFilesView,
+  ProjectOverviewView,
+  ProjectTableView,
+  ProjectTimelineView,
+} from "./ProjectViews";
 import { ReviewQueue } from "./ReviewQueue";
 import { reviewQueue } from "./reviewQueue";
 import { StickyNotesLayer, StickyNotesProvider, StickyNotesToggle } from "./StickyNotes";
@@ -111,8 +117,22 @@ function focusLane(lane: string) {
   document.querySelector(`[data-lane="${lane}"]`)?.scrollIntoView({ inline: "center", block: "nearest" });
 }
 
-type BoardViewMode = "board" | "list";
+type BoardViewMode = "overview" | "board" | "list" | "table" | "timeline" | "files";
 type TriageFilter = "all" | "backlog" | "active" | "needs_you";
+
+function parseBoardViewMode(raw: string | null): BoardViewMode {
+  if (
+    raw === "overview" ||
+    raw === "board" ||
+    raw === "list" ||
+    raw === "table" ||
+    raw === "timeline" ||
+    raw === "files"
+  ) {
+    return raw;
+  }
+  return "board";
+}
 
 const BACKLOG_LANES = new Set(["ideas", "specced", "ready"]);
 const ACTIVE_LANES = new Set(["ready", "working", "needs_you", "review", "qa", "ready_to_merge"]);
@@ -708,9 +728,32 @@ export function BoardPage({ search }: BoardPageProps) {
   const [inspectorKey, setInspectorKey] = useState(0);
   const [answerError, setAnswerError] = useState<{ id: string; message: string } | null>(null);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
-  const [viewMode, setViewMode] = useState<BoardViewMode>("board");
+  const [viewMode, setViewMode] = useState<BoardViewMode>(() =>
+    parseBoardViewMode(new URLSearchParams(search).get("view")),
+  );
   const [triage, setTriage] = useState<TriageFilter>("all");
   const [agentFilter, setAgentFilter] = useState<string | null>(null);
+
+  useEffect(() => {
+    const next = parseBoardViewMode(new URLSearchParams(search).get("view"));
+    setViewMode(next);
+  }, [search]);
+
+  const selectViewMode = useCallback(
+    (next: BoardViewMode) => {
+      setViewMode(next);
+      if (!hashMode && typeof window !== "undefined") {
+        const params = new URLSearchParams(window.location.search);
+        if (next === "board") params.delete("view");
+        else params.set("view", next);
+        const qs = params.toString();
+        const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+        window.history.replaceState(null, "", nextUrl);
+        window.dispatchEvent(new CustomEvent("jarvis-board-view"));
+      }
+    },
+    [hashMode],
+  );
 
   const requestId = useRef(0);
   const dragRef = useRef<DragPayload | null>(null);
@@ -1227,24 +1270,27 @@ export function BoardPage({ search }: BoardPageProps) {
           <h1>Board</h1>
           <PresenceMark />
           <div className="view-switch" role="group" aria-label="View mode" data-view-toggle="">
-            <button
-              type="button"
-              className={viewMode === "board" ? "view-switch-btn view-switch-on" : "view-switch-btn"}
-              data-view-mode="board"
-              aria-pressed={viewMode === "board"}
-              onClick={() => setViewMode("board")}
-            >
-              Board
-            </button>
-            <button
-              type="button"
-              className={viewMode === "list" ? "view-switch-btn view-switch-on" : "view-switch-btn"}
-              data-view-mode="list"
-              aria-pressed={viewMode === "list"}
-              onClick={() => setViewMode("list")}
-            >
-              List
-            </button>
+            {(
+              [
+                ["overview", "Overview"],
+                ["board", "Board"],
+                ["list", "List"],
+                ["table", "Table"],
+                ["timeline", "Timeline"],
+                ["files", "Files"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                className={viewMode === id ? "view-switch-btn view-switch-on" : "view-switch-btn"}
+                data-view-mode={id}
+                aria-pressed={viewMode === id}
+                onClick={() => selectViewMode(id)}
+              >
+                {label}
+              </button>
+            ))}
           </div>
         </div>
         <GlobalSearch
@@ -1396,23 +1442,28 @@ export function BoardPage({ search }: BoardPageProps) {
       </p>
       <div className="workspace-body">
         <div className="board-canvas" data-board-canvas="" aria-busy={!board && !error}>
-          {board ? (
+          {viewMode === "files" ? (
+            <ProjectFilesView project={project} />
+          ) : board ? (
             <>
-            <FleetStrip
-              board={board}
-              agents={agents}
-              nowMs={nowMs}
-              factoryLabel={factoryLabel}
-              triage={triage}
-              onTriage={setTriage}
-              agentFilter={agentFilter}
-              onAgentFilter={setAgentFilter}
-              viewMode={viewMode}
-            />
+            {viewMode !== "overview" ? (
+              <FleetStrip
+                board={board}
+                agents={agents}
+                nowMs={nowMs}
+                factoryLabel={factoryLabel}
+                triage={triage}
+                onTriage={setTriage}
+                agentFilter={agentFilter}
+                onAgentFilter={setAgentFilter}
+                viewMode={viewMode}
+              />
+            ) : null}
             {queueOpen ? (
               <ReviewQueue board={board} agents={agents} nowMs={nowMs} onRequest={requestReview} />
             ) : null}
-            {board.lanes.every((column) => column.cards.length === 0) ? (
+            {(viewMode === "board" || viewMode === "list") &&
+            board.lanes.every((column) => column.cards.length === 0) ? (
               <div className="board-onboarding">
                 <p className="empty-banner" data-empty="board">
                   No cards yet. Press N to capture an idea.
@@ -1461,7 +1512,40 @@ export function BoardPage({ search }: BoardPageProps) {
                 </ol>
               </div>
             ) : null}
-            {viewMode === "list" ? (
+            {viewMode === "overview" ? (
+              <ProjectOverviewView
+                project={project}
+                board={board}
+                agents={agents}
+                nowMs={nowMs}
+                onOpenCard={writeCard}
+                onNewIdea={() => setIdeaOpen(true)}
+                onSwitchView={(next) => selectViewMode(next)}
+              />
+            ) : viewMode === "table" ? (
+              <ProjectTableView
+                board={board}
+                nowMs={nowMs}
+                selected={selected}
+                predicate={(lane, card) =>
+                  cardMatchesFilter(lane, card) && (!searchActive || matchSet.has(card.id))
+                }
+                onOpen={writeCard}
+                onAnswerCard={(cardId, action) => void answerCard(cardId, action)}
+                onStartAgent={(cardId, agentId) => void startAgent(cardId, agentId)}
+                onApproveMerge={(cardId) => void approveMerge(cardId)}
+              />
+            ) : viewMode === "timeline" ? (
+              <ProjectTimelineView
+                board={board}
+                nowMs={nowMs}
+                selected={selected}
+                predicate={(lane, card) =>
+                  cardMatchesFilter(lane, card) && (!searchActive || matchSet.has(card.id))
+                }
+                onOpen={writeCard}
+              />
+            ) : viewMode === "list" ? (
               <BoardListView
                 board={board}
                 nowMs={nowMs}
@@ -1838,20 +1922,24 @@ export function BoardPage({ search }: BoardPageProps) {
               ))}
             </aside>
           ) : null}
-          <div className="intel-dock" data-intel-dock="">
-            <MergePanel cards={cards} />
-            <FactoryMergePanel
-              status={board.factory_status ?? "factory not connected"}
-              tickets={board.factory_tickets ?? []}
-              cards={cards}
-            />
-          </div>
-          <section className="panel projection" data-panel="projection">
-            <h2>Event projection</h2>
-            <pre className="board-lines" data-board-lines="">
-              {lines}
-            </pre>
-          </section>
+          {viewMode === "board" || viewMode === "list" ? (
+            <>
+              <div className="intel-dock" data-intel-dock="">
+                <MergePanel cards={cards} />
+                <FactoryMergePanel
+                  status={board.factory_status ?? "factory not connected"}
+                  tickets={board.factory_tickets ?? []}
+                  cards={cards}
+                />
+              </div>
+              <section className="panel projection" data-panel="projection">
+                <h2>Event projection</h2>
+                <pre className="board-lines" data-board-lines="">
+                  {lines}
+                </pre>
+              </section>
+            </>
+          ) : null}
             </>
           ) : error ? (
             <div className="board-state-wrap">

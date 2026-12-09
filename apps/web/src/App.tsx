@@ -19,6 +19,10 @@ import { RosterPage } from "./roster/RosterPage";
 import { readRoute, type AppLocation, type AppRouteKind } from "./routes";
 import { SettingsPage } from "./settings/SettingsPage";
 import { HarnessStudio } from "./studio/HarnessStudio";
+import { ActivityPage } from "./studio_workspace/ActivityPage";
+import { InboxPage } from "./studio_workspace/InboxPage";
+import { StudioHomePage } from "./studio_workspace/StudioHomePage";
+import { TasksPage } from "./studio_workspace/TasksPage";
 import { universePrepHref } from "./universe/flags";
 import { UniversePage } from "./universe/UniversePage";
 
@@ -153,6 +157,14 @@ export function App() {
   let content: ReactNode;
   if (route === "home" || route === "board") {
     content = <BoardPage search={search} />;
+  } else if (route === "overview") {
+    content = <StudioHomePage search={search} />;
+  } else if (route === "inbox") {
+    content = <InboxPage search={search} />;
+  } else if (route === "tasks") {
+    content = <TasksPage search={search} />;
+  } else if (route === "activity") {
+    content = <ActivityPage search={search} />;
   } else if (route === "threads") {
     content = (
       <Suspense fallback={<p className="status" data-loading="threads">Loading Threads…</p>}>

@@ -52,6 +52,10 @@ check(
   "a non-board path is not a card route",
   readRoute({ pathname: "/factory", hash: "", search }).kind === "factory" &&
     readRoute({ pathname: "/factory", hash: "", search }).cardId === null &&
+    readRoute({ pathname: "/overview", hash: "", search }).kind === "overview" &&
+    readRoute({ pathname: "/inbox", hash: "", search }).kind === "inbox" &&
+    readRoute({ pathname: "/tasks", hash: "", search }).kind === "tasks" &&
+    readRoute({ pathname: "/activity", hash: "", search }).kind === "activity" &&
     readRoute({ pathname: "/control-room", hash: "", search }).kind === "control-room" &&
     readRoute({ pathname: "/settings", hash: "", search }).kind === "settings" &&
     readRoute({ pathname: "/", hash: "", search: "" }).kind === "home",

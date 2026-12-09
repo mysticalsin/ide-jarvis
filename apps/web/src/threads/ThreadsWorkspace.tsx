@@ -618,6 +618,7 @@ export function ThreadsWorkspace({ search }: { search: string }) {
             setThreads((prev) => [done.thread, ...prev.filter((t) => t.id !== done.thread.id)]);
             setActiveThreadId(done.thread.id);
             setLiveAgent(null);
+            setSending(false);
             if (done.stopped) {
               showBanner("Agent run stopped");
             }
@@ -632,6 +633,7 @@ export function ThreadsWorkspace({ search }: { search: string }) {
           onError: (msg) => {
             setSendError(msg);
             setLiveAgent(null);
+            setSending(false);
           },
         },
         controller.signal,
