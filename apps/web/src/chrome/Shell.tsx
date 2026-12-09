@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { ConnectedOfflineBanner } from "../link/OfflineBanner";
 import { WelcomeNudge } from "../onboarding/WelcomeFlow";
 import { formatShortcut } from "../palette/catalog";
+import { projectTone } from "../studio_workspace/types";
 import { ThemeSwitch } from "../theme/ThemeSwitch";
 
 export interface RailThread {
@@ -25,9 +26,15 @@ interface NavItem {
   shortcut?: string;
   icon: IconName;
   controlEntry?: boolean;
+  badge?: number;
+  badgeTone?: "wait" | "muted";
 }
 
 type IconName =
+  | "overview"
+  | "inbox"
+  | "tasks"
+  | "activity"
   | "threads"
   | "board"
   | "code"
@@ -56,6 +63,14 @@ export function navigateSpa(href: string) {
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
+/** Calm studio top navigation: Home overview, Inbox approvals, My Tasks, and live Activity. */
+const STUDIO_TOP: readonly NavItem[] = [
+  { id: "overview", href: "/overview", label: "Home", icon: "overview" },
+  { id: "inbox", href: "/inbox", label: "Inbox", icon: "inbox" },
+  { id: "tasks", href: "/tasks", label: "My Tasks", icon: "tasks" },
+  { id: "activity", href: "/activity", label: "Activity", icon: "activity" },
+];
+
 /** Always-visible rail items: the six places most sessions live. */
 const PRIMARY: readonly NavItem[] = [
   { id: "threads", href: "/threads", label: "Threads", icon: "threads" },
@@ -71,6 +86,16 @@ const PRIMARY: readonly NavItem[] = [
     controlEntry: true,
   },
   { id: "models", href: "/models", label: "Models & LLMs", icon: "models" },
+];
+
+/** Project sub-views shown under the active project in the sidebar tree. */
+const PROJECT_SUBVIEWS: ReadonlyArray<{ id: string; label: string }> = [
+  { id: "overview", label: "Overview" },
+  { id: "board", label: "Board" },
+  { id: "list", label: "List" },
+  { id: "table", label: "Table" },
+  { id: "timeline", label: "Timeline" },
+  { id: "files", label: "Files" },
 ];
 
 /** Secondary items, grouped under the "More" disclosure. */
@@ -98,6 +123,7 @@ const PLATFORM: readonly NavItem[] = [
 
 /** Every rail destination except the flag-gated Universe; the omnibar's Routes group reads this. */
 export const RAIL_DESTINATIONS: ReadonlyArray<{ id: string; href: string; label: string }> = [
+  ...STUDIO_TOP,
   ...PRIMARY,
   ...MORE_WORKSPACE,
   ...INTELLIGENCE,
@@ -132,6 +158,10 @@ function writeMoreOpen(open: boolean) {
 }
 
 const PROJECT_ROUTES = new Set([
+  "overview",
+  "inbox",
+  "tasks",
+  "activity",
   "threads",
   "code",
   "board",
@@ -208,7 +238,24 @@ function NavIcon({ name }: { name: IconName }) {
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      {name === "threads" ? (
+      {name === "overview" ? (
+        <>
+          <path d="M2.5 7.4 8 2.6l5.5 4.8" />
+          <path d="M4 6.4v6.6a.8.8 0 0 0 .8.8h6.4a.8.8 0 0 0 .8-.8V6.4" />
+        </>
+      ) : name === "inbox" ? (
+        <>
+          <path d="M2.4 9.2 3.8 3.5h8.4l1.4 5.7v3.6a1 1 0 0 1-1 1H3.4a1 1 0 0 1-1-1V9.2Z" />
+          <path d="M2.4 9.2h3.3l1.1 1.7h2.4l1.1-1.7h3.3" />
+        </>
+      ) : name === "tasks" ? (
+        <>
+          <circle cx="8" cy="8" r="5.6" />
+          <path d="m5.5 8.1 1.7 1.7 3.4-3.6" />
+        </>
+      ) : name === "activity" ? (
+        <path d="M2 8.5h2.4l1.6-4.2 2.4 7.4 1.8-4.2 1.2 1h2.6" />
+      ) : name === "threads" ? (
         <>
           <path d="M2.5 4.2A1.7 1.7 0 0 1 4.2 2.5h7.6a1.7 1.7 0 0 1 1.7 1.7v5.6a1.7 1.7 0 0 1-1.7 1.7H6.5L3.2 14v-2.5h-.7a1.7 1.7 0 0 1-1.7-1.7V4.2Z" />
           <path d="M5.2 6h5.6M5.2 8.4h3.6" />
@@ -349,7 +396,18 @@ function ModeList({
                 <NavIcon name={mode.icon} />
                 <span className="rail-item-label">{mode.label}</span>
               </span>
-              {mode.shortcut ? <kbd className="rail-kbd">{formatShortcut(mode.shortcut)}</kbd> : null}
+              {mode.badge && mode.badge > 0 ? (
+                <span
+                  className={
+                    mode.badgeTone === "wait" ? "rail-count-pill is-wait" : "rail-count-pill"
+                  }
+                  data-rail-badge={mode.id}
+                >
+                  {mode.badge}
+                </span>
+              ) : mode.shortcut ? (
+                <kbd className="rail-kbd">{formatShortcut(mode.shortcut)}</kbd>
+              ) : null}
             </a>
           </li>
         );
@@ -555,10 +613,84 @@ export function AppShell({
   const [threads, setThreads] = useState<RailThread[]>(() => readCachedThreads(project));
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
   const [railCollapsed, setRailCollapsed] = useState(false);
+  const [studioProjects, setStudioProjects] = useState<Array<{ id: string; name: string; needs_you: number }>>(() => [
+    { id: project, name: project, needs_you: 0 },
+  ]);
+  const [studioCounts, setStudioCounts] = useState<{ inbox: number; openTasks: number; needsYou: number }>({
+    inbox: 0,
+    openTasks: 0,
+    needsYou: 0,
+  });
+  const [expandedProject, setExpandedProject] = useState<string>(project);
+  const [activeBoardView, setActiveBoardView] = useState<string>(() => {
+    if (typeof window === "undefined") return "board";
+    return new URLSearchParams(window.location.search).get("view") || "board";
+  });
 
   useEffect(() => {
     setThreads(readCachedThreads(project));
+    setExpandedProject(project);
   }, [project]);
+
+  useEffect(() => {
+    const syncView = () => {
+      setActiveBoardView(new URLSearchParams(window.location.search).get("view") || "board");
+    };
+    syncView();
+    window.addEventListener("popstate", syncView);
+    window.addEventListener("jarvis-board-view", syncView);
+    return () => {
+      window.removeEventListener("popstate", syncView);
+      window.removeEventListener("jarvis-board-view", syncView);
+    };
+  }, [active, project]);
+
+  useEffect(() => {
+    if (
+      active === "benchmark" ||
+      active === "codemirror" ||
+      active === "monaco" ||
+      active === "control"
+    ) {
+      return;
+    }
+    let cancelled = false;
+    const loadRailStudio = () => {
+      void fetch("/v1/studio/workspace?limit=1", { cache: "no-store" })
+        .then(async (res) => {
+          if (!res.ok || cancelled) return;
+          const body = (await res.json()) as {
+            summary?: { inbox_count?: number; open_tasks?: number; needs_you?: number };
+            projects?: Array<{ id: string; name: string; needs_you?: number }>;
+          };
+          if (cancelled) return;
+          setStudioCounts({
+            inbox: body.summary?.inbox_count ?? 0,
+            openTasks: body.summary?.open_tasks ?? 0,
+            needsYou: body.summary?.needs_you ?? 0,
+          });
+          const list = (body.projects ?? []).map((p) => ({
+            id: p.id,
+            name: p.name || p.id,
+            needs_you: p.needs_you ?? 0,
+          }));
+          if (!list.some((p) => p.id === project)) {
+            list.unshift({ id: project, name: project, needs_you: 0 });
+          }
+          setStudioProjects(list);
+        })
+        .catch(() => {
+          // Daemon may not be running in static Vite-only tests.
+        });
+    };
+    loadRailStudio();
+    const onRefresh = () => loadRailStudio();
+    window.addEventListener("jarvis-studio-refresh", onRefresh);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("jarvis-studio-refresh", onRefresh);
+    };
+  }, [active, project]);
 
   useEffect(() => {
     // Keep the current page's link visible: a route inside "More" opens the disclosure.
@@ -607,6 +739,25 @@ export function AppShell({
   const needsCount = orderedThreads.filter((thread) => thread.lane === "needs_you").length;
   const showBoardCardsInRail =
     active !== "threads" && (visibleThreads.length > 0 || active === "board" || active === "home");
+
+  const studioTopItems: NavItem[] = STUDIO_TOP.map((item) => {
+    if (item.id === "inbox") {
+      const count = Math.max(studioCounts.inbox, needsCount);
+      return {
+        ...item,
+        badge: count > 0 ? count : undefined,
+        badgeTone: studioCounts.needsYou > 0 || needsCount > 0 ? "wait" : "muted",
+      };
+    }
+    if (item.id === "tasks") {
+      return {
+        ...item,
+        badge: studioCounts.openTasks > 0 ? studioCounts.openTasks : undefined,
+        badgeTone: "muted",
+      };
+    }
+    return item;
+  });
 
   return (
     <div
@@ -679,15 +830,96 @@ export function AppShell({
                 <circle cx="7" cy="7" r="4.5" />
                 <path d="m10.5 10.5 3 3" />
               </svg>
-              <span>Command palette…</span>
+              <span>Search or jump…</span>
             </span>
             <kbd>{formatShortcut("Mod+K")}</kbd>
           </button>
           <WelcomeNudge />
         </div>
         <div className="rail-scroll">
+          <div className="rail-studio-top" data-rail-studio-nav="">
+            <ModeList modes={studioTopItems} active={active} project={project} />
+          </div>
+
           <p className="rail-label">Workspace</p>
           <ModeList modes={PRIMARY} active={active} project={project} />
+
+          <div className="rail-section-head">
+            <p className="rail-label">Projects</p>
+            <button
+              type="button"
+              className="rail-mini-add"
+              title="New project"
+              aria-label="New project"
+              onClick={() => navigateSpa(`/overview?project=${encodeURIComponent(project)}&newProject=1`)}
+            >
+              +
+            </button>
+          </div>
+          <ul className="rail-projects-tree" data-rail-projects="">
+            {studioProjects.slice(0, 8).map((entry) => {
+              const isOpen = expandedProject === entry.id;
+              const tone = projectTone(entry.id);
+              return (
+                <li key={entry.id} className="rail-project-branch" data-rail-project={entry.id}>
+                  <button
+                    type="button"
+                    className={
+                      entry.id === project
+                        ? "rail-project-branch-btn is-current"
+                        : "rail-project-branch-btn"
+                    }
+                    aria-expanded={isOpen}
+                    onClick={() => {
+                      if (entry.id !== project) {
+                        setExpandedProject(entry.id);
+                        navigateSpa(`/board?project=${encodeURIComponent(entry.id)}&view=overview`);
+                      } else {
+                        setExpandedProject((curr) => (curr === entry.id ? "" : entry.id));
+                      }
+                    }}
+                  >
+                    <span className="rail-item-main">
+                      <span className={`studio-proj-dot studio-proj-dot-${tone}`} aria-hidden="true" />
+                      <span className="rail-item-label">{entry.name}</span>
+                    </span>
+                    {entry.needs_you > 0 ? (
+                      <span className="rail-count-pill is-wait">{entry.needs_you}</span>
+                    ) : null}
+                  </button>
+                  {isOpen ? (
+                    <ul className="rail-project-subviews" data-rail-project-views={entry.id}>
+                      {PROJECT_SUBVIEWS.map((view) => {
+                        const href = `/board?project=${encodeURIComponent(entry.id)}&view=${view.id}`;
+                        const isActiveSub =
+                          (active === "board" || active === "home") &&
+                          entry.id === project &&
+                          activeBoardView === view.id;
+                        return (
+                          <li key={view.id}>
+                            <a
+                              href={href}
+                              className={isActiveSub ? "rail-subview is-active" : "rail-subview"}
+                              data-rail-subview={`${entry.id}:${view.id}`}
+                              onClick={(e) => {
+                                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+                                  return;
+                                }
+                                e.preventDefault();
+                                navigateSpa(href);
+                              }}
+                            >
+                              {view.label}
+                            </a>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
 
           {showBoardCardsInRail ? (
             <>

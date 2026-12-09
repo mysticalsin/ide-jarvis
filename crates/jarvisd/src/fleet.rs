@@ -33,6 +33,7 @@ use crate::{board_route, control_mx, enterprise, events, llm, start, workspace_c
 pub fn router() -> Router {
     Router::new()
         .route("/v1/fleet/overview", get(fleet_overview))
+        .route("/v1/studio/workspace", get(studio_workspace))
         .route(
             "/v1/fleet/approvals/{project}/{card_id}",
             post(resolve_approval),
@@ -949,6 +950,570 @@ fn dispatch_mission_inner(data_dir: &Path, id: &str) -> Response {
             .into_response(),
         Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
+}
+
+// ============================================================================
+// 4. Calm Studio Workspace Projection (Home / Inbox / Tasks / Activity)
+// ============================================================================
+
+#[derive(Deserialize, Default)]
+struct StudioWorkspaceQuery {
+    #[serde(default)]
+    project: Option<String>,
+    #[serde(default)]
+    limit: Option<usize>,
+}
+
+fn lane_slug(lane: Lane) -> &'static str {
+    match lane {
+        Lane::Ideas => "ideas",
+        Lane::Specced => "specced",
+        Lane::Ready => "ready",
+        Lane::Working => "working",
+        Lane::NeedsYou => "needs_you",
+        Lane::Review => "review",
+        Lane::Qa => "qa",
+        Lane::ReadyToMerge => "ready_to_merge",
+        Lane::Merged => "merged",
+        Lane::Shipped => "shipped",
+        Lane::Learned => "learned",
+        Lane::Dropped => "dropped",
+    }
+}
+
+fn lane_urgency(lane: Lane) -> u8 {
+    match lane {
+        Lane::NeedsYou => 0,
+        Lane::Working => 1,
+        Lane::Review => 2,
+        Lane::Qa => 3,
+        Lane::ReadyToMerge => 4,
+        Lane::Ready => 5,
+        Lane::Specced => 6,
+        Lane::Ideas => 7,
+        Lane::Merged => 8,
+        Lane::Shipped => 9,
+        Lane::Learned => 10,
+        Lane::Dropped => 11,
+    }
+}
+
+fn format_activity_event(kind: &EventKind) -> (&'static str, &'static str, &'static str, String) {
+    match kind {
+        EventKind::IdeaCaptured { title } => (
+            "idea_captured",
+            "lifecycle",
+            "muted",
+            format!("captured idea \"{title}\""),
+        ),
+        EventKind::SpecApproved { spec_ref, .. } => (
+            "spec_approved",
+            "lifecycle",
+            "accent",
+            format!("approved spec ({spec_ref})"),
+        ),
+        EventKind::TaskReady => (
+            "task_ready",
+            "lifecycle",
+            "accent",
+            "marked task ready for agents".to_owned(),
+        ),
+        EventKind::AgentStarted { branch, .. } => (
+            "agent_started",
+            "agent",
+            "accent",
+            format!("started agent on branch {branch}"),
+        ),
+        EventKind::AgentNeedsInput { reason } => (
+            "agent_needs_input",
+            "agent",
+            "wait",
+            format!("requested input: {reason}"),
+        ),
+        EventKind::AgentResumed => (
+            "agent_resumed",
+            "agent",
+            "pass",
+            "approved input and resumed work".to_owned(),
+        ),
+        EventKind::AgentFinished => (
+            "agent_finished",
+            "agent",
+            "accent",
+            "finished implementation run".to_owned(),
+        ),
+        EventKind::GateResult {
+            gate,
+            passed,
+            advisory,
+            ..
+        } => {
+            let status = if *passed {
+                "passed"
+            } else if *advisory {
+                "warned (advisory)"
+            } else {
+                "failed"
+            };
+            (
+                "gate_result",
+                "gate",
+                if *passed {
+                    "pass"
+                } else if *advisory {
+                    "wait"
+                } else {
+                    "fail"
+                },
+                format!("gate {gate} {status}"),
+            )
+        }
+        EventKind::FactoryObserved { machine, state } => (
+            "factory_observed",
+            "lifecycle",
+            "accent",
+            format!("factory {machine} -> {state}"),
+        ),
+        EventKind::ReviewVerdict { passed, .. } => (
+            "review_verdict",
+            "review",
+            if *passed { "pass" } else { "fail" },
+            if *passed {
+                "cross-family review approved".to_owned()
+            } else {
+                "cross-family review requested changes".to_owned()
+            },
+        ),
+        EventKind::HunkDecision { path, action, .. } => (
+            "hunk_decision",
+            "review",
+            "accent",
+            format!("hunk decision ({action:?}) on {path}"),
+        ),
+        EventKind::QaResult { passed, .. } => (
+            "qa_result",
+            "review",
+            if *passed { "pass" } else { "fail" },
+            if *passed {
+                "QA verification passed".to_owned()
+            } else {
+                "QA verification failed".to_owned()
+            },
+        ),
+        EventKind::QaStarted { run_id } => (
+            "qa_started",
+            "review",
+            "accent",
+            format!("started QA run {run_id}"),
+        ),
+        EventKind::QaPassed { run_id, .. } => (
+            "qa_passed",
+            "review",
+            "pass",
+            format!("QA run {run_id} passed"),
+        ),
+        EventKind::QaReturnToBuild { reason, .. } => (
+            "qa_return_to_build",
+            "review",
+            "wait",
+            format!("QA returned to build: {reason}"),
+        ),
+        EventKind::PrOpened { number, .. } => (
+            "pr_opened",
+            "merge",
+            "accent",
+            format!("opened pull request #{number}"),
+        ),
+        EventKind::CiResult { passed } => (
+            "ci_result",
+            "gate",
+            if *passed { "pass" } else { "fail" },
+            if *passed {
+                "CI checks passed".to_owned()
+            } else {
+                "CI checks failed".to_owned()
+            },
+        ),
+        EventKind::MergeApproved { by } => (
+            "merge_approved",
+            "merge",
+            "pass",
+            format!("merge approved by {by}"),
+        ),
+        EventKind::Merged { sha } => {
+            let short: String = sha.chars().take(7).collect();
+            ("merged", "merge", "pass", format!("merged commit {short}"))
+        }
+        EventKind::Deployed { env } => ("deployed", "merge", "pass", format!("deployed to {env}")),
+        EventKind::LessonCaptured { lesson_id } => (
+            "lesson_captured",
+            "lifecycle",
+            "accent",
+            format!("captured lesson {lesson_id}"),
+        ),
+        EventKind::Blocked { reason } => ("blocked", "agent", "fail", format!("blocked: {reason}")),
+        EventKind::Unblocked => ("unblocked", "agent", "pass", "unblocked card".to_owned()),
+        EventKind::Dropped { reason } => (
+            "dropped",
+            "lifecycle",
+            "muted",
+            format!("dropped ({reason})"),
+        ),
+    }
+}
+
+async fn studio_workspace(Query(query): Query<StudioWorkspaceQuery>) -> Response {
+    let filter_project = query
+        .project
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToOwned::to_owned);
+    let activity_limit = query.limit.unwrap_or(60).clamp(1, 200);
+
+    let mut project_names: BTreeMap<String, String> = BTreeMap::new();
+    if let Ok(registered) = enterprise::with_directory(|dir| dir.list_projects(DEFAULT_ORG_ID)) {
+        for rec in registered {
+            project_names.insert(rec.id, rec.name);
+        }
+    }
+
+    let mut project_rows: Vec<Value> = Vec::new();
+    let mut task_rows: Vec<(u8, i64, Value)> = Vec::new();
+    let mut inbox_rows: Vec<(u8, i64, Value)> = Vec::new();
+    let mut activity_rows: Vec<Value> = Vec::new();
+    let mut card_titles: BTreeMap<(String, String), String> = BTreeMap::new();
+
+    let mut projects_needing_attention = 0usize;
+    let mut open_tasks = 0usize;
+    let mut working_tasks = 0usize;
+    let mut completed_tasks = 0usize;
+    let mut needs_you_total = 0usize;
+    let mut ready_to_merge_total = 0usize;
+    let mut blocked_or_failed = 0usize;
+
+    let _ = board_route::with_log(|boards, store| {
+        let mut all_ids: BTreeSet<String> = project_names.keys().cloned().collect();
+        for pid in boards.keys() {
+            all_ids.insert(pid.clone());
+        }
+        if all_ids.is_empty() {
+            all_ids.insert("jarvis".to_owned());
+        }
+
+        for pid in &all_ids {
+            let display_name = project_names
+                .get(pid)
+                .cloned()
+                .unwrap_or_else(|| pid.clone());
+
+            let mut by_lane: BTreeMap<String, usize> = BTreeMap::new();
+            let mut proj_total = 0usize;
+            let mut proj_active = 0usize;
+            let mut proj_needs_you = 0usize;
+            let mut proj_working = 0usize;
+            let mut proj_review = 0usize;
+            let mut proj_qa = 0usize;
+            let mut proj_ready_to_merge = 0usize;
+            let mut proj_completed = 0usize;
+            let mut proj_dropped = 0usize;
+            let mut proj_agents: BTreeSet<String> = BTreeSet::new();
+            let mut proj_last_ms: Option<i64> = None;
+            let mut path_owners: BTreeMap<String, Vec<String>> = BTreeMap::new();
+
+            if let Some(board) = boards.get(pid) {
+                for card in board.cards.values() {
+                    card_titles.insert((pid.clone(), card.id.clone()), card.title.clone());
+                    proj_total += 1;
+                    let slug = lane_slug(card.lane);
+                    *by_lane.entry(slug.to_owned()).or_default() += 1;
+
+                    let entered_ms = card.history.last().map(|h| h.entered_ms).unwrap_or(0);
+                    let updated_ms = card
+                        .history
+                        .last()
+                        .map(|h| h.left_ms.unwrap_or(h.entered_ms))
+                        .unwrap_or(0);
+                    if updated_ms > 0 {
+                        proj_last_ms = Some(proj_last_ms.map_or(updated_ms, |p| p.max(updated_ms)));
+                    }
+
+                    if let Some(agent) = &card.agent_id {
+                        if !agent.trim().is_empty() {
+                            proj_agents.insert(agent.clone());
+                        }
+                    }
+
+                    let is_completed =
+                        matches!(card.lane, Lane::Merged | Lane::Shipped | Lane::Learned);
+                    let is_dropped = card.lane == Lane::Dropped;
+                    let is_open = !is_completed && !is_dropped;
+
+                    if is_completed {
+                        proj_completed += 1;
+                        completed_tasks += 1;
+                    } else if is_dropped {
+                        proj_dropped += 1;
+                    } else {
+                        proj_active += 1;
+                        open_tasks += 1;
+                        for p in &card.touched_paths {
+                            path_owners
+                                .entry(p.clone())
+                                .or_default()
+                                .push(card.id.clone());
+                        }
+                    }
+
+                    match card.lane {
+                        Lane::NeedsYou => {
+                            proj_needs_you += 1;
+                            needs_you_total += 1;
+                        }
+                        Lane::Working => {
+                            proj_working += 1;
+                            working_tasks += 1;
+                        }
+                        Lane::Review => proj_review += 1,
+                        Lane::Qa => proj_qa += 1,
+                        Lane::ReadyToMerge => {
+                            proj_ready_to_merge += 1;
+                            ready_to_merge_total += 1;
+                        }
+                        _ => {}
+                    }
+
+                    let has_attention_issue =
+                        is_open && (card.blocked.is_some() || card.gate_failures > 0);
+                    if has_attention_issue {
+                        blocked_or_failed += 1;
+                    }
+
+                    if filter_project.as_deref().is_none_or(|f| f == pid) {
+                        let task_obj = json!({
+                            "project_id": pid,
+                            "project_name": display_name,
+                            "card_id": card.id,
+                            "title": card.title,
+                            "lane": slug,
+                            "lane_label": card.lane.label(),
+                            "agent_id": card.agent_id,
+                            "author_family": card.author_family,
+                            "branch": card.branch,
+                            "needs_input": card.needs_input,
+                            "blocked": card.blocked,
+                            "ci_passed": card.ci_passed,
+                            "pr": card.pr,
+                            "gate_failures": card.gate_failures,
+                            "size": card.size,
+                            "entered_ms": entered_ms,
+                            "updated_ms": updated_ms,
+                            "touched_paths": card.touched_paths,
+                            "completed": is_completed,
+                        });
+                        task_rows.push((lane_urgency(card.lane), -updated_ms, task_obj));
+
+                        if card.lane == Lane::NeedsYou {
+                            inbox_rows.push((
+                                0,
+                                -entered_ms,
+                                json!({
+                                    "kind": "needs_you",
+                                    "project_id": pid,
+                                    "project_name": display_name,
+                                    "card_id": card.id,
+                                    "title": card.title,
+                                    "lane": slug,
+                                    "agent_id": card.agent_id,
+                                    "branch": card.branch,
+                                    "reason": card.needs_input.clone().unwrap_or_else(|| "Awaiting operator input".to_owned()),
+                                    "ci_passed": card.ci_passed,
+                                    "pr": card.pr,
+                                    "entered_ms": entered_ms,
+                                }),
+                            ));
+                        } else if has_attention_issue {
+                            let reason = card.blocked.clone().unwrap_or_else(|| {
+                                format!("{} gate failure(s)", card.gate_failures)
+                            });
+                            inbox_rows.push((
+                                1,
+                                -updated_ms,
+                                json!({
+                                    "kind": "attention",
+                                    "project_id": pid,
+                                    "project_name": display_name,
+                                    "card_id": card.id,
+                                    "title": card.title,
+                                    "lane": slug,
+                                    "agent_id": card.agent_id,
+                                    "branch": card.branch,
+                                    "reason": reason,
+                                    "ci_passed": card.ci_passed,
+                                    "pr": card.pr,
+                                    "entered_ms": entered_ms,
+                                }),
+                            ));
+                        } else if card.lane == Lane::ReadyToMerge {
+                            inbox_rows.push((
+                                2,
+                                -entered_ms,
+                                json!({
+                                    "kind": "ready_to_merge",
+                                    "project_id": pid,
+                                    "project_name": display_name,
+                                    "card_id": card.id,
+                                    "title": card.title,
+                                    "lane": slug,
+                                    "agent_id": card.agent_id,
+                                    "branch": card.branch,
+                                    "reason": if card.ci_passed == Some(true) {
+                                        "CI green — awaiting owner merge approval"
+                                    } else {
+                                        "Ready to merge — awaiting CI result"
+                                    },
+                                    "ci_passed": card.ci_passed,
+                                    "pr": card.pr,
+                                    "entered_ms": entered_ms,
+                                }),
+                            ));
+                        } else if matches!(card.lane, Lane::Review | Lane::Qa) {
+                            inbox_rows.push((
+                                3,
+                                -entered_ms,
+                                json!({
+                                    "kind": "review_qa",
+                                    "project_id": pid,
+                                    "project_name": display_name,
+                                    "card_id": card.id,
+                                    "title": card.title,
+                                    "lane": slug,
+                                    "agent_id": card.agent_id,
+                                    "branch": card.branch,
+                                    "reason": if card.lane == Lane::Review {
+                                        "In cross-family review"
+                                    } else {
+                                        "In QA verification"
+                                    },
+                                    "ci_passed": card.ci_passed,
+                                    "pr": card.pr,
+                                    "entered_ms": entered_ms,
+                                }),
+                            ));
+                        }
+                    }
+                }
+            }
+
+            let conflicts: usize = path_owners.values().filter(|cards| cards.len() > 1).count();
+            if proj_needs_you > 0 || conflicts > 0 {
+                projects_needing_attention += 1;
+            }
+            let effective_total = proj_total.saturating_sub(proj_dropped);
+            let progress_pct = ((proj_completed * 100) + (effective_total / 2))
+                .checked_div(effective_total)
+                .unwrap_or(0);
+            let status = if proj_needs_you > 0 || conflicts > 0 {
+                "needs_attention"
+            } else if proj_ready_to_merge > 0 {
+                "ready_to_ship"
+            } else if proj_working > 0 || proj_review > 0 || proj_qa > 0 {
+                "in_progress"
+            } else if proj_active > 0 {
+                "planning"
+            } else {
+                "idle"
+            };
+
+            project_rows.push(json!({
+                "id": pid,
+                "name": display_name,
+                "status": status,
+                "progress_pct": progress_pct,
+                "total_cards": proj_total,
+                "active_cards": proj_active,
+                "needs_you": proj_needs_you,
+                "working": proj_working,
+                "review": proj_review,
+                "qa": proj_qa,
+                "ready_to_merge": proj_ready_to_merge,
+                "completed_cards": proj_completed,
+                "merge_conflicts": conflicts,
+                "agents": proj_agents.into_iter().collect::<Vec<_>>(),
+                "last_activity_ms": proj_last_ms,
+                "lanes": by_lane,
+            }));
+        }
+
+        let mut raw_events = store.read_all().unwrap_or_default();
+        if let Some(ref only_project) = filter_project {
+            raw_events.retain(|ev| ev.corr.project_id == *only_project);
+        }
+        raw_events.sort_by(|a, b| b.ts_ms.cmp(&a.ts_ms).then_with(|| b.seq.cmp(&a.seq)));
+
+        for ev in raw_events.into_iter().take(activity_limit) {
+            let (event_type, category, tone, summary) = format_activity_event(&ev.kind);
+            let title = card_titles
+                .get(&(ev.corr.project_id.clone(), ev.corr.card_id.clone()))
+                .cloned()
+                .unwrap_or_else(|| ev.corr.card_id.clone());
+            let proj_name = project_names
+                .get(&ev.corr.project_id)
+                .cloned()
+                .unwrap_or_else(|| ev.corr.project_id.clone());
+            activity_rows.push(json!({
+                "id": ev.id,
+                "seq": ev.seq,
+                "ts_ms": ev.ts_ms,
+                "project_id": ev.corr.project_id,
+                "project_name": proj_name,
+                "card_id": ev.corr.card_id,
+                "card_title": title,
+                "agent_id": ev.corr.agent_id,
+                "event_type": event_type,
+                "category": category,
+                "tone": tone,
+                "summary": summary,
+            }));
+        }
+        Ok(())
+    });
+
+    task_rows.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    inbox_rows.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+
+    let live_ptys = start::pty_manager()
+        .list()
+        .into_iter()
+        .filter(|s| s.running && !s.archived)
+        .count();
+    let connected_llms = llm::providers_snapshot().len();
+
+    (
+        StatusCode::OK,
+        Json(json!({
+            "generated_at_ms": now_ms(),
+            "summary": {
+                "active_projects": project_rows.len(),
+                "projects_needing_attention": projects_needing_attention,
+                "open_tasks": open_tasks,
+                "running_agents": working_tasks.max(live_ptys),
+                "working_tasks": working_tasks,
+                "live_terminals": live_ptys,
+                "completed_tasks": completed_tasks,
+                "needs_you": needs_you_total,
+                "ready_to_merge": ready_to_merge_total,
+                "blocked_or_failed": blocked_or_failed,
+                "inbox_count": inbox_rows.len(),
+                "connected_llms": connected_llms,
+            },
+            "projects": project_rows,
+            "tasks": task_rows.into_iter().map(|(_, _, v)| v).collect::<Vec<_>>(),
+            "inbox": inbox_rows.into_iter().map(|(_, _, v)| v).collect::<Vec<_>>(),
+            "activity": activity_rows,
+        })),
+    )
+        .into_response()
 }
 
 // ============================================================================
