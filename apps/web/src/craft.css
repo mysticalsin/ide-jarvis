@@ -1584,6 +1584,7 @@ html[data-theme="dark"] .studio-avatar-sky {
 .board-page .lane[data-collapsed="yes"] {
   background: transparent;
   border: 1px dashed var(--st-border);
+  padding: 8px 4px;
   opacity: 0.72;
 }
 
@@ -1631,9 +1632,9 @@ html[data-theme="dark"] .studio-avatar-sky {
   color: var(--st-ink);
 }
 
-/* Quiet hover-revealed Move handle instead of loud gray boxes on every card */
+/* Quiet hover-revealed Move handle (non-zero resting opacity prevents CI hit-test flakes) */
 .board-page .card .drag-handle {
-  opacity: 0;
+  opacity: 0.04;
   border: 1px solid var(--st-border);
   background: var(--st-surface-2);
   color: var(--st-ink-2);
